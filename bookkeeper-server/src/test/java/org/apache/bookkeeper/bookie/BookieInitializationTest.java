@@ -26,6 +26,7 @@ import static org.apache.bookkeeper.meta.MetadataDrivers.runFunctionWithRegistra
 import static org.apache.bookkeeper.util.BookKeeperConstants.AVAILABLE_NODE;
 import static org.apache.bookkeeper.util.BookKeeperConstants.BOOKIE_STATUS_FILENAME;
 import static org.apache.bookkeeper.util.TestUtils.countNumOfFiles;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
@@ -248,7 +249,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             int logBefore = countNumOfFiles(conf.getLedgerDirs(), "log");
             int idxBefore = countNumOfFiles(conf.getLedgerDirs(), "idx");
 
-            server.start();
+            assertThatThrownBy(server::start)
+                .isInstanceOf(IllegalStateException.class);
 
             for (int j = 0; j < journalDirs.length; j++) {
                 Journal journal = ((BookieImpl) server.getBookie()).journals.get(j);
