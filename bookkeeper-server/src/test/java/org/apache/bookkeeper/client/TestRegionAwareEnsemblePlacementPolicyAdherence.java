@@ -288,4 +288,72 @@ public class TestRegionAwareEnsemblePlacementPolicyAdherence {
         targets.remove(r1b);
         assertTrue(targets.size() > 1, "200 repairs all chose " + targets + " out of 10 equally valid bookies");
     }
+
+    /** correcting the mapping of a read-only bookie must refresh its region without any membership change. */
+    @Test
+    public void testReadOnlyBookieRegionIsRefreshedWhenItsMappingChanges() throws Exception {
+        BookieId writable = bookie("127.0.0.12", "/region-1/az-a");
+        BookieId readOnly = bookie("127.0.0.13", "/region-2/az-a");
+        init(durabilityConf(), DISABLE_ALL, new HashSet<>(Lists.newArrayList(writable)),
+                new HashSet<>(Lists.newArrayList(readOnly)));
+        List<BookieId> ensemble = Lists.newArrayList(writable, readOnly);
+        assertNotEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 2, 2),
+                "precondition: two regions");
+
+        // the operator corrects the mapping: the read-only bookie is really in region-1, like the writable one
+        StaticDNSResolver.changeRack(Lists.newArrayList(new BookieSocketAddress("127.0.0.13", 3181)),
+                Lists.newArrayList("/region-1/az-b"));
+
+        assertEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 2, 2),
+                "both replicas are now in region-1");
+    }
+
+    private ClientConfiguration strictRackConf() {
+        ClientConfiguration c = new ClientConfiguration(conf);
+        c.setProperty(REPP_REGIONS_TO_WRITE, "region-1;region-2");
+        c.setMinNumRacksPerWriteQuorum(2);
+        c.setEnforceMinNumRacksPerWriteQuorum(true);
+        return c;
+    }
+
+    /** repair must still be able to move more than one bookie when the rack rule needs it. */
+    @Test
+    public void testReplaceToAdhereMovesBothBookiesWhenRackEnforcementNeedsIt() throws Exception {
+        BookieId d1 = bookie("127.0.0.12", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId d2 = bookie("127.0.0.13", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId m1 = bookie("127.0.0.14", "/region-1/az-a");
+        BookieId m2 = bookie("127.0.1.15", "/region-2/az-a");
+        init(strictRackConf(), DISABLE_ALL, new HashSet<>(Lists.newArrayList(d1, d2, m1, m2)),
+                new HashSet<BookieId>());
+        List<BookieId> current = Lists.newArrayList(d1, d2);
+        assertEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(current, 2, 2),
+                "precondition: both replicas on the default rack");
+
+        PlacementResult<List<BookieId>> result = repp.replaceToAdherePlacementPolicy(
+                2, 2, 2, new HashSet<BookieId>(), current);
+        assertNotEquals(PlacementPolicyAdherence.FAIL, result.getAdheringToPolicy(),
+                "no repair target although moving both bookies fixes it: " + result.getResult());
+        assertEquals(new HashSet<>(Lists.newArrayList(m1, m2)), new HashSet<>(result.getResult()));
+        assertEquals(result.getAdheringToPolicy(),
+                repp.isEnsembleAdheringToPlacementPolicy(result.getResult(), 2, 2));
+    }
+
+    /** the multi-bookie fallback must not place a replica in a region that is disallowed by the feature flag. */
+    @Test
+    public void testMultiBookieRepairSkipsDisallowedRegion() throws Exception {
+        FeatureProvider featureProvider = new SettableFeatureProvider("", 0);
+        ClientConfiguration c = strictRackConf();
+        c.setProperty(REPP_DISALLOW_BOOKIE_PLACEMENT_IN_REGION_FEATURE_NAME, "disallowBookies");
+        BookieId d1 = bookie("127.0.0.12", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId d2 = bookie("127.0.0.13", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId m1 = bookie("127.0.0.14", "/region-1/az-a");
+        BookieId m2 = bookie("127.0.1.15", "/region-2/az-a");
+        init(c, featureProvider, new HashSet<>(Lists.newArrayList(d1, d2, m1, m2)), new HashSet<BookieId>());
+        ((SettableFeature) featureProvider.scope("region-2").getFeature("disallowBookies")).set(true);
+
+        PlacementResult<List<BookieId>> result = repp.replaceToAdherePlacementPolicy(
+                2, 2, 2, new HashSet<BookieId>(), Lists.newArrayList(d1, d2));
+        assertFalse(result.getResult().contains(m2),
+                "repair placed a replica in a disallowed region: " + result.getResult());
+    }
 }

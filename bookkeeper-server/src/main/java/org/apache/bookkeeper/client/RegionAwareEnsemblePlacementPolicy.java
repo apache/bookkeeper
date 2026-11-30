@@ -251,6 +251,10 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
                             }
                             newRegionPlacement.handleBookiesThatJoined(Collections.singleton(bookieAddress));
                         }
+                    } else if (readOnlyBookie2Region.containsKey(bookieAddress)) {
+                        // A read-only bookie is not a known bookie, but the adherence check relies on its region:
+                        // refresh it here, on the notification path, so the audit never has to resolve it.
+                        readOnlyBookie2Region.put(bookieAddress, parseBookieRegion(bookieAddress));
                     }
                 } catch (IllegalArgumentException | NetworkTopologyImpl.InvalidTopologyException e) {
                     log.error()
@@ -891,8 +895,9 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
      * satisfy the rack rule even when the region or durability rule is what is violated, and never tries a bookie of
      * another region. Here every candidate is judged by {@link #isEnsembleAdheringToPlacementPolicy}, so the result
      * is valid by construction, and the target is picked at random among the best valid moves. Candidates in regions
-     * where placement is disallowed by the feature flag are skipped, like in {@link #newEnsemble}. Only one bookie is
-     * moved: if no single move adheres, an empty {@code FAIL} result is returned.
+     * where placement is disallowed by the feature flag are skipped, like in {@link #newEnsemble}. If no single move
+     * adheres, a bounded multi-bookie relocation is tried (see {@link #relocateMoreThanOneBookie}); if that fails
+     * too, an empty {@code FAIL} result is returned.
      */
     @Override
     public PlacementResult<List<BookieId>> replaceToAdherePlacementPolicy(int ensembleSize, int writeQuorumSize,
@@ -942,13 +947,47 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
             if (chosenSoft != null) {
                 return PlacementResult.of(chosenSoft, PlacementPolicyAdherence.MEETS_SOFT);
             }
-            log.warn()
-                    .attr("ensemble", currentEnsemble)
-                    .log("No single bookie replacement makes the ensemble adhere to the placement policy");
-            return PlacementResult.of(Collections.emptyList(), PlacementPolicyAdherence.FAIL);
+            return relocateMoreThanOneBookie(ensembleSize, writeQuorumSize, ackQuorumSize, excluded, currentEnsemble);
         } finally {
             rwLock.readLock().unlock();
         }
+    }
+
+    /**
+     * Fallback of {@link #replaceToAdherePlacementPolicy} when no single move adheres, for example when several
+     * replicas violate a rack rule: the inherited relocation can move more than one bookie. It only knows about
+     * racks, so the bookies of the regions where placement is disallowed are excluded from its search and the
+     * complete result is judged again by the region aware check.
+     */
+    // this method should be called in readlock scope of 'rwLock'
+    private PlacementResult<List<BookieId>> relocateMoreThanOneBookie(int ensembleSize, int writeQuorumSize,
+            int ackQuorumSize, Set<BookieId> excluded, List<BookieId> currentEnsemble) {
+        Set<BookieId> excludedForRelocation = new HashSet<>(excluded);
+        for (Map.Entry<BookieId, BookieNode> knownBookie : knownBookies.entrySet()) {
+            if (!isPlacementAllowedInRegion(getLocalRegion(knownBookie.getValue()))) {
+                excludedForRelocation.add(knownBookie.getKey());
+            }
+        }
+        PlacementResult<List<BookieId>> relocated = super.replaceToAdherePlacementPolicy(ensembleSize,
+                writeQuorumSize, ackQuorumSize, excludedForRelocation, currentEnsemble);
+        if (relocated.getAdheringToPolicy() != PlacementPolicyAdherence.FAIL) {
+            List<BookieId> result = relocated.getResult();
+            PlacementPolicyAdherence adherence =
+                    isEnsembleAdheringToPlacementPolicy(result, writeQuorumSize, ackQuorumSize);
+            boolean placementAllowed = result.size() == currentEnsemble.size();
+            for (int i = 0; placementAllowed && i < result.size(); i++) {
+                BookieId bookie = result.get(i);
+                placementAllowed = bookie.equals(currentEnsemble.get(i))
+                        || isPlacementAllowedInRegion(getLocalRegion(knownBookies.get(bookie)));
+            }
+            if (adherence != PlacementPolicyAdherence.FAIL && placementAllowed) {
+                return PlacementResult.of(result, adherence);
+            }
+        }
+        log.warn()
+                .attr("ensemble", currentEnsemble)
+                .log("No bookie replacement makes the ensemble adhere to the placement policy");
+        return PlacementResult.of(Collections.emptyList(), PlacementPolicyAdherence.FAIL);
     }
 
     @Override
