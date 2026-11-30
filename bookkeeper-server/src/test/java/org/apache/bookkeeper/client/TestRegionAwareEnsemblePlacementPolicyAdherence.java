@@ -30,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import io.netty.util.HashedWheelTimer;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -228,7 +227,7 @@ public class TestRegionAwareEnsemblePlacementPolicyAdherence {
         assertEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 2, 2));
     }
 
-    /** a read-only bookie that starts read-only (never writable for this client) is resolved once, at cluster change. */
+    /** a bookie that is read-only from the start (never writable for this client) keeps its region. */
     @Test
     public void testBookieThatIsReadOnlyFromTheStartKeepsItsRegion() throws Exception {
         BookieId writable = bookie("127.0.0.12", "/region-1/az-a");

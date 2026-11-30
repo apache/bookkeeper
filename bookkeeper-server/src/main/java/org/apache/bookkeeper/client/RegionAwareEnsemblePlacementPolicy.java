@@ -890,9 +890,9 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
      * <p>The rack aware implementation this class inherits judges incumbents by rack only, so it keeps replicas that
      * satisfy the rack rule even when the region or durability rule is what is violated, and never tries a bookie of
      * another region. Here every candidate is judged by {@link #isEnsembleAdheringToPlacementPolicy}, so the result
-     * is valid by construction, and the target is picked at random among the best valid moves. Candidates in regions where placement is disallowed by the feature flag are skipped,
-     * like in {@link #newEnsemble}. Only one bookie is moved: if no single move adheres, an empty {@code FAIL} result
-     * is returned.
+     * is valid by construction, and the target is picked at random among the best valid moves. Candidates in regions
+     * where placement is disallowed by the feature flag are skipped, like in {@link #newEnsemble}. Only one bookie is
+     * moved: if no single move adheres, an empty {@code FAIL} result is returned.
      */
     @Override
     public PlacementResult<List<BookieId>> replaceToAdherePlacementPolicy(int ensembleSize, int writeQuorumSize,
@@ -915,9 +915,10 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
             int strictSeen = 0;
             int softSeen = 0;
             for (int i = 0; i < currentEnsemble.size(); i++) {
-                for (BookieId candidate : knownBookies.keySet()) {
+                for (Map.Entry<BookieId, BookieNode> knownBookie : knownBookies.entrySet()) {
+                    BookieId candidate = knownBookie.getKey();
                     if (excluded.contains(candidate)
-                            || !isPlacementAllowedInRegion(getLocalRegion(knownBookies.get(candidate)))) {
+                            || !isPlacementAllowedInRegion(getLocalRegion(knownBookie.getValue()))) {
                         continue;
                     }
                     List<BookieId> trial = new ArrayList<>(currentEnsemble);
