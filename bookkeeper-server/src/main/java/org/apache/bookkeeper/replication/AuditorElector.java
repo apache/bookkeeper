@@ -23,6 +23,7 @@ package org.apache.bookkeeper.replication;
 import static org.apache.bookkeeper.replication.ReplicationStats.AUDITOR_SCOPE;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -256,8 +257,12 @@ public class AuditorElector {
                     executor.shutdownNow();
                 }
             } catch (InterruptedException e) {
-                // Stop the election and finish the shutdown before propagating the interruption
-                executor.shutdownNow();
+                // Stop the election and finish the shutdown before propagating the interruption. The
+                // election gets a second to end first: interrupted, it would skip deleting its vote
+                executor.shutdown();
+                if (!Uninterruptibles.awaitTerminationUninterruptibly(executor, 1, TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                }
                 interrupted = e;
             }
         }
@@ -282,8 +287,9 @@ public class AuditorElector {
      * Close the auditor manager from another thread than the election one: on a bookie that is not
      * the auditor, the election task waits in tryToBecomeAuditor() until the bookie becomes the
      * auditor, and closing the manager is what ends that wait. Closing deletes the vote, which waits
-     * for ZooKeeper to be reachable, so the close is interrupted after 10 seconds, or as soon as the
-     * shutdown itself is interrupted.
+     * for ZooKeeper to be reachable, so the close is interrupted after 10 seconds, or a second after
+     * the shutdown itself is interrupted: interrupted at once, the close would skip deleting the vote,
+     * which then stays until the ZooKeeper session ends.
      */
     private void closeAuditorManager() throws InterruptedException {
         Thread closer = new Thread(shutdownTask, "AuditorElector-close-" + bookieId);
@@ -292,6 +298,7 @@ public class AuditorElector {
         try {
             closer.join(TimeUnit.SECONDS.toMillis(10));
         } catch (InterruptedException e) {
+            Uninterruptibles.joinUninterruptibly(closer, 1, TimeUnit.SECONDS);
             closer.interrupt();
             throw e;
         }

@@ -307,6 +307,83 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
     }
 
     /**
+     * Test that an interrupted shutdown of the elector of a bookie that is not the auditor
+     * still deletes its vote, which otherwise stays as long as the ZooKeeper session.
+     */
+    @Test
+    public void testInterruptedShutdownDeletesFollowerVote() throws Exception {
+        verifyAuditor();
+        String candidate = "interrupted-follower";
+        // with the test's client, whose ZooKeeper session outlives the elector
+        AuditorElector follower = new AuditorElector(candidate, baseConf, bkc, false);
+        follower.start();
+        Awaitility.await().until(() -> hasVote(candidate));
+
+        Throwable failure = shutdownInterrupted(follower);
+        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
+        assertFalse("Vote of the interrupted elector is still there", hasVote(candidate));
+    }
+
+    /**
+     * Test that an interrupted shutdown of the auditor's elector lets the auditor manager close
+     * delete the vote, which is the only deletion once the election has ended.
+     */
+    @Test
+    public void testInterruptedShutdownDeletesAuditorVote() throws Exception {
+        stopAuditorElectors();
+        String addr = addressByIndex(0).toString();
+        // with the test's client, whose ZooKeeper session outlives the elector
+        AuditorElector elector = new AuditorElector(addr, baseConf, bkc, false);
+        elector.start();
+        Awaitility.await().until(() -> elector.getAuditor() != null);
+
+        Throwable failure = shutdownInterrupted(elector);
+        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
+        assertFalse("Vote of the interrupted auditor elector is still there", hasVote(addr));
+    }
+
+    /**
+     * Test that an interrupted shutdown lets the election end on its own once the auditor manager
+     * closed: the election deletes its vote then, which an interrupt would skip.
+     */
+    @Test
+    public void testInterruptedShutdownLetsElectionDeleteItsVote() throws Exception {
+        LedgerAuditorManager lam = mock(LedgerAuditorManager.class);
+        CountDownLatch electing = new CountDownLatch(1);
+        CountDownLatch closed = new CountDownLatch(1);
+        CompletableFuture<Boolean> voteDeleted = new CompletableFuture<>();
+        // a bookie that is not the auditor: the close ends its election, which then deletes its vote
+        doAnswer(invocation -> {
+            electing.countDown();
+            closed.await();
+            try {
+                Thread.sleep(100); // deleting the vote
+                voteDeleted.complete(true);
+            } catch (InterruptedException e) {
+                voteDeleted.complete(false);
+                throw e;
+            }
+            throw new IllegalStateException("Auditor manager closed, give up to become auditor");
+        }).when(lam).tryToBecomeAuditor(any(), any());
+        doAnswer(invocation -> {
+            closed.countDown();
+            return null;
+        }).when(lam).close();
+        LedgerManagerFactory lmf = mock(LedgerManagerFactory.class);
+        when(lmf.newLedgerAuditorManager()).thenReturn(lam);
+        BookKeeper client = mock(BookKeeper.class);
+        when(client.getLedgerManagerFactory()).thenReturn(lmf);
+        AuditorElector elector = new AuditorElector("closing-follower", baseConf, client, false);
+        elector.start();
+        assertTrue(electing.await(10, TimeUnit.SECONDS));
+
+        Throwable failure = shutdownInterrupted(elector);
+        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
+        assertTrue("The shutdown interrupted the election before it deleted its vote",
+                voteDeleted.get(5, TimeUnit.SECONDS));
+    }
+
+    /**
      * Test that interrupting a shutdown that waits for the auditor manager to close
      * interrupts the close too.
      */
@@ -449,6 +526,23 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
             }
         }
         return false;
+    }
+
+    /**
+     * Shut the elector down from an interrupted thread and return what the shutdown threw.
+     */
+    private static Throwable shutdownInterrupted(AuditorElector elector) throws Exception {
+        CompletableFuture<Throwable> shutdown = new CompletableFuture<>();
+        new Thread(() -> {
+            Thread.currentThread().interrupt();
+            try {
+                elector.shutdown();
+                shutdown.complete(null);
+            } catch (Throwable t) {
+                shutdown.complete(t);
+            }
+        }).start();
+        return shutdown.get(30, TimeUnit.SECONDS);
     }
 
     private ServerConfiguration shutdownBookie(BookieServer bkServer) throws Exception {
