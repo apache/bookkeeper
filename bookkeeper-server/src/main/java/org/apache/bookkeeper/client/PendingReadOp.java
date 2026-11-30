@@ -86,6 +86,8 @@ class PendingReadOp extends ReadOpBase implements ReadEntryCallback  {
         for (SingleLedgerEntryRequest entry : seq) {
             entry.read();
             if (!parallelRead && clientCtx.getConf().readSpeculativeRequestPolicy.isPresent()) {
+                // only the first task: after a speculative read, the default policy schedules the next
+                // one itself, and that one isn't cancelled (it runs after its delay and stops)
                 entry.speculativeTask = clientCtx.getConf().readSpeculativeRequestPolicy.get()
                     .initiateSpeculativeRequest(clientCtx.getScheduler(), entry);
                 if (entry.isComplete() || complete.get()) {
