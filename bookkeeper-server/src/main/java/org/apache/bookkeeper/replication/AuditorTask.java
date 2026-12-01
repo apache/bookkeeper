@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
@@ -92,7 +93,9 @@ abstract class AuditorTask implements Runnable {
         LongAdder underReplicatedSize = new LongAdder();
         CompletableFuture<List<Void>> publishFuture = FutureUtils.processList(
                 Lists.newArrayList(ledgers),
-                ledgerId -> ledgerManager.readLedgerMetadata(ledgerId).handle((metadata, exception) -> {
+                // Keep the timeout local to publication and callbacks off the shared timeout thread.
+                ledgerId -> ledgerManager.readLedgerMetadata(ledgerId).copy().orTimeout(
+                        conf.getZkTimeout(), TimeUnit.MILLISECONDS).handleAsync((metadata, exception) -> {
                     if (exception != null) {
                         if (BKException.getExceptionCode(exception)
                                 == BKException.Code.NoSuchLedgerExistsOnMetadataServerException) {

@@ -168,7 +168,8 @@ public class AuditorStats {
     private final Counter numSkippingCheckTaskTimes;
     @StatsDoc(
             name = NUM_SINGLE_REPLICA_LEDGERS_SKIPPED,
-            help = "the number of single-replica ledgers skipped when publishing failed-bookie tasks"
+            help = "the cumulative number of single-replica skip events when publishing failed-bookie tasks"
+                    + ", not distinct ledger IDs; a ledger can be counted multiple times within one audit"
     )
     private final Counter numSingleReplicaLedgersSkipped;
 

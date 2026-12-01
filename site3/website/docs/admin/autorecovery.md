@@ -106,7 +106,11 @@ When the auditor sees that a bookie has disappeared, it immediately scans the co
 
 The auditor does not publish failed-bookie tasks for ledgers with `writeQuorumSize == 1`. Each entry in such a ledger has only one data source, so if that source Bookie is permanently lost, AutoRecovery cannot reconstruct the data. The replication worker also removes matching historical failed-bookie tasks created before an upgrade. This behavior does not apply to placement-policy repair tasks, which have no failed Bookie in their replica list and may still migrate data from an available source.
 
+The metadata reads used by the auditor check and the worker's historical-task check are bounded by `zkTimeout` (in milliseconds). If a read fails or times out, the auditor still publishes the task and the worker follows its normal replication path. An unresolved task remains eligible for a running worker to retry after its lock is released; a later successful check can identify and clear a single-replica failed-bookie task. These timeouts bound only the metadata checks, not the entire task publication or replication operation. A ledger that is confirmed deleted is not published by the auditor.
+
 Skipped ledgers are reported by the logical metric paths `auditor.NUM_SINGLE_REPLICA_LEDGERS_SKIPPED` and `replication_worker.NUM_SINGLE_REPLICA_UNDERREPLICATED_LEDGERS_SKIPPED`. The exact rendered metric names may vary by stats provider. These counters indicate possible data loss, not successful recovery. Operators should alert on them and use the original Bookie disk, backups, or application-specific recovery procedures when the data must be restored.
+
+Both counters count cumulative skip events, not distinct ledger IDs. The bookie-failure audit processes failed Bookies separately, so a single ledger indexed under two failed Bookies is counted twice even within one audit. The same ledger can also be counted again in later audits or worker retries. These counters should not be interpreted as the number of unique affected ledgers or the current recovery backlog.
 
 ### Replication Worker
 

@@ -30,8 +30,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import io.netty.util.HashedWheelTimer;
 import java.io.IOException;
@@ -47,6 +50,8 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TimerTask;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -58,6 +63,7 @@ import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.BookieImpl;
 import org.apache.bookkeeper.client.BKException;
 import org.apache.bookkeeper.client.BookKeeper;
+import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.client.BookKeeperTestClient;
 import org.apache.bookkeeper.client.ClientUtil;
 import org.apache.bookkeeper.client.EnsemblePlacementPolicy;
@@ -95,6 +101,7 @@ import org.apache.bookkeeper.test.TestStatsProvider.TestOpStatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider.TestStatsLogger;
 import org.apache.bookkeeper.util.BookKeeperConstants;
 import org.apache.bookkeeper.util.StaticDNSResolver;
+import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.bookkeeper.zookeeper.BoundExponentialBackoffRetryPolicy;
 import org.apache.bookkeeper.zookeeper.ZooKeeperClient;
 import org.apache.bookkeeper.zookeeper.ZooKeeperWatcherBase;
@@ -317,6 +324,109 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             assertEquals(0L, rereplicateStats.getFailureCount());
         } finally {
             rw.shutdown();
+        }
+    }
+
+    @Test
+    public void testRWShouldClearHistoricalUnclosedSingleReplicaTask() throws Exception {
+        try (LedgerHandle lh = bkc.createLedger(1, 1, BookKeeper.DigestType.CRC32, TESTPASSWD)) {
+            lh.addEntry(data);
+            // Leave the ledger OPEN, as when the writer crashes before closing it.
+            BookieId failedBookie = lh.getLedgerMetadata().getAllEnsembles().get(0L).get(0);
+            killBookie(failedBookie);
+
+            TestStatsLogger statsLogger = new TestStatsProvider().getStatsLogger("unclosed-single-replica-worker");
+            ReplicationWorker rw = new ReplicationWorker(baseConf, bkc, false, statsLogger);
+            try {
+                underReplicationManager.markLedgerUnderreplicated(lh.getId(), failedBookie.toString());
+
+                assertTrue(invokeRereplicate(rw));
+
+                assertFalse("Historical task should be cleared without opening the ledger",
+                        ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath));
+                assertFalse("Cleanup should not close or recover the ledger",
+                        FutureUtils.result(ledgerManager.readLedgerMetadata(lh.getId())).getValue().isClosed());
+                String lockPath = ZkLedgerUnderreplicationManager.getUrLedgerLockZnode(
+                        ZkLedgerUnderreplicationManager.getUrLockPath(zkLedgersRootPath), lh.getId());
+                assertNull("Historical task lock should be released", zkc.exists(lockPath, false));
+                assertEquals(1L, statsLogger.getCounter(
+                        ReplicationStats.NUM_SINGLE_REPLICA_UNDERREPLICATED_LEDGERS_SKIPPED).get().longValue());
+            } finally {
+                rw.shutdown();
+            }
+        }
+    }
+
+    @Test
+    public void testRWSingleReplicaMetadataTimeoutKeepsTaskForRetry() throws Exception {
+        @Cleanup LedgerHandle lh = bkc.createLedger(1, 1, BookKeeper.DigestType.CRC32, TESTPASSWD);
+        lh.addEntry(data);
+        lh.close();
+        Versioned<LedgerMetadata> metadata = FutureUtils.result(ledgerManager.readLedgerMetadata(lh.getId()));
+        ServerConfiguration workerConf = new ServerConfiguration(baseConf);
+        workerConf.setZkTimeout(50);
+        TestStatsLogger statsLogger = new TestStatsProvider().getStatsLogger("single-replica-timeout-worker");
+        ReplicationWorker rw = new ReplicationWorker(workerConf, bkc, false, statsLogger);
+        CompletableFuture<Versioned<LedgerMetadata>> pendingMetadata = new CompletableFuture<>();
+        CompletableFuture<Boolean> firstAttempt = null;
+
+        try {
+            underReplicationManager.markLedgerUnderreplicated(lh.getId(), "failed-bookie");
+            LedgerManager workerManager = spy((LedgerManager) FieldUtils.readField(rw, "ledgerManager", true));
+            doReturn(pendingMetadata).doReturn(CompletableFuture.completedFuture(metadata))
+                    .when(workerManager).readLedgerMetadata(lh.getId());
+            FieldUtils.writeField(rw, "ledgerManager", workerManager, true);
+
+            BookKeeperAdmin workerAdmin = spy((BookKeeperAdmin) FieldUtils.readField(rw, "admin", true));
+            doThrow(new BKException.BKMetadataSerializationException())
+                    .when(workerAdmin).openLedgerNoRecovery(lh.getId());
+            FieldUtils.writeField(rw, "admin", workerAdmin, true);
+
+            firstAttempt = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return invokeRereplicate(rw);
+                } catch (Exception e) {
+                    throw new CompletionException(e);
+                }
+            });
+            assertFalse(firstAttempt.get(5, TimeUnit.SECONDS));
+
+            assertFalse("Timeout should not complete the original metadata read", pendingMetadata.isDone());
+            assertTrue("Failed attempt should retain the task for retry",
+                    ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath));
+            String lockPath = ZkLedgerUnderreplicationManager.getUrLedgerLockZnode(
+                    ZkLedgerUnderreplicationManager.getUrLockPath(zkLedgersRootPath), lh.getId());
+            assertNull("Failed attempt should release the task lock", zkc.exists(lockPath, false));
+            assertEquals(0L, statsLogger.getCounter(
+                    ReplicationStats.NUM_SINGLE_REPLICA_UNDERREPLICATED_LEDGERS_SKIPPED).get().longValue());
+
+            assertTrue(pendingMetadata.complete(metadata));
+            assertTrue("Late metadata completion should not clear the task",
+                    ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath));
+            assertEquals(0L, statsLogger.getCounter(
+                    ReplicationStats.NUM_SINGLE_REPLICA_UNDERREPLICATED_LEDGERS_SKIPPED).get().longValue());
+
+            assertTrue(invokeRereplicate(rw));
+
+            assertFalse("A successful metadata check on retry should clear the single-replica task",
+                    ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath));
+            assertNull("Cleanup on retry should release the task lock", zkc.exists(lockPath, false));
+            assertEquals(1L, statsLogger.getCounter(
+                    ReplicationStats.NUM_SINGLE_REPLICA_UNDERREPLICATED_LEDGERS_SKIPPED).get().longValue());
+            verify(workerAdmin, times(1)).openLedgerNoRecovery(lh.getId());
+            TestOpStatsLogger rereplicateStats = (TestOpStatsLogger) statsLogger
+                    .getOpStatsLogger(ReplicationStats.REREPLICATE_OP);
+            assertEquals(0L, rereplicateStats.getSuccessCount());
+            assertEquals(1L, rereplicateStats.getFailureCount());
+        } finally {
+            pendingMetadata.completeExceptionally(new BKException.BKMetadataSerializationException());
+            try {
+                if (firstAttempt != null) {
+                    firstAttempt.get(5, TimeUnit.SECONDS);
+                }
+            } finally {
+                rw.shutdown();
+            }
         }
     }
 

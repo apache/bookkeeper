@@ -583,7 +583,8 @@ public class ReplicationWorker implements Runnable {
             if (underreplicatedLedger == null || underreplicatedLedger.getReplicaList().isEmpty()) {
                 return false;
             }
-            metadata = FutureUtils.result(ledgerManager.readLedgerMetadata(ledgerId));
+            metadata = FutureUtils.result(ledgerManager.readLedgerMetadata(ledgerId),
+                    conf.getZkTimeout(), TimeUnit.MILLISECONDS);
             if (metadata == null || metadata.getValue() == null) {
                 log.warn().attr("ledgerId", ledgerId)
                         .log("Ledger metadata was empty during single-replica cleanup; "
