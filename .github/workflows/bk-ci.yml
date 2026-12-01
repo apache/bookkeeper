@@ -217,7 +217,10 @@ jobs:
 
   integration-tests:
     name: Integration Tests
-    runs-on: ubuntu-latest
+    # ubuntu-latest now maps to Ubuntu 26.04 (Docker 29), where Docker no longer returns the top-level
+    # NetworkSettings.IPAddress that Arquillian Cube relies on. Pin to 22.04 like the backward
+    # compatibility job until the Arquillian-based tests are migrated to Testcontainers.
+    runs-on: ubuntu-22.04
     timeout-minutes: 75
     needs: [ 'build-and-license-check' ]
     if: ${{ needs.build-and-license-check.outputs.docs_only != 'true' }}
