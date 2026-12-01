@@ -196,7 +196,7 @@
     <spotbugs-annotations.version>4.6.0</spotbugs-annotations.version>
     <spotless.version>2.43.0</spotless.version>
     <javax-annotations-api.version>1.3.2</javax-annotations-api.version>
-    <testcontainers.version>1.19.4</testcontainers.version>
+    <testcontainers.version>1.21.4</testcontainers.version>
     <vertx.version>4.5.27</vertx.version>
     <zookeeper.version>3.9.5</zookeeper.version>
     <snappy.version>1.1.10.5</snappy.version>
