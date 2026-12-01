@@ -21,6 +21,7 @@ import static org.apache.bookkeeper.client.RegionAwareEnsemblePlacementPolicy.RE
 import static org.apache.bookkeeper.client.RegionAwareEnsemblePlacementPolicy.REPP_DNS_RESOLVER_CLASS;
 import static org.apache.bookkeeper.client.RegionAwareEnsemblePlacementPolicy.REPP_MINIMUM_REGIONS_FOR_DURABILITY;
 import static org.apache.bookkeeper.client.RegionAwareEnsemblePlacementPolicy.REPP_REGIONS_TO_WRITE;
+import static org.apache.bookkeeper.client.RoundRobinDistributionSchedule.writeSetFromValues;
 import static org.apache.bookkeeper.feature.SettableFeatureProvider.DISABLE_ALL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -355,5 +356,72 @@ public class TestRegionAwareEnsemblePlacementPolicyAdherence {
                 2, 2, 2, new HashSet<BookieId>(), Lists.newArrayList(d1, d2));
         assertFalse(result.getResult().contains(m2),
                 "repair placed a replica in a disallowed region: " + result.getResult());
+    }
+
+    /** the fallback must keep the replicas that are already fine: only the two default-rack replicas may move. */
+    @Test
+    public void testMultiBookieRepairRetainsTheHealthyReplica() throws Exception {
+        BookieId d1 = bookie("127.0.0.12", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId d2 = bookie("127.0.0.13", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId healthy = bookie("127.0.0.14", "/region-1/az-a");
+        BookieId s1 = bookie("127.0.1.15", "/region-2/az-a");
+        BookieId s2 = bookie("127.0.1.16", "/region-3/az-a");
+        init(strictRackConf(), DISABLE_ALL, new HashSet<>(Lists.newArrayList(d1, d2, healthy, s1, s2)),
+                new HashSet<BookieId>());
+        List<BookieId> current = Lists.newArrayList(d1, d2, healthy);
+        assertEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(current, 2, 2),
+                "precondition: two replicas on the default rack");
+
+        PlacementResult<List<BookieId>> result = repp.replaceToAdherePlacementPolicy(
+                3, 2, 2, new HashSet<BookieId>(), current);
+        assertNotEquals(PlacementPolicyAdherence.FAIL, result.getAdheringToPolicy(),
+                "two spares are enough to replace the two default-rack replicas: " + result.getResult());
+        assertEquals(healthy, result.getResult().get(2), "the healthy replica must stay: " + result.getResult());
+        assertEquals(new HashSet<>(Lists.newArrayList(s1, s2, healthy)), new HashSet<>(result.getResult()));
+    }
+
+    /** with spare capacity the repair must still move only the replicas that violate the rule. */
+    @Test
+    public void testMultiBookieRepairDoesNotMoveHealthyReplicaWhenThereAreMoreSpares() throws Exception {
+        BookieId d1 = bookie("127.0.0.12", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId d2 = bookie("127.0.0.13", NetworkTopology.DEFAULT_REGION_AND_RACK);
+        BookieId healthy = bookie("127.0.0.14", "/region-1/az-a");
+        List<BookieId> all = Lists.newArrayList(d1, d2, healthy);
+        for (int i = 0; i < 4; i++) {
+            all.add(bookie("127.0.1." + (20 + i), "/region-" + (2 + i) + "/az-a"));
+        }
+        init(strictRackConf(), DISABLE_ALL, new HashSet<>(all), new HashSet<BookieId>());
+        List<BookieId> current = Lists.newArrayList(d1, d2, healthy);
+
+        for (int run = 0; run < 20; run++) {
+            PlacementResult<List<BookieId>> result = repp.replaceToAdherePlacementPolicy(
+                    3, 2, 2, new HashSet<BookieId>(), current);
+            assertNotEquals(PlacementPolicyAdherence.FAIL, result.getAdheringToPolicy());
+            assertEquals(healthy, result.getResult().get(2),
+                    "a healthy replica was moved needlessly: " + result.getResult());
+        }
+    }
+
+    /** a read that warmed the region cache with the old mapping must not mask a corrected read-only mapping. */
+    @Test
+    public void testReadOnlyMappingCorrectionWinsOverRegionCacheWarmedByRead() throws Exception {
+        TestRegionAwareEnsemblePlacementPolicy.updateMyRack("/region-1/az-z");
+        BookieId writable = bookie("127.0.0.12", "/region-1/az-a");
+        BookieId readOnly = bookie("127.0.0.13", "/region-2/az-a");
+        init(durabilityConf(), DISABLE_ALL, new HashSet<>(Lists.newArrayList(writable)),
+                new HashSet<>(Lists.newArrayList(readOnly)));
+        List<BookieId> ensemble = Lists.newArrayList(writable, readOnly);
+
+        // a read of this ledger resolves the region of every bookie of its write set, read-only ones included
+        repp.reorderReadSequence(ensemble, TestRegionAwareEnsemblePlacementPolicy.getBookiesHealthInfo(),
+                writeSetFromValues(0, 1));
+        assertNotEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 2, 2),
+                "precondition: two regions");
+
+        StaticDNSResolver.changeRack(Lists.newArrayList(new BookieSocketAddress("127.0.0.13", 3181)),
+                Lists.newArrayList("/region-1/az-b"));
+
+        assertEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 2, 2),
+                "both replicas are now in region-1");
     }
 }

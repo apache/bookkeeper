@@ -728,14 +728,17 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
 
     /**
      * Region of a bookie that is not writable (down, read-only or decommissioned), read from in-memory state only:
-     * the {@code address2Region} cache, then the read-only bookies' regions. It never resolves the network location:
-     * that can block on DNS or a topology script, and the adherence check runs under the placement read lock,
-     * possibly on a metadata callback thread. A bookie that is in neither is reported as {@link #UNKNOWN_REGION}.
+     * the read-only bookies' regions, then the {@code address2Region} cache. The read-only map comes first because
+     * it is refreshed when the mapping of a read-only bookie changes, while {@code address2Region} may have been
+     * filled earlier by a read ({@link #reorderReadSequence}) and not be updated for a bookie that is not known.
+     * It never resolves the network location: that can block on DNS or a topology script, and the adherence check
+     * runs under the placement read lock, possibly on a metadata callback thread. A bookie that is in neither is
+     * reported as {@link #UNKNOWN_REGION}.
      */
     private String getCachedRegionOrUnknown(BookieId addr) {
-        String region = address2Region.get(addr);
+        String region = readOnlyBookie2Region.get(addr);
         if (region == null) {
-            region = readOnlyBookie2Region.get(addr);
+            region = address2Region.get(addr);
         }
         return region != null ? region : UNKNOWN_REGION;
     }
@@ -947,7 +950,8 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
             if (chosenSoft != null) {
                 return PlacementResult.of(chosenSoft, PlacementPolicyAdherence.MEETS_SOFT);
             }
-            return relocateMoreThanOneBookie(ensembleSize, writeQuorumSize, ackQuorumSize, excluded, currentEnsemble);
+            return relocateMoreThanOneBookie(ensembleSize, writeQuorumSize, ackQuorumSize, excludeBookies,
+                    currentEnsemble);
         } finally {
             rwLock.readLock().unlock();
         }
@@ -957,12 +961,14 @@ public class RegionAwareEnsemblePlacementPolicy extends RackawareEnsemblePlaceme
      * Fallback of {@link #replaceToAdherePlacementPolicy} when no single move adheres, for example when several
      * replicas violate a rack rule: the inherited relocation can move more than one bookie. It only knows about
      * racks, so the bookies of the regions where placement is disallowed are excluded from its search and the
-     * complete result is judged again by the region aware check.
+     * complete result is judged again by the region aware check. It receives the exclusions of the caller, not the
+     * current ensemble: the inherited relocation uses its exclusions to decide whether a position keeps its
+     * current bookie, so excluding the incumbents would force it to move every replica.
      */
     // this method should be called in readlock scope of 'rwLock'
     private PlacementResult<List<BookieId>> relocateMoreThanOneBookie(int ensembleSize, int writeQuorumSize,
-            int ackQuorumSize, Set<BookieId> excluded, List<BookieId> currentEnsemble) {
-        Set<BookieId> excludedForRelocation = new HashSet<>(excluded);
+            int ackQuorumSize, Set<BookieId> excludeBookies, List<BookieId> currentEnsemble) {
+        Set<BookieId> excludedForRelocation = new HashSet<>(excludeBookies);
         for (Map.Entry<BookieId, BookieNode> knownBookie : knownBookies.entrySet()) {
             if (!isPlacementAllowedInRegion(getLocalRegion(knownBookie.getValue()))) {
                 excludedForRelocation.add(knownBookie.getKey());
