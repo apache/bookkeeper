@@ -896,11 +896,16 @@ public class BookieImpl implements Bookie {
     // internal shutdown method to let shutdown bookie gracefully
     // when encountering exception
     ReentrantLock lock = new ReentrantLock(true);
+    // whether a shutdown call has already run to completion; once true, the
+    // exit code is frozen so a late shutdown trigger (e.g. a critical thread
+    // dying while the bookie is already shutting down) cannot overwrite the
+    // exit code of a completed clean shutdown
+    private volatile boolean shutdownCompleted = false;
     int shutdown(int exitCode) {
         lock.lock();
         try {
             // the exitCode only set when first shutdown usually due to exception found
-            if (this.exitCode == ExitCode.OK) {
+            if (this.exitCode == ExitCode.OK && !shutdownCompleted) {
                 this.exitCode = exitCode;
             }
             if (isRunning()) {
@@ -936,6 +941,9 @@ public class BookieImpl implements Bookie {
             log.error().exception(e).log("Got Exception while trying to shutdown Bookie");
             throw e;
         } finally {
+            // freeze the exit code while still holding the lock, so a shutdown
+            // trigger arriving after this point cannot overwrite it
+            shutdownCompleted = true;
             lock.unlock();
             // setting running to false here, so watch thread
             // in bookie server know it only after bookie shut down
