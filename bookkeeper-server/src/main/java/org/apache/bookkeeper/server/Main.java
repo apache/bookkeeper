@@ -29,10 +29,10 @@ import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.BookieImpl;
 import org.apache.bookkeeper.bookie.ExitCode;
 import org.apache.bookkeeper.common.component.ComponentStarter;
-import org.apache.bookkeeper.common.component.LifecycleComponent;
 import org.apache.bookkeeper.common.component.LifecycleComponentStack;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.UncheckedConfigurationException;
+import org.apache.bookkeeper.proto.BookieServer;
 import org.apache.bookkeeper.server.conf.BookieConfiguration;
 import org.apache.commons.cli.BasicParser;
 import org.apache.commons.cli.CommandLine;
@@ -216,10 +216,10 @@ public class Main {
             return ExitCode.OK;
         }
 
-        // 1. building the component stack:
-        LifecycleComponent server;
+        // 1. building the server:
+        EmbeddedServer server;
         try {
-            server = buildBookieServer(new BookieConfiguration(conf));
+            server = EmbeddedServer.builder(new BookieConfiguration(conf)).build();
         } catch (Exception e) {
             log.error().exception(e).log("Failed to build bookie server");
             System.err.println(e.getMessage());
@@ -228,7 +228,7 @@ public class Main {
 
         // 2. start the server
         try {
-            ComponentStarter.startComponent(server).get();
+            ComponentStarter.startComponent(server.getLifecycleComponentStack()).get();
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             // the server is interrupted
@@ -238,6 +238,14 @@ public class Main {
             log.error().exception(ee.getCause()).log("Error in bookie shutdown");
             System.err.println(ee.getMessage());
             return ExitCode.SERVER_EXCEPTION;
+        }
+
+        // 3. the lifecycle future completes normally even when the bookie failed to
+        // start or died, so the process exit code must be taken from the bookie
+        // itself: a supervisor then sees the failure instead of a clean exit 0
+        BookieServer bookieServer = server.getBookieService().getServer();
+        if (!bookieServer.isRunning()) {
+            return bookieServer.getExitCode();
         }
         return ExitCode.OK;
     }

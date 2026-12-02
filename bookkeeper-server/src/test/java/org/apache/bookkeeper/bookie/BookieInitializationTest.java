@@ -184,6 +184,15 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 .setAutoRecoveryDaemonEnabled(false)
                 .setZkTimeout(5000);
 
+        // The restarted read-only bookies below share a single metadata driver and
+        // registration manager, i.e. a single ZooKeeper session: the ephemeral
+        // registration znode left behind by the previous instance is then owned by
+        // the same session, so re-registering succeeds without waiting for the
+        // previous session to expire.
+        MetadataBookieDriver metadataDriver =
+                BookieResources.createMetadataDriver(conf, NullStatsLogger.INSTANCE);
+        RegistrationManager registrationManager = metadataDriver.createRegistrationManager();
+
         BookieServer server = new MockBookieServer(conf);
         server.start();
 
@@ -229,7 +238,10 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 .setMinUsableSizeForIndexFileCreation(5 * 1024);
         server = new BookieServer(
                 conf,
-                TestBookieImpl.buildReadOnly(conf),
+                TestBookieImpl.buildReadOnly(new TestBookieImpl.ResourceBuilder(conf)
+                        .withMetadataDriver(metadataDriver)
+                        .withRegistrationManager(registrationManager)
+                        .build()),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
 
@@ -274,11 +286,16 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
 
             server = new BookieServer(
                     conf,
-                    TestBookieImpl.buildReadOnly(conf),
+                    TestBookieImpl.buildReadOnly(new TestBookieImpl.ResourceBuilder(conf)
+                            .withMetadataDriver(metadataDriver)
+                            .withRegistrationManager(registrationManager)
+                            .build()),
                     NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                     new MockUncleanShutdownDetection());
         }
         bkClient.close();
+        registrationManager.close();
+        metadataDriver.close();
     }
 
     /**
@@ -311,9 +328,35 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                                                  new MockUncleanShutdownDetection());
 
         assertThatThrownBy(bkServer::start)
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(IOException.class);
         assertEquals("Failed to return ExitCode.ZK_REG_FAIL",
                      ExitCode.ZK_REG_FAIL, bkServer.getExitCode());
+    }
+
+    /**
+     * Verify that the exit code of a completed clean shutdown is preserved:
+     * a late shutdown trigger, such as the one a critical thread fires while
+     * the bookie is already shutting down, must not overwrite it.
+     */
+    @Test
+    public void testExitCodeNotOverwrittenAfterLateShutdownTrigger() throws Exception {
+        final ServerConfiguration conf = newServerConfiguration();
+
+        BookieServer server = new BookieServer(conf, new TestBookieImpl(conf),
+                NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
+                new MockUncleanShutdownDetection());
+        server.start();
+        assertTrue(server.getBookie().isRunning());
+
+        // clean shutdown
+        server.shutdown();
+        assertEquals(ExitCode.OK, server.getExitCode());
+
+        // a late shutdown trigger, as the journal thread would fire while the
+        // bookie is shutting down, must not rewrite the clean exit code
+        ((BookieImpl) server.getBookie()).shutdown(ExitCode.BOOKIE_EXCEPTION);
+        assertEquals(ExitCode.OK, server.getBookie().getExitCode());
+        assertEquals(ExitCode.OK, server.getExitCode());
     }
 
     @Test
@@ -1161,7 +1204,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // minUsableSizeForIndexFileCreation to very high value, it wouldn't. be
         // able to find any index dir when all discs are full
         assertThatThrownBy(server::start)
-            .isInstanceOf(IllegalStateException.class);
+            .isInstanceOf(IOException.class);
         assertFalse("Bookie should be Shutdown", server.getBookie().isRunning());
         server.shutdown();
 
