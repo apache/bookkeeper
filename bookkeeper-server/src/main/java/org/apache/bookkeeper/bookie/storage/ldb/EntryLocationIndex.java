@@ -23,9 +23,12 @@ package org.apache.bookkeeper.bookie.storage.ldb;
 import com.google.common.collect.Iterables;
 import java.io.Closeable;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLongArray;
 import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.Bookie;
 import org.apache.bookkeeper.bookie.EntryLocation;
@@ -35,7 +38,6 @@ import org.apache.bookkeeper.common.util.MathUtils;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.util.collections.ConcurrentLongHashSet;
-import org.apache.bookkeeper.util.collections.ConcurrentLongLongHashMap;
 
 /**
  * Maintains an index of the entry locations in the EntryLogger.
@@ -49,11 +51,18 @@ public class EntryLocationIndex implements Closeable {
     static final String LAST_ENTRY_CACHE_MAX_SIZE = "dbStorage_lastEntryCacheMaxSize";
     private static final long DEFAULT_LAST_ENTRY_CACHE_MAX_SIZE = 100_000;
     private static final float LAST_ENTRY_CACHE_FILL_FACTOR = 0.66f;
+    private static final int LAST_ENTRY_CACHE_CONCURRENCY_LEVEL = 16;
 
     private final KeyValueStorage locationsDb;
     private final ConcurrentLongHashSet deletedLedgers = ConcurrentLongHashSet.newBuilder().build();
-    private final ConcurrentLongLongHashMap lastEntryCache;
-    private final long lastEntryCacheMaxSize;
+    private final LastEntryCache lastEntryCache;
+    private final boolean lastEntryCacheEnabled;
+    // Per-stripe write stamps. A writer bumps the stamp of its ledger (after its rows are flushed and before it
+    // publishes to the cache); a reader that read RocksDB publishes its value and then verifies that the stamp
+    // did not move and the ledger was not deleted, otherwise it removes what it just published. Eviction can
+    // therefore never make a stale reader value win over a newer writer value.
+    private static final int STAMPS = 1024;
+    private final AtomicLongArray writeStamps = new AtomicLongArray(STAMPS);
     private final EntryLocationIndexStats stats;
     private boolean isCompacting;
 
@@ -61,14 +70,10 @@ public class EntryLocationIndex implements Closeable {
             StatsLogger stats) throws IOException {
         locationsDb = storageFactory.newKeyValueStorage(basePath, "locations", DbConfigType.EntryLocation, conf);
 
-        this.lastEntryCacheMaxSize = conf.getLong(LAST_ENTRY_CACHE_MAX_SIZE, DEFAULT_LAST_ENTRY_CACHE_MAX_SIZE);
-        // Pre-size to avoid a resize right before we hit the cap and clear().
-        // ConcurrentLongLongHashMap resizes at size = expectedItems, so set expectedItems
-        // = max / fillFactor to keep the table stable for the lifetime of one fill cycle.
-        long expectedItems = (long) (lastEntryCacheMaxSize / LAST_ENTRY_CACHE_FILL_FACTOR);
-        this.lastEntryCache = ConcurrentLongLongHashMap.newBuilder()
-                .expectedItems((int) Math.min(expectedItems, Integer.MAX_VALUE))
-                .build();
+        // A value <= 0 disables the cache.
+        long max = conf.getLong(LAST_ENTRY_CACHE_MAX_SIZE, DEFAULT_LAST_ENTRY_CACHE_MAX_SIZE);
+        this.lastEntryCacheEnabled = max > 0;
+        this.lastEntryCache = new LastEntryCache(Math.max(max, 1));
 
         this.stats = new EntryLocationIndexStats(
             stats,
@@ -132,7 +137,7 @@ public class EntryLocationIndex implements Closeable {
     private long getLastEntryInLedgerInternal(long ledgerId) throws IOException {
         // Check in-memory cache first to avoid expensive getFloor() calls.
         // ConcurrentLongLongHashMap.get() returns -1 if not found.
-        long cachedLastEntry = lastEntryCache.get(ledgerId);
+        long cachedLastEntry = lastEntryCacheEnabled ? lastEntryCache.get(ledgerId) : -1;
         if (cachedLastEntry >= 0) {
             log.debug()
                 .attr("ledgerId", ledgerId)
@@ -143,6 +148,9 @@ public class EntryLocationIndex implements Closeable {
         }
 
         stats.getLastEntryCacheMisses().inc();
+        // Remember the epoch *before* reading RocksDB: if the cache is cleared or the ledger evicted while
+        // we read, the value we read may be older than what a writer published and then lost to the clear.
+        long stampBeforeRead = writeStamps.get(stripe(ledgerId));
         LongPairWrapper maxEntryId = LongPairWrapper.get(ledgerId, Long.MAX_VALUE);
 
         long startTimeNanos = MathUtils.nowInNano();
@@ -168,10 +176,7 @@ public class EntryLocationIndex implements Closeable {
                         .attr("ledgerId", ledgerId)
                         .attr("lastEntryId", lastEntryId)
                         .log("Found last page in storage db for ledger");
-                // Populate cache only if no newer entry was inserted concurrently by an
-                // addLocation call between our cache miss above and this point. The
-                // CAS loop mirrors the pattern in WriteCache.put() (lines 168-178).
-                cacheLastEntryIfNewer(ledgerId, lastEntryId);
+                cacheLastEntryFromRead(ledgerId, lastEntryId, stampBeforeRead);
                 return lastEntryId;
             } else {
                 throw new Bookie.NoEntryException(ledgerId, -1);
@@ -179,47 +184,100 @@ public class EntryLocationIndex implements Closeable {
         }
     }
 
+    private static int stripe(long ledgerId) {
+        return (int) ((ledgerId * 0x9E3779B97F4A7C15L) >>> 54);
+    }
+
+    /** Publish a value read from RocksDB, then verify nobody wrote/deleted the ledger meanwhile. */
+    private void cacheLastEntryFromRead(long ledgerId, long lastEntryId, long stampBeforeRead) {
+        if (!lastEntryCacheEnabled || lastEntryId < 0 || deletedLedgers.contains(ledgerId)) {
+            return;
+        }
+        lastEntryCache.putIfNewer(ledgerId, lastEntryId);
+        if (writeStamps.get(stripe(ledgerId)) != stampBeforeRead || deletedLedgers.contains(ledgerId)) {
+            lastEntryCache.remove(ledgerId);
+        }
+    }
+
+    /** Publish a value that has been flushed to RocksDB. */
+    private void cacheLastEntryFromWrite(long ledgerId, long entryId) {
+        if (!lastEntryCacheEnabled || entryId < 0) {
+            return;
+        }
+        writeStamps.incrementAndGet(stripe(ledgerId));
+        if (deletedLedgers.contains(ledgerId)) {
+            return;
+        }
+        lastEntryCache.putIfNewer(ledgerId, entryId);
+        if (deletedLedgers.contains(ledgerId)) {
+            lastEntryCache.remove(ledgerId);
+        }
+    }
+
     /**
-     * Atomically set the cached last entry for ledgerId to newEntryId, but only if newEntryId
-     * is greater than whatever is currently cached. Bounded by lastEntryCacheMaxSize: when the
-     * cache is full and ledgerId is not yet present, the whole cache is cleared (working-set
-     * eviction) before insertion.
+     * Batch that records the highest entry id written per ledger and publishes it to the last-entry cache
+     * only after the batch has been flushed, so the cache never runs ahead of what RocksDB can return.
      */
-    private void cacheLastEntryIfNewer(long ledgerId, long newEntryId) {
-        while (true) {
-            long currentLastEntry = lastEntryCache.get(ledgerId);
-            if (currentLastEntry >= newEntryId) {
-                // A newer or equal entry is already cached.
-                return;
-            }
-            if (currentLastEntry < 0) {
-                // Not in cache; enforce the size cap before inserting.
-                if (lastEntryCache.size() >= lastEntryCacheMaxSize) {
-                    lastEntryCache.clear();
-                }
-                // putIfAbsent so we don't race with a concurrent insert that beat us here.
-                long prior = lastEntryCache.putIfAbsent(ledgerId, newEntryId);
-                if (prior < 0 || prior >= newEntryId) {
-                    return;
-                }
-                // Lost the race and the winning value is still older — retry to overwrite.
-                continue;
-            }
-            if (lastEntryCache.compareAndSet(ledgerId, currentLastEntry, newEntryId)) {
-                return;
-            }
+    private final class TrackingBatch implements Batch {
+        private final Batch delegate;
+        private final Map<Long, Long> pendingLastEntries = new HashMap<>();
+
+        private TrackingBatch(Batch delegate) {
+            this.delegate = delegate;
+        }
+
+        private void track(long ledgerId, long entryId) {
+            pendingLastEntries.merge(ledgerId, entryId, Math::max);
+        }
+
+        @Override
+        public void put(byte[] key, byte[] value) throws IOException {
+            delegate.put(key, value);
+        }
+
+        @Override
+        public void remove(byte[] key) throws IOException {
+            delegate.remove(key);
+        }
+
+        @Override
+        public void deleteRange(byte[] beginKey, byte[] endKey) throws IOException {
+            delegate.deleteRange(beginKey, endKey);
+        }
+
+        @Override
+        public void clear() {
+            delegate.clear();
+            pendingLastEntries.clear();
+        }
+
+        @Override
+        public void flush() throws IOException {
+            delegate.flush();
+            pendingLastEntries.forEach(EntryLocationIndex.this::cacheLastEntryFromWrite);
+            pendingLastEntries.clear();
+        }
+
+        @Override
+        public int batchCount() {
+            return delegate.batchCount();
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
         }
     }
 
     public void addLocation(long ledgerId, long entryId, long location) throws IOException {
-        try (Batch batch = locationsDb.newBatch()) {
+        try (Batch batch = newBatch()) {
             addLocation(batch, ledgerId, entryId, location);
             batch.flush();
         }
     }
 
     public Batch newBatch() {
-        return locationsDb.newBatch();
+        return new TrackingBatch(locationsDb.newBatch());
     }
 
     public void addLocation(Batch batch, long ledgerId, long entryId, long location) throws IOException {
@@ -239,10 +297,14 @@ public class EntryLocationIndex implements Closeable {
             value.recycle();
         }
 
-        // Bump the cached last-entry id if this write extends it. CAS-protected so a
-        // concurrent read populating the cache from RocksDB can't regress us, and two
-        // concurrent writers can't let the lower entryId win.
-        cacheLastEntryIfNewer(ledgerId, entryId);
+        // The cache is updated when the batch is flushed (see TrackingBatch). A batch that did not come from
+        // newBatch() can't tell us when it is flushed, so just drop the ledger from the cache.
+        if (batch instanceof TrackingBatch) {
+            ((TrackingBatch) batch).track(ledgerId, entryId);
+        } else if (lastEntryCacheEnabled) {
+            writeStamps.incrementAndGet(stripe(ledgerId));
+            lastEntryCache.remove(ledgerId);
+        }
     }
 
     public void updateLocations(Iterable<EntryLocation> newLocations) throws IOException {
@@ -265,12 +327,14 @@ public class EntryLocationIndex implements Closeable {
     public void delete(long ledgerId) throws IOException {
         // We need to find all the LedgerIndexPage records belonging to one specific
         // ledgers.
-        // Ordering: deletedLedgers.add() must precede the cache.remove(). Any reader that
-        // observes a removed cache entry will subsequently consult deletedLedgers via
-        // getLastEntryInLedger() and throw NoEntryException rather than re-caching from
-        // RocksDB (the actual row deletion happens later in removeOffsetFromDeletedLedgers).
+        // Ordering: deletedLedgers.add() must precede the cache removal. Readers and writers re-check
+        // deletedLedgers after publishing and undo their insert, so nothing can re-cache this ledger.
+        // The row deletion itself happens later in removeOffsetFromDeletedLedgers, which removes the
+        // cache entry again before the ledger leaves deletedLedgers.
         deletedLedgers.add(ledgerId);
-        lastEntryCache.remove(ledgerId);
+        if (lastEntryCacheEnabled) {
+            lastEntryCache.remove(ledgerId);
+        }
     }
 
     public String getEntryLocationDBPath() {
@@ -314,6 +378,12 @@ public class EntryLocationIndex implements Closeable {
             }
 
             batch.flush();
+            if (lastEntryCacheEnabled) {
+                // Rows are gone: make sure no cached last entry survives once the ledger leaves deletedLedgers.
+                for (long ledgerId : ledgersToDelete) {
+                    lastEntryCache.remove(ledgerId);
+                }
+            }
             for (long ledgerId : ledgersToDelete) {
                 deletedLedgers.remove(ledgerId);
             }
