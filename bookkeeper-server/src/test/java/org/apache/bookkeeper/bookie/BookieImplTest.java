@@ -30,11 +30,13 @@ import static org.mockito.Mockito.spy;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage;
 import org.apache.bookkeeper.bookie.storage.ldb.FailOnFlushDbLedgerStorage;
 import org.apache.bookkeeper.client.BookKeeper;
@@ -205,6 +207,43 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
             assertFalse("Bookie should not keep running after startup entry log flush failure", bookie.isRunning());
         } finally {
             FailOnFlushDbLedgerStorage.resetFailure();
+            if (bookie.isRunning()) {
+                bookie.shutdown();
+            }
+        }
+    }
+
+    @Test
+    public void testFatalErrorDuringStartupDefersShutdown() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        TestBookieImpl.Resources resources = new TestBookieImpl.ResourceBuilder(conf).build();
+        CountDownLatch shutdownLatch = new CountDownLatch(1);
+        AtomicInteger shutdownExitCode = new AtomicInteger(ExitCode.OK);
+        BookieImpl bookie = new TestBookieImpl(resources) {
+            @Override
+            int shutdown(int exitCode) {
+                shutdownExitCode.set(exitCode);
+                int result = super.shutdown(exitCode);
+                shutdownLatch.countDown();
+                return result;
+            }
+        };
+
+        try {
+            Field startupInProgress = BookieImpl.class.getDeclaredField("startupInProgress");
+            startupInProgress.setAccessible(true);
+            ((AtomicBoolean) startupInProgress.get(bookie)).set(true);
+
+            bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+            assertFalse("shutdown must not run while startup is in progress",
+                    shutdownLatch.await(200, TimeUnit.MILLISECONDS));
+
+            // start() observes the deferred request and executes the shutdown from its finally block.
+            bookie.start();
+            assertTrue("deferred shutdown should run when startup completes",
+                    shutdownLatch.await(10, TimeUnit.SECONDS));
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, shutdownExitCode.get());
+        } finally {
             if (bookie.isRunning()) {
                 bookie.shutdown();
             }

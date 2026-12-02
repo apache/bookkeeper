@@ -49,8 +49,10 @@ import java.util.Optional;
 import java.util.PrimitiveIterator.OfLong;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -676,6 +678,23 @@ public class BookieImpl implements Bookie {
 
     @Override
     public synchronized void start() {
+        startupInProgress.set(true);
+        try {
+            doStart();
+        } finally {
+            startupInProgress.set(false);
+            if (shutdownTriggered.get() && !shutdownStarted.get()) {
+                log.info("Executing bookie shutdown requested during startup");
+                shutdown(deferredShutdownExitCode.get());
+            }
+        }
+    }
+
+    private void doStart() {
+        if (shutdownTriggered.get()) {
+            log.info("Bookie shutdown was requested before startup; skipping startup");
+            return;
+        }
         bookieThread = new BookieCriticalThread(() -> run(), "Bookie-" + conf.getBookiePort());
         bookieThread.setDaemon(true);
 
@@ -696,6 +715,11 @@ public class BookieImpl implements Bookie {
             return;
         }
 
+        if (shutdownTriggered.get()) {
+            log.info("Bookie shutdown was requested during journal replay; aborting startup");
+            return;
+        }
+
         // Do a fully flush after journal replay
         try {
             syncThread.requestFlush().get();
@@ -705,6 +729,15 @@ public class BookieImpl implements Bookie {
         } catch (ExecutionException e) {
             log.error("Error on executing a fully flush after replaying journals.");
             shutdown(ExitCode.BOOKIE_EXCEPTION);
+            return;
+        } catch (RejectedExecutionException e) {
+            log.warn().exception(e).log("SyncThread is already shut down; aborting startup");
+            shutdown(ExitCode.BOOKIE_EXCEPTION);
+            return;
+        }
+
+        if (shutdownTriggered.get()) {
+            log.info("Bookie shutdown was requested during startup flush; aborting startup");
             return;
         }
 
@@ -730,6 +763,11 @@ public class BookieImpl implements Bookie {
                 shutdown(ExitCode.BOOKIE_EXCEPTION);
                 return;
             }
+        }
+
+        if (shutdownTriggered.get()) {
+            log.info("Bookie shutdown was requested during startup checks; aborting startup");
+            return;
         }
 
         log.info("Finished reading journal, starting bookie");
@@ -877,8 +915,22 @@ public class BookieImpl implements Bookie {
     // Startup flush runs before stateManager.initState(), so isRunning() is false if it fails.
     // Track shutdown independently to ensure the cleanup path still runs exactly once.
     private final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
+    // Fatal errors reported while start() is running must not race startup from a
+    // separate shutdown thread; record the request and let start() execute it.
+    private final AtomicBoolean startupInProgress = new AtomicBoolean(false);
+    private final AtomicInteger deferredShutdownExitCode = new AtomicInteger(ExitCode.OK);
     void triggerBookieShutdown(final int exitCode) {
         if (!shutdownTriggered.compareAndSet(false, true)) {
+            return;
+        }
+        // Preserve the first exit code even if startup completes concurrently and
+        // executes the shutdown from start()'s finally block.
+        deferredShutdownExitCode.set(exitCode);
+        if (startupInProgress.get()) {
+            log.warn()
+                    .attr("bookiePort", conf.getBookiePort())
+                    .attr("exitCode", exitCode)
+                    .log("Deferring shutdown of Bookie until startup completes");
             return;
         }
         log.info()

@@ -45,6 +45,13 @@ abstract class EntryLogManagerBase implements EntryLogManager {
     private final List<DefaultEntryLogger.EntryLogListener> listeners;
     private static final LedgerDirsListener NOOP_FATAL_ERROR_LISTENER = new LedgerDirsListener() { };
     private volatile LedgerDirsListener fatalErrorListener = NOOP_FATAL_ERROR_LISTENER;
+    /*
+     * Serializes flush operations without holding the manager monitor, so an
+     * in-progress fsync does not block addEntry (which synchronizes on this).
+     * Snapshots of the current/rotated channels are still taken under the
+     * manager monitor to stay atomic with rotation hand-offs.
+     */
+    final Object flushLock = new Object();
     /**
      * The maximum size of a entry logger file.
      */
@@ -143,9 +150,11 @@ abstract class EntryLogManagerBase implements EntryLogManager {
     }
 
     @Override
-    public synchronized void flush() throws IOException {
-        flushCurrentLogs();
-        flushRotatedLogs();
+    public void flush() throws IOException {
+        synchronized (flushLock) {
+            flushCurrentLogs();
+            flushRotatedLogs();
+        }
     }
 
     void flushLogChannel(BufferedLogChannel logChannel, boolean forceMetadata) throws IOException {

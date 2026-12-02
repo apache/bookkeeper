@@ -39,6 +39,7 @@ import com.google.common.cache.RemovalNotification;
 import io.netty.buffer.ByteBuf;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -638,7 +639,11 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
 
     @Override
     void flushCurrentLogs() throws IOException {
-        Set<BufferedLogChannelWithDirInfo> copyOfCurrentLogsWithDirInfo = getCopyOfCurrentLogs();
+        Set<BufferedLogChannelWithDirInfo> copyOfCurrentLogsWithDirInfo;
+        synchronized (this) {
+            // Keep the snapshot atomic with the current-to-rotated hand-off.
+            copyOfCurrentLogsWithDirInfo = getCopyOfCurrentLogs();
+        }
         for (BufferedLogChannelWithDirInfo logChannelWithDirInfo : copyOfCurrentLogsWithDirInfo) {
             /**
              * flushCurrentLogs method is called during checkpoint, so metadata
@@ -719,7 +724,13 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
 
     @Override
     public void flushRotatedLogs() throws IOException {
-        for (BufferedLogChannel channel : rotatedLogChannels) {
+        List<BufferedLogChannel> channels;
+        synchronized (this) {
+            // Snapshot under the manager monitor to stay atomic with rotation hand-offs;
+            // the flush and fsync themselves run outside it.
+            channels = new ArrayList<BufferedLogChannel>(rotatedLogChannels);
+        }
+        for (BufferedLogChannel channel : channels) {
             flushAndForceWrite(channel, true);
             // since this channel is only used for writing, after flushing the channel,
             // we had to close the underlying file channel. Otherwise, we might end up

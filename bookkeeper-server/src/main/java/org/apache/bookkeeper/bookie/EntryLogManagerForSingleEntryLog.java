@@ -150,7 +150,9 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
 
     @Override
     public void checkpoint() throws IOException {
-        flushRotatedLogs();
+        synchronized (flushLock) {
+            flushRotatedLogs();
+        }
     }
 
     public long getCurrentLogId() {
@@ -164,7 +166,10 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
 
     @Override
     public void flushCurrentLogs() throws IOException {
-        BufferedLogChannel currentActiveLogChannel = activeLogChannel;
+        BufferedLogChannel currentActiveLogChannel;
+        synchronized (this) {
+            currentActiveLogChannel = activeLogChannel;
+        }
         if (currentActiveLogChannel != null) {
             /**
              * flushCurrentLogs method is called during checkpoint, so

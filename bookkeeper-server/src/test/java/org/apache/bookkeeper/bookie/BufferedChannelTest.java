@@ -126,6 +126,65 @@ public class BufferedChannelTest {
     }
 
     @Test
+    public void testDirectFlushFailurePoisonsBufferedChannel() throws Exception {
+        File newLogFile = File.createTempFile("test", "log");
+        newLogFile.deleteOnExit();
+        FileChannel delegate = new RandomAccessFile(newLogFile, "rw").getChannel();
+        PartialFailingFileChannel fileChannel = new PartialFailingFileChannel(delegate, 8);
+
+        BufferedChannel logChannel = new BufferedChannel(UnpooledByteBufAllocator.DEFAULT, fileChannel,
+                16, INTERNAL_BUFFER_READ_CAPACITY, 0);
+
+        try {
+            // 12 bytes fit in the 16-byte buffer, so the first failure happens in a direct flush().
+            logChannel.write(Unpooled.wrappedBuffer(new byte[12]));
+            assertThrows(IOException.class, () -> logChannel.flush());
+            IOException second = assertThrows(IOException.class, () -> logChannel.flush());
+            Assert.assertTrue(second.getMessage().contains("failed state"));
+        } finally {
+            logChannel.close();
+        }
+    }
+
+    @Test
+    public void testDirectFlushAndForceWriteFailurePoisonsBufferedChannel() throws Exception {
+        File newLogFile = File.createTempFile("test", "log");
+        newLogFile.deleteOnExit();
+        FileChannel delegate = new RandomAccessFile(newLogFile, "rw").getChannel();
+        PartialFailingFileChannel fileChannel = new PartialFailingFileChannel(delegate, 8);
+
+        BufferedChannel logChannel = new BufferedChannel(UnpooledByteBufAllocator.DEFAULT, fileChannel,
+                16, INTERNAL_BUFFER_READ_CAPACITY, 0);
+
+        try {
+            logChannel.write(Unpooled.wrappedBuffer(new byte[12]));
+            assertThrows(IOException.class, () -> logChannel.flushAndForceWrite(false));
+            IOException second = assertThrows(IOException.class, () -> logChannel.flushAndForceWrite(false));
+            Assert.assertTrue(second.getMessage().contains("failed state"));
+        } finally {
+            logChannel.close();
+        }
+    }
+
+    @Test
+    public void testDirectFlushWithHealthyChannelRepeatedly() throws Exception {
+        File newLogFile = File.createTempFile("test", "log");
+        newLogFile.deleteOnExit();
+        FileChannel delegate = new RandomAccessFile(newLogFile, "rw").getChannel();
+        BufferedChannel logChannel = new BufferedChannel(UnpooledByteBufAllocator.DEFAULT, delegate,
+                16, INTERNAL_BUFFER_READ_CAPACITY, 0);
+
+        try {
+            logChannel.write(Unpooled.wrappedBuffer(new byte[12]));
+            logChannel.flush();
+            logChannel.write(Unpooled.wrappedBuffer(new byte[4]));
+            logChannel.flush();
+        } finally {
+            logChannel.close();
+        }
+    }
+
+    @Test
     public void testPartialFlushFailurePoisonsBufferedChannelForTwoBufferWrite() throws Exception {
         File newLogFile = File.createTempFile("test", "log");
         newLogFile.deleteOnExit();
