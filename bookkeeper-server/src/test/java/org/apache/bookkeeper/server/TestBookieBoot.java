@@ -71,10 +71,6 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
         conf.setMetadataServiceUri(this.metadataServiceUri);
         conf.setAllowLoopback(true);
         conf.setBookiePort(PortManager.nextFreePort());
-        // an explicit bookie id skips the hostname resolution performed for
-        // cookie validation, which requires a reverse-dns entry for the
-        // picked interface address
-        conf.setBookieId("127.0.0.1:" + conf.getBookiePort());
         conf.setLedgerStorageClass("org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage");
 
         File storageDir = tmpDirs.createNew("bookie", "storage");
@@ -97,7 +93,7 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
 
         BookieSocketAddress addr = BookieImpl.getBookieAddress(conf);
         BookKeeperTestClient bkc = new BookKeeperTestClient(baseClientConf);
-        bkc.waitForWritableBookie(BookieImpl.getBookieId(conf)).get();
+        bkc.waitForWritableBookie(addr.toBookieId()).get();
 
         boolean connected = false;
         for (int i = 0; i < 100 && t.isAlive(); i++) {
@@ -147,7 +143,6 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
         conf.setMetadataServiceUri(this.metadataServiceUri);
         conf.setAllowLoopback(true);
         conf.setBookiePort(PortManager.nextFreePort());
-        conf.setBookieId("127.0.0.1:" + conf.getBookiePort());
 
         File storageDir = tmpDirs.createNew("bookie", "storage");
         conf.setLedgerDirNames(new String[] { storageDir.toString() });
