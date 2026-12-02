@@ -245,6 +245,10 @@ class PendingAddOp implements WriteCallback {
         checkNotNull(lh);
         checkNotNull(lh.macManager);
 
+        // Creation precedes queue insertion, so this add may have missed a
+        // completed ensemble change before its first send.
+        ensemble = lh.getCurrentEnsemble();
+
         int flags = isRecoveryAdd ? FLAG_RECOVERY_ADD | FLAG_HIGH_PRIORITY : FLAG_NONE;
         this.toSend = lh.macManager.computeDigestAndPackageForSending(
                 entryId, lh.lastAddConfirmed, currentLedgerLength,

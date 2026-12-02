@@ -27,8 +27,8 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -44,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.client.BKException.Code;
@@ -56,6 +57,7 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookieClient;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.WriteCallback;
 import org.apache.bookkeeper.stats.NullStatsLogger;
+import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.awaitility.Awaitility;
 import org.junit.Before;
@@ -112,18 +114,21 @@ public class PendingAddOpTest {
         try {
             Versioned<LedgerMetadata> metadata = ClientUtil.setupLedger(client, 10L,
                     LedgerMetadataBuilder.create().withEnsembleSize(2).withWriteQuorumSize(2).withAckQuorumSize(2)
-                            .newEnsembleEntry(0L, target));
+                            .newEnsembleEntry(0L, Arrays.asList(removed, other)));
             LedgerHandle handle = new LedgerHandle(client, 10L, metadata, BookKeeper.DigestType.CRC32C,
                     ClientUtil.PASSWD, WriteFlag.NONE);
             client.getMockBookieClient().setPreWriteHook((bookie, ledgerId, entryId) ->
                     bookie.equals(removed) ? oldWrite : CompletableFuture.completedFuture(null));
             CompletableFuture<Integer> first = new CompletableFuture<>();
-            // Reproduce the interleaving deterministically: metadata is already updated,
-            // but the operation captured the old ensemble before it entered the queue.
+            // Send against the original ensemble, then advance metadata without
+            // reconciling this already-sent operation until the resend pass below.
             PendingAddOp stale = PendingAddOp.create(handle, client, Arrays.asList(removed, other),
                     Unpooled.wrappedBuffer(new byte[] {1}), WriteFlag.NONE,
                     (rc, lh, entryId, latency, ctx) -> first.complete(rc), null);
             handle.doAsyncAddEntry(stale);
+            handle.setLedgerMetadata(metadata, new Versioned<>(
+                    LedgerMetadataBuilder.from(metadata.getValue()).replaceEnsembleEntry(0L, target).build(),
+                    new LongVersion(1L)));
             CompletableFuture<Integer> second = new CompletableFuture<>();
             handle.asyncAddEntry(new byte[] {2}, (rc, lh, entryId, ctx) -> second.complete(rc), null);
             handle.executor.submit(() -> { }).get();
@@ -135,6 +140,71 @@ public class PendingAddOpTest {
             assertEquals(1L, handle.getLastAddConfirmed());
         } finally {
             oldWrite.complete(null);
+            client.getMainWorkerPool().shutdown();
+            client.getScheduler().shutdown();
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void testInitialSendRefreshesEnsembleAfterMissedChange() throws Exception {
+        MockClientContext client = MockClientContext.create();
+        BookieId removed = BookieId.parse("removed:3181");
+        BookieId other = BookieId.parse("other:3181");
+        List<BookieId> target = Arrays.asList(BookieId.parse("replacement:3181"), other);
+        try {
+            Versioned<LedgerMetadata> metadata = ClientUtil.setupLedger(client, 15L,
+                    LedgerMetadataBuilder.create().withEnsembleSize(2).withWriteQuorumSize(2).withAckQuorumSize(2)
+                            .newEnsembleEntry(0L, target));
+            LedgerHandle handle = new LedgerHandle(client, 15L, metadata, BookKeeper.DigestType.CRC32C,
+                    ClientUtil.PASSWD, WriteFlag.NONE);
+            CompletableFuture<Integer> result = new CompletableFuture<>();
+            PendingAddOp stale = PendingAddOp.create(handle, client, Arrays.asList(removed, other),
+                    Unpooled.wrappedBuffer(new byte[] {1}), WriteFlag.NONE,
+                    (rc, lh, eid, latency, ctx) -> result.complete(rc), null);
+            handle.executor.submit(() ->
+                    handle.unsetSuccessAndSendWriteRequest(target, Collections.singleton(0))).get();
+            Set<BookieId> destinations = ConcurrentHashMap.newKeySet();
+            client.getMockBookieClient().setPreWriteHook((bookie, ledgerId, entryId) -> {
+                destinations.add(bookie);
+                return CompletableFuture.completedFuture(null);
+            });
+            handle.doAsyncAddEntry(stale);
+            assertEquals(Integer.valueOf(Code.OK), result.get(10, TimeUnit.SECONDS));
+            assertEquals(new LinkedHashSet<>(target), destinations);
+        } finally {
+            client.getMainWorkerPool().shutdown();
+            client.getScheduler().shutdown();
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void testUnchangedWriteSetCompletesAfterEnsembleChange() throws Exception {
+        MockClientContext client = MockClientContext.create();
+        client.setBookieClient(mock(BookieClient.class));
+        List<BookieId> ensemble = Arrays.asList(BookieId.parse("a:3181"),
+                BookieId.parse("b:3181"), BookieId.parse("c:3181"));
+        try {
+            Versioned<LedgerMetadata> metadata = ClientUtil.setupLedger(client, 16L,
+                    LedgerMetadataBuilder.create().withEnsembleSize(3).withWriteQuorumSize(2).withAckQuorumSize(2)
+                            .newEnsembleEntry(0L, ensemble));
+            LedgerHandle handle = new LedgerHandle(client, 16L, metadata, BookKeeper.DigestType.CRC32C,
+                    ClientUtil.PASSWD, WriteFlag.NONE);
+            CompletableFuture<Integer> result = new CompletableFuture<>();
+            handle.changingEnsemble = true;
+            handle.asyncAddEntry(new byte[] {1}, (rc, lh, eid, ctx) -> result.complete(rc), null);
+            handle.executor.submit(() -> {
+                PendingAddOp op = handle.pendingAddOps.peek();
+                op.writeComplete(Code.OK, 16L, 0L, ensemble.get(0), 0);
+                op.writeComplete(Code.OK, 16L, 0L, ensemble.get(1), 1);
+                assertTrue(op.completed);
+                assertFalse(result.isDone());
+                handle.changingEnsemble = false;
+                handle.unsetSuccessAndSendWriteRequest(Arrays.asList(ensemble.get(0), ensemble.get(1),
+                        BookieId.parse("replacement:3181")), Collections.singleton(2));
+                assertEquals(Integer.valueOf(Code.OK), result.getNow(null));
+                assertEquals(0L, handle.getLastAddConfirmed());
+            }).get(10, TimeUnit.SECONDS);
+        } finally {
             client.getMainWorkerPool().shutdown();
             client.getScheduler().shutdown();
         }
