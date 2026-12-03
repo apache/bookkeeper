@@ -18,12 +18,15 @@
 package org.apache.bookkeeper.replication;
 
 import static org.apache.bookkeeper.replication.ReplicationStats.AUDITOR_SCOPE;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,10 +35,12 @@ import static org.mockito.Mockito.when;
 import com.beust.jcommander.internal.Lists;
 import com.beust.jcommander.internal.Sets;
 import com.google.common.collect.Maps;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.client.BKException;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
@@ -56,6 +61,7 @@ import org.junit.Test;
  */
 public class AuditorBookieCheckTaskTest {
 
+    private final ServerConfiguration conf = new ServerConfiguration();
     private AuditorStats auditorStats;
     private BookKeeperAdmin admin;
     private LedgerManager ledgerManager;
@@ -68,7 +74,6 @@ public class AuditorBookieCheckTaskTest {
 
     @Before
     public void setup() {
-        ServerConfiguration conf = mock(ServerConfiguration.class);
         TestStatsProvider statsProvider = new TestStatsProvider();
         TestStatsProvider.TestStatsLogger statsLogger = statsProvider.getStatsLogger(AUDITOR_SCOPE);
         final AuditorStats auditorStats = new AuditorStats(statsLogger);
@@ -141,6 +146,170 @@ public class AuditorBookieCheckTaskTest {
         verify(numUnderReplicatedLedgerStats, times(1))
                 .registerSuccessfulValue(eq(bookie2LedgersCount));
 
+    }
+
+    @Test
+    public void testSingleReplicaLedgerIsNotMarkedUnderreplicated()
+            throws ReplicationException.UnavailableException, ReplicationException.BKAuditException, BKException {
+        long ledgerId = 1L;
+        prepareFailedLedger(ledgerId);
+
+        LedgerMetadata metadata = mock(LedgerMetadata.class);
+        when(metadata.getEnsembleSize()).thenReturn(3);
+        when(metadata.getWriteQuorumSize()).thenReturn(1);
+        when(ledgerManager.readLedgerMetadata(ledgerId))
+                .thenReturn(CompletableFuture.completedFuture(new Versioned<>(metadata, mock(LongVersion.class))));
+
+        bookieCheckTask.startAudit(true);
+
+        verify(underreplicationManager, never()).markLedgerUnderreplicatedAsync(anyLong(), anyCollection());
+        assertEquals(1L, auditorStats.getNumSingleReplicaLedgersSkipped().get().longValue());
+    }
+
+    @Test
+    public void testDeletedLedgerIsNotMarkedUnderreplicated()
+            throws ReplicationException.UnavailableException, ReplicationException.BKAuditException, BKException {
+        long ledgerId = 2L;
+        prepareFailedLedger(ledgerId);
+
+        CompletableFuture<Versioned<LedgerMetadata>> metadataFuture = new CompletableFuture<>();
+        metadataFuture.completeExceptionally(new BKException.BKNoSuchLedgerExistsOnMetadataServerException());
+        when(ledgerManager.readLedgerMetadata(ledgerId)).thenReturn(metadataFuture);
+
+        bookieCheckTask.startAudit(true);
+
+        verify(underreplicationManager, never()).markLedgerUnderreplicatedAsync(anyLong(), anyCollection());
+    }
+
+    @Test
+    public void testMetadataReadFailureUsesFailOpenBehavior()
+            throws ReplicationException.UnavailableException, ReplicationException.BKAuditException, BKException {
+        long ledgerId = 3L;
+        prepareFailedLedger(ledgerId);
+
+        CompletableFuture<Versioned<LedgerMetadata>> metadataFuture = new CompletableFuture<>();
+        metadataFuture.completeExceptionally(new BKException.BKMetadataSerializationException());
+        when(ledgerManager.readLedgerMetadata(ledgerId)).thenReturn(metadataFuture);
+
+        bookieCheckTask.startAudit(true);
+
+        verify(underreplicationManager).markLedgerUnderreplicatedAsync(eq(ledgerId), anyCollection());
+    }
+
+    @Test
+    public void testPendingMetadataReadTimesOutAndContinuesPublishing() throws Exception {
+        long pendingLedgerId = 6L;
+        long replicatedLedgerId = 7L;
+        prepareFailedLedger(pendingLedgerId);
+        conf.setZkTimeout(50);
+
+        CompletableFuture<Versioned<LedgerMetadata>> pendingMetadata = new CompletableFuture<>();
+        when(ledgerManager.readLedgerMetadata(pendingLedgerId)).thenReturn(pendingMetadata);
+        LedgerMetadata replicatedMetadata = mock(LedgerMetadata.class);
+        when(replicatedMetadata.getWriteQuorumSize()).thenReturn(2);
+        when(replicatedMetadata.getLength()).thenReturn(4096L);
+        when(ledgerManager.readLedgerMetadata(replicatedLedgerId)).thenReturn(
+                CompletableFuture.completedFuture(new Versioned<>(replicatedMetadata, new LongVersion(0))));
+        OpStatsLogger sizeStats = mock(OpStatsLogger.class);
+        when(auditorStats.getUnderReplicatedLedgerTotalSize()).thenReturn(sizeStats);
+
+        Set<Long> ledgerIds = new LinkedHashSet<>(Lists.newArrayList(pendingLedgerId, replicatedLedgerId));
+        bookieCheckTask.publishSuspectedLedgersAsync(Lists.newArrayList("127.0.0.1:1000"), ledgerIds)
+                .get(5, TimeUnit.SECONDS);
+
+        assertFalse("The metadata read itself should not be completed by the timeout", pendingMetadata.isDone());
+        verify(underreplicationManager).markLedgerUnderreplicatedAsync(eq(pendingLedgerId), anyCollection());
+        verify(underreplicationManager).markLedgerUnderreplicatedAsync(eq(replicatedLedgerId), anyCollection());
+        verify(sizeStats).registerSuccessfulValue(4096L);
+
+        LedgerMetadata lateMetadata = mock(LedgerMetadata.class);
+        when(lateMetadata.getWriteQuorumSize()).thenReturn(1);
+        when(lateMetadata.getLength()).thenReturn(8192L);
+        assertTrue(pendingMetadata.complete(new Versioned<>(lateMetadata, new LongVersion(0))));
+
+        verify(underreplicationManager, times(2)).markLedgerUnderreplicatedAsync(anyLong(), anyCollection());
+        assertEquals(0L, auditorStats.getNumSingleReplicaLedgersSkipped().get().longValue());
+        verify(sizeStats, times(1)).registerSuccessfulValue(anyLong());
+    }
+
+    @Test
+    public void testSingleReplicaSkipCounterCountsEventsAcrossFailedBookies()
+            throws ReplicationException.UnavailableException, ReplicationException.BKAuditException, BKException {
+        long ledgerId = 8L;
+        prepareFailedLedger(ledgerId);
+        Map<String, Set<Long>> bookiesAndLedgers = Maps.newHashMap();
+        Set<Long> ledgerIds = Sets.newHashSet();
+        ledgerIds.add(ledgerId);
+        bookiesAndLedgers.put("127.0.0.1:1000", ledgerIds);
+        bookiesAndLedgers.put("127.0.0.1:1001", ledgerIds);
+        when(ledgerIndexer.getBookieToLedgerIndex()).thenReturn(bookiesAndLedgers);
+
+        LedgerMetadata metadata = mock(LedgerMetadata.class);
+        when(metadata.getEnsembleSize()).thenReturn(2);
+        when(metadata.getWriteQuorumSize()).thenReturn(1);
+        when(ledgerManager.readLedgerMetadata(ledgerId)).thenReturn(
+                CompletableFuture.completedFuture(new Versioned<>(metadata, new LongVersion(0))));
+
+        bookieCheckTask.startAudit(true);
+
+        verify(underreplicationManager, never()).markLedgerUnderreplicatedAsync(anyLong(), anyCollection());
+        assertEquals(2L, auditorStats.getNumSingleReplicaLedgersSkipped().get().longValue());
+    }
+
+    @Test
+    public void testPublishedLedgerStatsExcludeSingleReplicaLedgers()
+            throws ReplicationException.UnavailableException, ReplicationException.BKAuditException, BKException {
+        long singleReplicaLedgerId = 4L;
+        long replicatedLedgerId = 5L;
+        String failedBookie = "127.0.0.1:1000";
+        Map<String, Set<Long>> bookiesAndLedgers = Maps.newHashMap();
+        Set<Long> ledgerIds = Sets.newHashSet();
+        ledgerIds.add(singleReplicaLedgerId);
+        ledgerIds.add(replicatedLedgerId);
+        bookiesAndLedgers.put(failedBookie, ledgerIds);
+        when(ledgerIndexer.getBookieToLedgerIndex()).thenReturn(bookiesAndLedgers);
+        when(underreplicationManager.isLedgerReplicationEnabled()).thenReturn(true);
+        when(underreplicationManager.markLedgerUnderreplicatedAsync(anyLong(), anyCollection()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        when(admin.getAvailableBookies()).thenReturn(Lists.newArrayList());
+        when(admin.getReadOnlyBookies()).thenReturn(Lists.newArrayList());
+
+        LedgerMetadata singleReplicaMetadata = mock(LedgerMetadata.class);
+        when(singleReplicaMetadata.getWriteQuorumSize()).thenReturn(1);
+        when(singleReplicaMetadata.getLength()).thenReturn(8192L);
+        LedgerMetadata replicatedMetadata = mock(LedgerMetadata.class);
+        when(replicatedMetadata.getWriteQuorumSize()).thenReturn(2);
+        when(replicatedMetadata.getLength()).thenReturn(4096L);
+        when(ledgerManager.readLedgerMetadata(singleReplicaLedgerId)).thenReturn(
+                CompletableFuture.completedFuture(new Versioned<>(singleReplicaMetadata, mock(LongVersion.class))));
+        when(ledgerManager.readLedgerMetadata(replicatedLedgerId)).thenReturn(
+                CompletableFuture.completedFuture(new Versioned<>(replicatedMetadata, mock(LongVersion.class))));
+
+        OpStatsLogger numUnderReplicatedLedgerStats = mock(OpStatsLogger.class);
+        when(auditorStats.getNumUnderReplicatedLedger()).thenReturn(numUnderReplicatedLedgerStats);
+        OpStatsLogger sizeStats = mock(OpStatsLogger.class);
+        when(auditorStats.getUnderReplicatedLedgerTotalSize()).thenReturn(sizeStats);
+
+        bookieCheckTask.startAudit(true);
+
+        verify(numUnderReplicatedLedgerStats).registerSuccessfulValue(1L);
+        verify(sizeStats).registerSuccessfulValue(4096L);
+        verify(underreplicationManager, times(1)).markLedgerUnderreplicatedAsync(anyLong(), anyCollection());
+    }
+
+    private void prepareFailedLedger(long ledgerId)
+            throws ReplicationException.UnavailableException, ReplicationException.BKAuditException, BKException {
+        String failedBookie = "127.0.0.1:1000";
+        Map<String, Set<Long>> bookiesAndLedgers = Maps.newHashMap();
+        Set<Long> ledgerIds = Sets.newHashSet();
+        ledgerIds.add(ledgerId);
+        bookiesAndLedgers.put(failedBookie, ledgerIds);
+        when(ledgerIndexer.getBookieToLedgerIndex()).thenReturn(bookiesAndLedgers);
+        when(underreplicationManager.isLedgerReplicationEnabled()).thenReturn(true);
+        when(underreplicationManager.markLedgerUnderreplicatedAsync(anyLong(), anyCollection()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        when(admin.getAvailableBookies()).thenReturn(Lists.newArrayList());
+        when(admin.getReadOnlyBookies()).thenReturn(Lists.newArrayList());
     }
 
     private Set<Long> getLedgers(long count) {
