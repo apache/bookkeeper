@@ -52,7 +52,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -683,15 +683,21 @@ public class BookieImpl implements Bookie {
             doStart();
         } finally {
             startupInProgress.set(false);
-            if (shutdownTriggered.get() && !shutdownStarted.get()) {
-                log.info("Executing bookie shutdown requested during startup");
-                shutdown(deferredShutdownExitCode.get());
+            ShutdownRequest request = shutdownRequest.get();
+            if (request != null && !shutdownStarted.get()) {
+                log.info()
+                        .attr("bookiePort", conf.getBookiePort())
+                        .attr("exitCode", request.exitCode)
+                        .log("Handing off bookie shutdown requested during startup");
+                // Startup has quiesced, so the shutdown no longer needs to run on the start
+                // thread; hand it off so a slow storage cleanup cannot block start() itself.
+                startShutdownThread(request.exitCode);
             }
         }
     }
 
     private void doStart() {
-        if (shutdownTriggered.get()) {
+        if (shutdownRequest.get() != null) {
             log.info("Bookie shutdown was requested before startup; skipping startup");
             return;
         }
@@ -715,7 +721,7 @@ public class BookieImpl implements Bookie {
             return;
         }
 
-        if (shutdownTriggered.get()) {
+        if (shutdownRequest.get() != null) {
             log.info("Bookie shutdown was requested during journal replay; aborting startup");
             return;
         }
@@ -736,7 +742,7 @@ public class BookieImpl implements Bookie {
             return;
         }
 
-        if (shutdownTriggered.get()) {
+        if (shutdownRequest.get() != null) {
             log.info("Bookie shutdown was requested during startup flush; aborting startup");
             return;
         }
@@ -765,7 +771,7 @@ public class BookieImpl implements Bookie {
             }
         }
 
-        if (shutdownTriggered.get()) {
+        if (shutdownRequest.get() != null) {
             log.info("Bookie shutdown was requested during startup checks; aborting startup");
             return;
         }
@@ -898,7 +904,10 @@ public class BookieImpl implements Bookie {
     }
 
     public boolean isRunning() {
-        return stateManager.isRunning();
+        // A triggered shutdown makes the bookie unavailable immediately, even if cleanup is
+        // still running on another thread (e.g. a deferred startup shutdown). Direct shutdown
+        // keeps its historical behavior and is reflected by stateManager.close().
+        return shutdownRequest.get() == null && stateManager.isRunning();
     }
 
     public void run() {
@@ -908,29 +917,45 @@ public class BookieImpl implements Bookie {
         }
     }
 
-    // Triggering the Bookie shutdown in its own thread,
-    // because shutdown can be called from sync thread which would be
-    // interrupted by shutdown call.
-    AtomicBoolean shutdownTriggered = new AtomicBoolean(false);
     // Startup flush runs before stateManager.initState(), so isRunning() is false if it fails.
     // Track shutdown independently to ensure the cleanup path still runs exactly once.
     private final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
     // Fatal errors reported while start() is running must not race startup from a
-    // separate shutdown thread; record the request and let start() execute it.
+    // separate shutdown thread; record the request and let start() hand it off.
     private final AtomicBoolean startupInProgress = new AtomicBoolean(false);
-    private final AtomicInteger deferredShutdownExitCode = new AtomicInteger(ExitCode.OK);
+    // The request is both the trigger flag and the exit-code carrier, published atomically
+    // so start() can never observe a triggered shutdown without its requested exit code.
+    private final AtomicReference<ShutdownRequest> shutdownRequest = new AtomicReference<>();
+    private final AtomicBoolean shutdownThreadStarted = new AtomicBoolean(false);
+
+    private static final class ShutdownRequest {
+        private final int exitCode;
+
+        ShutdownRequest(int exitCode) {
+            this.exitCode = exitCode;
+        }
+    }
+
     void triggerBookieShutdown(final int exitCode) {
-        if (!shutdownTriggered.compareAndSet(false, true)) {
+        ShutdownRequest request = new ShutdownRequest(exitCode);
+        if (!shutdownRequest.compareAndSet(null, request)) {
             return;
         }
-        // Preserve the first exit code even if startup completes concurrently and
-        // executes the shutdown from start()'s finally block.
-        deferredShutdownExitCode.set(exitCode);
         if (startupInProgress.get()) {
             log.warn()
                     .attr("bookiePort", conf.getBookiePort())
                     .attr("exitCode", exitCode)
                     .log("Deferring shutdown of Bookie until startup completes");
+            return;
+        }
+        startShutdownThread(exitCode);
+    }
+
+    // Triggering the Bookie shutdown in its own thread,
+    // because shutdown can be called from sync thread which would be
+    // interrupted by shutdown call.
+    private void startShutdownThread(final int exitCode) {
+        if (!shutdownThreadStarted.compareAndSet(false, true)) {
             return;
         }
         log.info()
@@ -1379,6 +1404,10 @@ public class BookieImpl implements Bookie {
      * @return {@link ExitCode}
      */
     public int getExitCode() {
+        ShutdownRequest request = shutdownRequest.get();
+        if (request != null && exitCode == ExitCode.OK) {
+            return request.exitCode;
+        }
         return exitCode;
     }
 
