@@ -164,6 +164,45 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
     }
 
     @Test
+    public void emptyCheckpointRejectsTerminalFailureAfterAcquiringMutex() throws Exception {
+        CheckpointSource checkpointSource = mock(CheckpointSource.class);
+        when(checkpointSource.newCheckpoint()).thenReturn(CheckpointSource.Checkpoint.MAX);
+        storage.setCheckpointSource(checkpointSource);
+        when(entryLogger.addEntry(org.mockito.ArgumentMatchers.anyLong(),
+                org.mockito.ArgumentMatchers.any())).thenReturn(0L);
+        doThrow(new EntryLogWriteException("entry log flush failed", new IOException("injected")))
+                .when(entryLogger).flush();
+
+        storage.setMasterKey(1L, "key".getBytes());
+        ByteBuf entry = Unpooled.buffer(32);
+        try {
+            entry.writeLong(1L);
+            entry.writeLong(0L);
+            storage.addEntry(entry);
+        } finally {
+            entry.release();
+        }
+
+        try {
+            storage.flush();
+            fail("first flush should fail");
+        } catch (EntryLogWriteException expected) {
+            // First flush records the terminal entry-log failure.
+        }
+
+        // The write cache is empty now; a checkpoint invoked directly (as SyncThread does)
+        // must still observe the terminal failure after acquiring the mutex.
+        try {
+            storage.checkpoint(CheckpointSource.Checkpoint.MAX);
+            fail("checkpoint must observe the terminal entry-log failure");
+        } catch (EntryLogWriteException expected) {
+            // expected
+        }
+        verify(checkpointSource, never()).checkpointComplete(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
     public void queuedCheckpointRechecksTerminalFailureAfterAcquiringMutex() throws Exception {
         CheckpointSource checkpointSource = mock(CheckpointSource.class);
         when(checkpointSource.newCheckpoint()).thenReturn(CheckpointSource.Checkpoint.MAX);
@@ -190,7 +229,7 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
             throw new EntryLogWriteException("injected", new IOException("injected"));
         }).when(entryLogger).flush();
         Future<?> firstFlush;
-        Future<?> queuedFlush;
+        Future<?> queuedCheckpoint;
         try {
             firstFlush = executor.submit(() -> {
                 try {
@@ -204,9 +243,9 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
         }
         try {
             assertTrue(firstFlushStarted.await(10, TimeUnit.SECONDS));
-            queuedFlush = executor.submit(() -> {
+            queuedCheckpoint = executor.submit(() -> {
                 try {
-                    storage.flush();
+                    storage.checkpoint(CheckpointSource.Checkpoint.MAX);
                 } catch (IOException e) {
                     throw new RuntimeException(e);
                 }
@@ -215,7 +254,8 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
             while (!storage.flushMutex.hasQueuedThreads() && System.nanoTime() < deadline) {
                 Thread.yield();
             }
-            assertTrue("queued flush did not wait for flush mutex", storage.flushMutex.hasQueuedThreads());
+            assertTrue("queued checkpoint did not wait for flush mutex",
+                    storage.flushMutex.hasQueuedThreads());
             releaseFirstFlush.countDown();
 
             try {
@@ -225,8 +265,8 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
                 assertTrue(expected.getCause().getCause() instanceof EntryLogWriteException);
             }
             try {
-                queuedFlush.get(10, TimeUnit.SECONDS);
-                fail("queued flush should fail after terminal entry-log failure");
+                queuedCheckpoint.get(10, TimeUnit.SECONDS);
+                fail("queued checkpoint should fail after terminal entry-log failure");
             } catch (java.util.concurrent.ExecutionException expected) {
                 assertTrue(expected.getCause().getCause() instanceof EntryLogWriteException);
             }
