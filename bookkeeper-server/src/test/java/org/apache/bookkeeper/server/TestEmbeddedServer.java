@@ -118,6 +118,7 @@ public class TestEmbeddedServer {
                 any(), any())).thenReturn(mock(BookieImpl.class));
 
         BookieServer mockServer = mock(BookieServer.class);
+        when(mockServer.isRunning()).thenReturn(true);
 
         BookieSocketAddress bookieAddress = new BookieSocketAddress("127.0.0.1", 1281);
         when(mockServer.getLocalAddress()).thenReturn(bookieAddress);
@@ -188,6 +189,7 @@ public class TestEmbeddedServer {
                 any())).thenReturn(mock(BookieImpl.class));
 
         BookieServer mockServer = mock(BookieServer.class);
+        when(mockServer.isRunning()).thenReturn(true);
 
         @Cleanup
         MockedStatic<BookieServer> bookieServerMockedStatic = mockStatic(BookieServer.class);
@@ -256,6 +258,7 @@ public class TestEmbeddedServer {
                 any())).thenReturn(mock(BookieImpl.class));
 
         BookieServer mockServer = mock(BookieServer.class);
+        when(mockServer.isRunning()).thenReturn(true);
 
         @Cleanup
         MockedStatic<BookieServer> bookieServerMockedStatic = mockStatic(BookieServer.class);
