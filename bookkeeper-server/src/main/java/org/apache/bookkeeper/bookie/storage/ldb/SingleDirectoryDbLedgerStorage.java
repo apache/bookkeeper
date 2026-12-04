@@ -789,11 +789,6 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
     @Override
     public void checkpoint(Checkpoint checkpoint) throws IOException {
-        Checkpoint thisCheckpoint = checkpointSource.newCheckpoint();
-        if (lastCheckpoint.compareTo(checkpoint) > 0) {
-            return;
-        }
-
         // Only a single flush operation can happen at a time
         flushMutex.lock();
         long startTime = -1;
@@ -806,48 +801,29 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         }
 
         try {
-            if (writeCache.isEmpty()) {
+            boolean retryPendingFlush = !writeCacheBeingFlushed.isEmpty();
+            if (!retryPendingFlush && lastCheckpoint.compareTo(checkpoint) > 0) {
                 return;
             }
-            // Swap the write cache so that writes can continue to happen while the flush is
-            // ongoing
-            swapWriteCache();
 
-            long sizeToFlush = writeCacheBeingFlushed.size();
-            log.debug(e -> e.attr("count", writeCacheBeingFlushed.count())
-                    .attr("sizeMb", sizeToFlush / 1024.0 / 1024)
-                    .log("Flushing entries"));
-
-            // Write all the pending entries into the entry logger and collect the offset
-            // position for each entry
-
-            try (Batch batch = entryLocationIndex.newBatch()) {
-                writeCacheBeingFlushed.forEach((ledgerId, entryId, entry) -> {
-                    long location = entryLogger.addEntry(ledgerId, entry);
-                    entryLocationIndex.addLocation(batch, ledgerId, entryId, location);
-                });
-
-                long entryLoggerStart = MathUtils.nowInNano();
-                entryLogger.flush();
-                recordSuccessfulEvent(dbLedgerStorageStats.getFlushEntryLogStats(), entryLoggerStart);
-
-                long batchFlushStartTime = MathUtils.nowInNano();
-                batch.flush();
-
-                recordSuccessfulEvent(dbLedgerStorageStats.getFlushLocationIndexStats(), batchFlushStartTime);
-                log.debug().attr("durationSeconds",
-                        () -> MathUtils.elapsedNanos(batchFlushStartTime) / (double) TimeUnit.SECONDS.toNanos(1))
-                        .log("DB batch flushed");
+            Checkpoint thisCheckpoint = checkpointSource.newCheckpoint();
+            if (!retryPendingFlush && writeCache.isEmpty()) {
+                return;
             }
 
-            long ledgerIndexStartTime = MathUtils.nowInNano();
-            ledgerIndex.flush();
-            recordSuccessfulEvent(dbLedgerStorageStats.getFlushLedgerIndexStats(), ledgerIndexStartTime);
+            // Set this before clearing the trigger so that writers don't queue another flush.
+            isFlushOngoing.set(true);
+            hasFlushBeenTriggered.set(false);
+
+            // A failed flush leaves its entries in the old buffer. Retry it before swapping
+            // so that the checkpoint covers both buffers.
+            long sizeToFlush = retryPendingFlush ? flushWriteCache() : 0;
+            if (!retryPendingFlush || !writeCache.isEmpty()) {
+                swapWriteCache();
+                sizeToFlush += flushWriteCache();
+            }
 
             lastCheckpoint = thisCheckpoint;
-
-            // Discard all the entry from the write cache, since they're now persisted
-            writeCacheBeingFlushed.clear();
 
             double flushTimeSeconds = MathUtils.elapsedNanos(startTime) / (double) TimeUnit.SECONDS.toNanos(1);
             double flushThroughput = sizeToFlush / 1024.0 / 1024.0 / flushTimeSeconds;
@@ -885,6 +861,42 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         }
     }
 
+    private long flushWriteCache() throws IOException {
+        long sizeToFlush = writeCacheBeingFlushed.size();
+        log.debug(e -> e.attr("count", writeCacheBeingFlushed.count())
+                .attr("sizeMb", sizeToFlush / 1024.0 / 1024)
+                .log("Flushing entries"));
+
+        // Write all the pending entries into the entry logger and collect the offset
+        // position for each entry
+
+        try (Batch batch = entryLocationIndex.newBatch()) {
+            writeCacheBeingFlushed.forEach((ledgerId, entryId, entry) -> {
+                long location = entryLogger.addEntry(ledgerId, entry);
+                entryLocationIndex.addLocation(batch, ledgerId, entryId, location);
+            });
+
+            long entryLoggerStart = MathUtils.nowInNano();
+            entryLogger.flush();
+            recordSuccessfulEvent(dbLedgerStorageStats.getFlushEntryLogStats(), entryLoggerStart);
+
+            long batchFlushStartTime = MathUtils.nowInNano();
+            batch.flush();
+
+            recordSuccessfulEvent(dbLedgerStorageStats.getFlushLocationIndexStats(), batchFlushStartTime);
+            log.debug().attr("durationSeconds",
+                    () -> MathUtils.elapsedNanos(batchFlushStartTime) / (double) TimeUnit.SECONDS.toNanos(1))
+                    .log("DB batch flushed");
+        }
+
+        long ledgerIndexStartTime = MathUtils.nowInNano();
+        ledgerIndex.flush();
+        recordSuccessfulEvent(dbLedgerStorageStats.getFlushLedgerIndexStats(), ledgerIndexStartTime);
+
+        writeCacheBeingFlushed.clear();
+        return sizeToFlush;
+    }
+
     /**
      * Swap the current write cache with the replacement cache.
      */
@@ -896,11 +908,6 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
             WriteCache tmp = writeCacheBeingFlushed;
             writeCacheBeingFlushed = writeCache;
             writeCache = tmp;
-
-            // Set to true before updating hasFlushBeenTriggered to false.
-            isFlushOngoing.set(true);
-            // since the cache is switched, we can allow flush to be triggered
-            hasFlushBeenTriggered.set(false);
         } finally {
             writeCacheRotationLock.unlockWrite(stamp);
         }
