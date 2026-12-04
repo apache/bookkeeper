@@ -425,8 +425,15 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
 
     @Override
     public void compact() throws IOException {
-        // setCanceled(false) initializes the native atomic flag before CompactRange receives its options copy.
-        CompactRangeOptions compactRangeOptions = new CompactRangeOptions().setCanceled(false);
+        CompactRangeOptions compactRangeOptions;
+        synchronized (compactionLock) {
+            if (currentCompactRangeOptions != null) {
+                return;
+            }
+            // Initialize the native atomic flag before CompactRange receives its options copy.
+            compactRangeOptions = new CompactRangeOptions().setCanceled(false);
+            currentCompactRangeOptions = compactRangeOptions;
+        }
         try {
             final long start = System.currentTimeMillis();
             final int oriRocksDBFileCount = db.getLiveFilesMetaData().size();
@@ -436,9 +443,6 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
                     .attr("fileCount", oriRocksDBFileCount)
                     .attr("sizeBytes", oriRocksDBSize).log("Starting RocksDB compact");
 
-            synchronized (compactionLock) {
-                currentCompactRangeOptions = compactRangeOptions;
-            }
             db.compactRange(db.getDefaultColumnFamily(), null, null, compactRangeOptions);
 
             final long end = System.currentTimeMillis();
@@ -451,17 +455,24 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
                     .attr("fileCount", rocksDBFileCount).attr("sizeBytes", rocksDBSize)
                     .log("RocksDB compact finished");
         } catch (RocksDBException e) {
-            if (isCurrentCompactionCancellation(compactRangeOptions, e)) {
-                throw new EntryLocationIndexCompactionCancelledException(e);
+            synchronized (compactionLock) {
+                if (compactRangeOptions.canceled() && isCompactionCancellationStatus(e)) {
+                    throw new EntryLocationIndexCompactionCancelledException(e);
+                }
             }
             throw new IOException("Error in RocksDB compact", e);
         } finally {
             synchronized (compactionLock) {
-                if (currentCompactRangeOptions == compactRangeOptions) {
-                    currentCompactRangeOptions = null;
-                }
+                currentCompactRangeOptions = null;
                 compactRangeOptions.close();
             }
+        }
+    }
+
+    @Override
+    public boolean isCompacting() {
+        synchronized (compactionLock) {
+            return currentCompactRangeOptions != null;
         }
     }
 
@@ -476,15 +487,6 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
         }
     }
 
-    private boolean isCurrentCompactionCancellation(CompactRangeOptions compactRangeOptions,
-                                                    RocksDBException exception) {
-        synchronized (compactionLock) {
-            return currentCompactRangeOptions == compactRangeOptions
-                    && compactRangeOptions.canceled()
-                    && isCompactionCancellationStatus(exception);
-        }
-    }
-
     static boolean isCompactionCancellationStatus(RocksDBException exception) {
         if (exception.getStatus() == null) {
             return false;
@@ -493,7 +495,7 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
         return statusCode == Status.Code.Incomplete || statusCode == Status.Code.Aborted;
     }
 
-    private long getRocksDBSize() {
+    long getRocksDBSize() {
         List<LiveFileMetaData> liveFilesMetaData = db.getLiveFilesMetaData();
         long rocksDBFileSize = 0L;
         for (LiveFileMetaData fileMetaData : liveFilesMetaData) {

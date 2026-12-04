@@ -48,7 +48,6 @@ public class EntryLocationIndex implements Closeable {
     private final KeyValueStorage locationsDb;
     private final ConcurrentLongHashSet deletedLedgers = ConcurrentLongHashSet.newBuilder().build();
     private final EntryLocationIndexStats stats;
-    private boolean isCompacting;
 
     public EntryLocationIndex(ServerConfiguration conf, KeyValueStorageFactory storageFactory, String basePath,
             StatsLogger stats) throws IOException {
@@ -204,13 +203,10 @@ public class EntryLocationIndex implements Closeable {
 
     public void compact() throws IOException {
         try {
-            isCompacting = true;
             locationsDb.compact();
         } catch (EntryLocationIndexCompactionCancelledException e) {
             log.info().attr("directory", getEntryLocationDBPath())
                     .log("Entry location index RocksDB compaction cancelled");
-        } finally {
-            isCompacting = false;
         }
     }
 
@@ -219,7 +215,7 @@ public class EntryLocationIndex implements Closeable {
     }
 
     public boolean isCompacting() {
-        return isCompacting;
+        return locationsDb.isCompacting();
     }
 
     public void removeOffsetFromDeletedLedgers() throws IOException {

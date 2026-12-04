@@ -45,12 +45,19 @@ import org.apache.commons.lang3.StringUtils;
  *
  * <p>The GET method will get the entry location compact running or not.
  *
- * <p>The DELETE method will request cancellation of running entry location compactions.
- * Output would be like:
- *        {
- *           "/data1/bookkeeper/ledgers/current/locations" : "false",
- *           "/data2/bookkeeper/ledgers/current/locations" : "true",
- *        }
+ * <p>The DELETE method requests cancellation of running entry location index compactions started by BookKeeper
+ * through PUT or the garbage collector. RocksDB manages its background compactions independently. Cancellation
+ * applies to the current run. When {@code entryLocationCompactionInterval} is positive, the garbage collector can
+ * start a new compaction at the next scheduled interval.
+ *
+ * <p>The response indicates whether BookKeeper accepted the cancellation request for each database.
+ * Use GET to confirm that the requested compaction has stopped.
+ * <pre>
+ * {
+ *   "/data1/bookkeeper/ledgers/current/locations": false,
+ *   "/data2/bookkeeper/ledgers/current/locations": true
+ * }
+ * </pre>
  */
 
 @CustomLog

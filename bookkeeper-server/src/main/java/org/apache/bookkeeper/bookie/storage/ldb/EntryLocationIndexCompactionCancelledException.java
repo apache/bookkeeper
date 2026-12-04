@@ -22,13 +22,13 @@ package org.apache.bookkeeper.bookie.storage.ldb;
 import java.io.IOException;
 
 /**
- * Signals that an operator cancelled a manually triggered entry-location index RocksDB compaction.
+ * Signals that an operator cancelled a BookKeeper-initiated entry-location index RocksDB compaction.
  */
 class EntryLocationIndexCompactionCancelledException extends IOException {
 
     private static final long serialVersionUID = 1L;
 
     EntryLocationIndexCompactionCancelledException(Throwable cause) {
-        super("Manually triggered entry-location index RocksDB compaction cancelled", cause);
+        super("BookKeeper-initiated entry-location index RocksDB compaction cancelled", cause);
     }
 }

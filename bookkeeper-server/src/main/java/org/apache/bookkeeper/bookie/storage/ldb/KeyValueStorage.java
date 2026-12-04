@@ -112,6 +112,13 @@ public interface KeyValueStorage extends Closeable {
     default void compact() throws IOException {}
 
     /**
+     * Return whether a full-range compaction is active.
+     */
+    default boolean isCompacting() {
+        return false;
+    }
+
+    /**
      * Cancel the active full-range compaction.
      *
      * @return true if there was a compaction to cancel

@@ -523,8 +523,11 @@ Currently all the HTTP endpoints could be divided into these 5 components:
        ```
 
 3. Method: DELETE
-    * Description: Request cancellation of running manually triggered entry location index RocksDB compactions.
-      Provide `entryLocations` to cancel selected directories; omit it to cancel all directories on the bookie.
+    * Description: Request cancellation of running entry location index compactions started by BookKeeper through
+      PUT or the garbage collector. RocksDB manages its background compactions independently. Cancellation applies
+      to the current run. When `entryLocationCompactionInterval` is positive, the garbage collector can start a new
+      compaction at the next scheduled interval. Provide `entryLocations` to target selected directories or omit it
+      to target all directories on the bookie.
     * Parameters:
 
       | Name | Type | Required | Description |
@@ -539,8 +542,9 @@ Currently all the HTTP endpoints could be divided into these 5 components:
       |200 | Successful operation |
       |403 | Permission denied |
       |405 | Method Not Allowed |
-    * Body: The value for each entry location database is true when its cancellation request was accepted. Cancellation
-      is asynchronous; use GET to confirm that the compaction has stopped.
+    * Body: Each `true` value means BookKeeper accepted a cancellation request for that database. A `false` value means
+      there was no cancellable BookKeeper compaction at the time of the request. Cancellation is asynchronous. Use GET
+      to confirm that the compaction has stopped.
        ```json
        {
           "/data1/bookkeeper/ledgers/current/locations" : true,

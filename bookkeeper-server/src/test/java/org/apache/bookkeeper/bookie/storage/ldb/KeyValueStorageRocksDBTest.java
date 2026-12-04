@@ -18,6 +18,7 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
+import static com.google.common.util.concurrent.Uninterruptibles.awaitUninterruptibly;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -25,6 +26,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.rocksdb.AbstractEventListener.EnabledEventCallback.ON_COMPACTION_BEGIN;
 
 import java.io.File;
 import java.io.IOException;
@@ -36,17 +38,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.rocksdb.AbstractEventListener;
 import org.rocksdb.BlockBasedTableConfig;
 import org.rocksdb.ChecksumType;
 import org.rocksdb.ColumnFamilyDescriptor;
 import org.rocksdb.ColumnFamilyOptions;
 import org.rocksdb.CompactRangeOptions;
+import org.rocksdb.CompactionJobInfo;
 import org.rocksdb.CompressionType;
 import org.rocksdb.DBOptions;
 import org.rocksdb.FlushOptions;
@@ -181,19 +191,90 @@ public class KeyValueStorageRocksDBTest {
     }
 
     @Test
-    public void testCancelledCompactRangeReturnsIncompleteStatus() throws Exception {
+    public void testCancelInProgressNativeCompaction() throws Exception {
         RocksDB.loadLibrary();
-        File tmpDir = Files.createTempDirectory("bk-kv-rocksdbtest-cancelled-compact").toFile();
-        try (Options options = new Options().setCreateIfMissing(true);
-                RocksDB rocksDB = RocksDB.open(options, tmpDir.toString());
-                CompactRangeOptions compactRangeOptions = new CompactRangeOptions().setCanceled(true)) {
-            rocksDB.put(new byte[] {1}, new byte[] {1});
+        File directory = temporaryFolder.newFolder();
+        AtomicBoolean cancelFirstCompaction = new AtomicBoolean(true);
+        byte[] key = {1};
+        byte[] value = {2};
+        try (CompactRangeOptions compactRangeOptions = new CompactRangeOptions().setCanceled(false);
+                AbstractEventListener listener = new AbstractEventListener(ON_COMPACTION_BEGIN) {
+                    @Override
+                    public void onCompactionBegin(RocksDB rocksDB, CompactionJobInfo compactionJobInfo) {
+                        if (cancelFirstCompaction.getAndSet(false)) {
+                            compactRangeOptions.setCanceled(true);
+                        }
+                    }
+                };
+                Options options = new Options().setCreateIfMissing(true).setDisableAutoCompactions(true)
+                        .setNumLevels(2)
+                        // Different compression on the destination level forces a rewrite instead of a trivial move.
+                        .setCompressionPerLevel(List.of(CompressionType.NO_COMPRESSION,
+                                CompressionType.SNAPPY_COMPRESSION))
+                        .setListeners(List.of(listener));
+                RocksDB rocksDB = RocksDB.open(options, directory.toString());
+                FlushOptions flushOptions = new FlushOptions().setWaitForFlush(true)) {
+            rocksDB.put(key, new byte[] {1});
+            rocksDB.flush(flushOptions);
+            rocksDB.put(key, value);
+            rocksDB.flush(flushOptions);
 
             RocksDBException exception = assertThrows(RocksDBException.class,
                     () -> rocksDB.compactRange(rocksDB.getDefaultColumnFamily(), null, null, compactRangeOptions));
             assertNotNull(exception.getStatus());
             assertEquals(Status.Code.Incomplete, exception.getStatus().getCode());
             assertTrue(KeyValueStorageRocksDB.isCompactionCancellationStatus(exception));
+
+            rocksDB.compactRange();
+            assertArrayEquals(value, rocksDB.get(key));
+        }
+    }
+
+    @Test
+    public void testCancelCompactionDuringStartupAndCompactAgain() throws Exception {
+        File directory = temporaryFolder.newFolder();
+        ServerConfiguration configuration = new ServerConfiguration();
+        configuration.setEntryLocationRocksdbConf(new File(directory, "entry.conf").toString());
+        CountDownLatch readingMetadata = new CountDownLatch(1);
+        CountDownLatch cancellationRequested = new CountDownLatch(1);
+        byte[] key = entryLocationKey(1, 1);
+        byte[] value = location(1, 1);
+
+        try (KeyValueStorageRocksDB storage = new KeyValueStorageRocksDB(
+                directory.toString(), "db", KeyValueStorageFactory.DbConfigType.EntryLocation, configuration) {
+            @Override
+            long getRocksDBSize() {
+                // Gate the metadata read so cancellation reaches the real JNI call without a timing race.
+                readingMetadata.countDown();
+                assertTrue(awaitUninterruptibly(cancellationRequested, 10, TimeUnit.SECONDS));
+                return super.getRocksDBSize();
+            }
+        }) {
+            storage.put(key, value);
+            storage.sync();
+            ExecutorService executor = Executors.newSingleThreadExecutor();
+            try {
+                Future<Boolean> cancelled = executor.submit(() -> {
+                    try {
+                        assertTrue(readingMetadata.await(10, TimeUnit.SECONDS));
+                        assertTrue(storage.isCompacting());
+                        return storage.cancelCompaction();
+                    } finally {
+                        cancellationRequested.countDown();
+                    }
+                });
+                assertThrows(EntryLocationIndexCompactionCancelledException.class, storage::compact);
+                assertTrue(cancelled.get(10, TimeUnit.SECONDS));
+                assertFalse(storage.isCompacting());
+                assertFalse(storage.cancelCompaction());
+
+                storage.compact();
+                assertArrayEquals(value, storage.get(key));
+                assertFalse(storage.isCompacting());
+                assertFalse(storage.cancelCompaction());
+            } finally {
+                executor.shutdownNow();
+            }
         }
     }
 
