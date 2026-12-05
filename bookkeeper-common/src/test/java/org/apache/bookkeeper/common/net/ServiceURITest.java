@@ -95,6 +95,14 @@ public class ServiceURITest {
     }
 
     @Test
+    public void testMissingServiceNameAndPort() {
+        String serviceUri = "//localhost/path/to/namespace";
+        assertServiceUri(
+            serviceUri,
+            null, new String[0], null, new String[] { "localhost" }, "/path/to/namespace");
+    }
+
+    @Test
     public void testEmptyPath() {
         String serviceUri = "bk://localhost:2181";
         assertServiceUri(
