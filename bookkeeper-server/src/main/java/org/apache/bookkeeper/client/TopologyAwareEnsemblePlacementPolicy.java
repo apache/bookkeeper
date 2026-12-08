@@ -70,6 +70,11 @@ abstract class TopologyAwareEnsemblePlacementPolicy implements
     // for now, we just maintain the writable bookies' topology
     protected NetworkTopology topology;
     protected DNSToSwitchMapping dnsResolver;
+    /**
+     * The DNS resolver this policy instantiated itself from {@link #REPP_DNS_RESOLVER_CLASS}, which it owns and closes
+     * in {@link #uninitalize()}; {@code null} when the resolver was passed in, which its creator owns.
+     */
+    protected DNSToSwitchMapping ownedDnsResolver;
     protected BookieAddressResolver bookieAddressResolver;
     @StatsDoc(
             name = BOOKIES_JOINED,
@@ -532,6 +537,25 @@ abstract class TopologyAwareEnsemblePlacementPolicy implements
      * Decorator for any existing dsn resolver.
      * Backfills returned data with appropriate default rack info.
      */
+    /**
+     * Close the DNS resolver this policy instantiated itself, if it is {@link AutoCloseable}. A resolver can hold
+     * resources, such as a connection to the store that it reads the rack mapping from.
+     */
+    protected void closeOwnedDnsResolver() {
+        DNSToSwitchMapping resolver = ownedDnsResolver;
+        ownedDnsResolver = null;
+        if (resolver instanceof AutoCloseable) {
+            try {
+                ((AutoCloseable) resolver).close();
+            } catch (Exception e) {
+                log.warn()
+                        .attr("dnsResolver", resolver.getClass().getName())
+                        .exception(e)
+                        .log("Failed to close the DNS resolver");
+            }
+        }
+    }
+
     static class DNSResolverDecorator implements DNSToSwitchMapping {
 
         final Supplier<String> defaultRackSupplier;
