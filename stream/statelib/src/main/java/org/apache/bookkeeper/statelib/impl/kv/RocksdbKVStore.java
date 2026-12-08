@@ -558,8 +558,7 @@ public class RocksdbKVStore<K, V> implements KVStore<K, V> {
     }
 
     private void putRaw(K key, byte[] keyBytes, V value, long revision) {
-        try {
-            WriteBatch batch = new WriteBatch();
+        try (WriteBatch batch = new WriteBatch()) {
             if (revision > 0) {
                 // last revision has been set to revision bytes
                 batch.put(metaCfHandle, LAST_REVISION, lastRevisionBytes);
