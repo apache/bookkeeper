@@ -213,7 +213,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         try {
             gcThread = new GarbageCollectorThread(conf,
                     ledgerManager, ledgerDirsManager, this, entryLogger, ledgerIndexDirStatsLogger);
-        } catch (IOException ioe) {
+        } catch (IOException | RuntimeException ioe) {
             writeCache.close();
             writeCacheBeingFlushed.close();
             readCache.close();
