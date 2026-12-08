@@ -115,6 +115,8 @@ public final class StorageContainerStoreBuilder {
     /**
      * Build the range store with provided {@link MVCCStoreFactory}.
      *
+     * <p>The built store takes ownership of the factory and closes it when the store is closed.
+     *
      * @param storeFactory factory to create range stores.
      * @return range store builder.
      */
