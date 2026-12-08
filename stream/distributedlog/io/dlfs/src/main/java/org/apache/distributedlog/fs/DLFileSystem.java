@@ -173,9 +173,8 @@ public class DLFileSystem extends FileSystem {
             LogReader reader;
             try {
                 reader = dlm.openLogReader(DLSN.InitialDLSN);
-            } catch (LogNotFoundException lnfe) {
-                throw new FileNotFoundException(path.toString());
-            } catch (LogEmptyException lee) {
+            } catch (LogNotFoundException | LogEmptyException e) {
+                dlm.close();
                 throw new FileNotFoundException(path.toString());
             }
             return new FSDataInputStream(
@@ -226,7 +225,13 @@ public class DLFileSystem extends FileSystem {
                 confLocal,
                 Optional.empty(),
                 Optional.empty());
-            AsyncLogWriter writer = Utils.ioResult(dlm.openAsyncLogWriter());
+            AsyncLogWriter writer;
+            try {
+                writer = Utils.ioResult(dlm.openAsyncLogWriter());
+            } catch (IOException e) {
+                dlm.close();
+                throw e;
+            }
             return new FSDataOutputStream(
                 new BufferedOutputStream(
                     new DLOutputStream(dlm, writer), bufferSize
@@ -294,8 +299,7 @@ public class DLFileSystem extends FileSystem {
         }
 
         long endPos;
-        try {
-            DistributedLogManager dlm = namespace.openLog(logName);
+        try (DistributedLogManager dlm = namespace.openLog(logName)) {
             endPos = dlm.getLastTxId();
         } catch (LogNotFoundException e) {
             throw new FileNotFoundException(path.toString());
