@@ -210,8 +210,27 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
                 TransientLedgerInfo.LEDGER_INFO_CACHING_TIME_MINUTES, TimeUnit.MINUTES);
 
         this.entryLogger = entryLogger;
-        gcThread = new GarbageCollectorThread(conf,
-                ledgerManager, ledgerDirsManager, this, entryLogger, ledgerIndexDirStatsLogger);
+        try {
+            gcThread = new GarbageCollectorThread(conf,
+                    ledgerManager, ledgerDirsManager, this, entryLogger, ledgerIndexDirStatsLogger);
+        } catch (IOException ioe) {
+            writeCache.close();
+            writeCacheBeingFlushed.close();
+            readCache.close();
+            try {
+                ledgerIndex.close();
+            } catch (IOException closeError) {
+                ioe.addSuppressed(closeError);
+            }
+            try {
+                entryLocationIndex.close();
+            } catch (IOException closeError) {
+                ioe.addSuppressed(closeError);
+            }
+            cleanupExecutor.shutdownNow();
+            executor.shutdownNow();
+            throw ioe;
+        }
 
         dbLedgerStorageStats = new DbLedgerStorageStats(
             ledgerIndexDirStatsLogger,
