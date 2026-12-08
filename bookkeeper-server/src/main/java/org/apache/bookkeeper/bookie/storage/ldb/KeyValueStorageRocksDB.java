@@ -124,12 +124,6 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
             throw new IOException("Failed to load RocksDB JNI library", t);
         }
 
-        this.optionSync = new WriteOptions();
-        this.optionDontSync = new WriteOptions();
-        this.optionCache = new ReadOptions();
-        this.optionDontCache = new ReadOptions();
-        this.emptyBatch = new WriteBatch();
-
         String dbFilePath = "";
         if (dbConfigType == DbConfigType.EntryLocation) {
             dbFilePath = conf.getEntryLocationRocksdbConf();
@@ -146,6 +140,12 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
             log.info("Haven't found the file and read the configuration from the main bookkeeper configuration");
             db = initializeRocksDBWithBookieConf(basePath, subPath, dbConfigType, conf, readOnly);
         }
+
+        this.optionSync = new WriteOptions();
+        this.optionDontSync = new WriteOptions();
+        this.optionCache = new ReadOptions();
+        this.optionDontCache = new ReadOptions();
+        this.emptyBatch = new WriteBatch();
 
         optionSync.setSync(true);
         optionDontSync.setSync(false);
