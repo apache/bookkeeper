@@ -91,9 +91,16 @@ public class DLCheckpointStore implements CheckpointStore {
             LogReader reader;
             try {
                 reader = dlm.openLogReader(DLSN.InitialDLSN);
-            } catch (LogNotFoundException | LogEmptyException e) {
-                dlm.close();
-                throw createFileNotFoundException(filePath, e);
+            } catch (IOException e) {
+                try {
+                    dlm.close();
+                } catch (IOException closeError) {
+                    e.addSuppressed(closeError);
+                }
+                if (e instanceof LogNotFoundException || e instanceof LogEmptyException) {
+                    throw createFileNotFoundException(filePath, e);
+                }
+                throw e;
             }
             return new BufferedInputStream(
                 new DLInputStream(dlm, reader, 0L), 128 * 1024);

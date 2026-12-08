@@ -173,9 +173,16 @@ public class DLFileSystem extends FileSystem {
             LogReader reader;
             try {
                 reader = dlm.openLogReader(DLSN.InitialDLSN);
-            } catch (LogNotFoundException | LogEmptyException e) {
-                dlm.close();
-                throw new FileNotFoundException(path.toString());
+            } catch (IOException e) {
+                try {
+                    dlm.close();
+                } catch (IOException closeError) {
+                    e.addSuppressed(closeError);
+                }
+                if (e instanceof LogNotFoundException || e instanceof LogEmptyException) {
+                    throw new FileNotFoundException(path.toString());
+                }
+                throw e;
             }
             return new FSDataInputStream(
                 new BufferedFSInputStream(
