@@ -146,6 +146,8 @@ public class DataSketchesOpStatsLogger implements OpStatsLogger {
         final KllDoublesSketch aggregateSuccess = KllDoublesSketch.newHeapInstance();
         final KllDoublesSketch aggregateFail = KllDoublesSketch.newHeapInstance();
         local.map.forEach((thread, localData) -> {
+            // A thread that ended before this merge records nothing more.
+            boolean ended = !thread.isAlive();
             long stamp = localData.lock.writeLock();
             try {
                 aggregateSuccess.merge(localData.successSketch);
@@ -155,8 +157,7 @@ public class DataSketchesOpStatsLogger implements OpStatsLogger {
             } finally {
                 localData.lock.unlockWrite(stamp);
             }
-            // An ended thread records nothing more; drop its data once merged.
-            if (!thread.isAlive()) {
+            if (ended) {
                 local.map.remove(thread, localData);
             }
         });
