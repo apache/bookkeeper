@@ -876,11 +876,15 @@ public class LedgerHandle implements WriteHandle {
      * @param startEntry
      *          id of first entry of sequence
      * @param maxCount
-     *          the entries count
+     *          the entries count. When batch read is not available and the entries are read one by one,
+     *          it must be positive; a zero value (meaning no limit on the batch read path) completes the
+     *          callback with {@link BKException.Code#IncorrectParameterException}
      * @param maxSize
      *          the total entries size
      * @param cb
-     *          object implementing read callback interface
+     *          object implementing read callback interface. It is completed with
+     *          {@link BKException.Code#IncorrectParameterException} if {@code startEntry}, {@code maxCount}
+     *          or {@code maxSize} is negative
      * @param ctx
      *          control object
      */

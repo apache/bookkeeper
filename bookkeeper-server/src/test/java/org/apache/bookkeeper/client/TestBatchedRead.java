@@ -181,6 +181,34 @@ public class TestBatchedRead extends BookKeeperClusterTestCase {
     }
 
     @Test
+    public void testBatchReadUnconfirmedWithoutBatchReadReadsValidCount() throws Exception {
+        ClientConfiguration conf = new ClientConfiguration(baseClientConf);
+        conf.setBatchReadEnabled(false);
+        conf.setMetadataServiceUri(metadataServiceUri);
+        try (BookKeeper noBatchBk = new BookKeeper(conf)) {
+            LedgerHandle lh = noBatchBk.createLedger(3, 3, 2, digestType, passwd);
+            for (int i = 0; i < 5; i++) {
+                lh.addEntry(("" + i).getBytes());
+            }
+
+            CompletableFuture<Integer> rc = new CompletableFuture<>();
+            CompletableFuture<Integer> count = new CompletableFuture<>();
+            lh.asyncBatchReadUnconfirmedEntries(0, 3, 5 * 1024 * 1024, (code, ignoredLh, seq, ctx) -> {
+                int n = 0;
+                while (seq != null && seq.hasMoreElements()) {
+                    seq.nextElement();
+                    n++;
+                }
+                count.complete(n);
+                rc.complete(code);
+            }, null);
+            assertEquals(BKException.Code.OK, rc.get(30, TimeUnit.SECONDS).intValue());
+            assertEquals(3, count.get().intValue());
+            lh.close();
+        }
+    }
+
+    @Test
     public void testBatchReadUnconfirmedRejectsInvalidParameters() throws Exception {
         // Each invalid argument must complete the callback exactly once with IncorrectParameterException,
         // with and without batch read, and must not go on to issue a read after reporting the error.
