@@ -800,7 +800,7 @@ public class LedgerHandle implements WriteHandle {
      */
     public void asyncBatchReadEntries(long startEntry, int maxCount, long maxSize, ReadCallback cb, Object ctx) {
         // Little sanity check
-        if (startEntry < 0 || startEntry > lastAddConfirmed) {
+        if (startEntry < 0 || maxCount < 0 || maxSize < 0 || startEntry > lastAddConfirmed) {
             log.error()
                     .attr("startEntry", startEntry)
                     .attr("lastAddConfirmed", lastAddConfirmed)
@@ -809,6 +809,10 @@ public class LedgerHandle implements WriteHandle {
             return;
         }
         if (notSupportBatchRead()) {
+            if (maxCount == 0) {
+                cb.readComplete(BKException.Code.IncorrectParameterException, this, null, ctx);
+                return;
+            }
             long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
             asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
         } else {
@@ -819,6 +823,10 @@ public class LedgerHandle implements WriteHandle {
                     // connection, then get the BookieHandleNotAvailableException.
                     if (rc == Code.BookieHandleNotAvailableException) {
                         notSupportBatch = true;
+                        if (maxCount == 0) {
+                            cb.readComplete(BKException.Code.IncorrectParameterException, LedgerHandle.this, null, ctx);
+                            return;
+                        }
                         long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
                         asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
                     } else {
@@ -959,7 +967,7 @@ public class LedgerHandle implements WriteHandle {
     @Override
     public CompletableFuture<LedgerEntries> batchReadAsync(long startEntry, int maxCount, long maxSize) {
         // Little sanity check
-        if (startEntry < 0) {
+        if (startEntry < 0 || maxCount < 0 || maxSize < 0) {
             log.error()
                     .attr("startEntry", startEntry)
                     .log("IncorrectParameterException");
@@ -973,6 +981,9 @@ public class LedgerHandle implements WriteHandle {
             return FutureUtils.exception(new BKReadException());
         }
         if (notSupportBatchRead()) {
+            if (maxCount == 0) {
+                return FutureUtils.exception(new BKIncorrectParameterException());
+            }
             long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
             return readEntriesInternalAsync(startEntry, lastEntry, false);
         }
@@ -984,6 +995,10 @@ public class LedgerHandle implements WriteHandle {
                         // connection, then get the BookieHandleNotAvailableException.
                         if (ex instanceof BKException.BKBookieHandleNotAvailableException) {
                             notSupportBatch = true;
+                            if (maxCount == 0) {
+                                future.completeExceptionally(new BKIncorrectParameterException());
+                                return;
+                            }
                             long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
                             readEntriesInternalAsync(startEntry, lastEntry, false).whenComplete((entries1, ex1) -> {
                                 if (ex1 != null) {
