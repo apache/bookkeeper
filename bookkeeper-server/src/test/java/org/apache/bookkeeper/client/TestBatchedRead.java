@@ -155,6 +155,29 @@ public class TestBatchedRead extends BookKeeperClusterTestCase {
         lh.close();
     }
 
+    @Test
+    public void testBatchReadUnconfirmedWithInvalidCountWithoutBatchRead() throws Exception {
+        // Without batch read, a non-positive maxCount used to produce lastEntry < startEntry and the
+        // callback was never invoked. It must fail fast with IncorrectParameterException instead.
+        ClientConfiguration conf = new ClientConfiguration(baseClientConf);
+        conf.setBatchReadEnabled(false);
+        conf.setMetadataServiceUri(metadataServiceUri);
+        try (BookKeeper noBatchBk = new BookKeeper(conf)) {
+            LedgerHandle lh = noBatchBk.createLedger(3, 3, 2, digestType, passwd);
+            for (int i = 0; i < 5; i++) {
+                lh.addEntry(("" + i).getBytes());
+            }
+
+            for (int maxCount : new int[] {0, -1}) {
+                CompletableFuture<Integer> rc = new CompletableFuture<>();
+                lh.asyncBatchReadUnconfirmedEntries(0, maxCount, 5 * 1024 * 1024,
+                        (code, ignoredLh, seq, ctx) -> rc.complete(code), null);
+                assertEquals(BKException.Code.IncorrectParameterException, rc.get(30, TimeUnit.SECONDS).intValue());
+            }
+            lh.close();
+        }
+    }
+
     private static <T> void expectFail(CompletableFuture<T> future, int expectedRc) {
         try {
             result(future);
