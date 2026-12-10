@@ -31,9 +31,11 @@ import static org.junit.Assert.fail;
 import io.netty.buffer.ByteBuf;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.bookie.Bookie;
@@ -175,6 +177,34 @@ public class TestBatchedRead extends BookKeeperClusterTestCase {
                 assertEquals(BKException.Code.IncorrectParameterException, rc.get(30, TimeUnit.SECONDS).intValue());
             }
             lh.close();
+        }
+    }
+
+    @Test
+    public void testBatchReadUnconfirmedRejectsInvalidParameters() throws Exception {
+        // Each invalid argument must complete the callback exactly once with IncorrectParameterException,
+        // with and without batch read, and must not go on to issue a read after reporting the error.
+        for (boolean batchReadEnabled : new boolean[] {true, false}) {
+            ClientConfiguration conf = new ClientConfiguration(baseClientConf);
+            conf.setBatchReadEnabled(batchReadEnabled);
+            conf.setMetadataServiceUri(metadataServiceUri);
+            try (BookKeeper client = new BookKeeper(conf)) {
+                LedgerHandle lh = client.createLedger(3, 3, 2, digestType, passwd);
+                for (int i = 0; i < 5; i++) {
+                    lh.addEntry(("" + i).getBytes());
+                }
+
+                long[][] invalid = {{-1, 5, 1024}, {0, -1, 1024}, {0, 5, -1}};
+                for (long[] args : invalid) {
+                    List<Integer> codes = new CopyOnWriteArrayList<>();
+                    lh.asyncBatchReadUnconfirmedEntries(args[0], (int) args[1], args[2],
+                            (code, ignoredLh, seq, ctx) -> codes.add(code), null);
+                    // the error is reported synchronously; wait a little for a stray second callback
+                    Thread.sleep(200);
+                    assertEquals(Collections.singletonList(BKException.Code.IncorrectParameterException), codes);
+                }
+                lh.close();
+            }
         }
     }
 
