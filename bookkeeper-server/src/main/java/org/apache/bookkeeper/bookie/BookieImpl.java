@@ -904,8 +904,16 @@ public class BookieImpl implements Bookie {
     int shutdown(int exitCode) {
         lock.lock();
         try {
+            // a previous shutdown already ran to completion: only the first one
+            // may touch the exit code or release resources. Without this check a
+            // late trigger (e.g. Journal#onJournalExit firing during a clean
+            // shutdown) could re-enter the body once the lock is released but
+            // before stateManager.close() below clears the running state.
+            if (shutdownCompleted) {
+                return this.exitCode;
+            }
             // the exitCode only set when first shutdown usually due to exception found
-            if (this.exitCode == ExitCode.OK && !shutdownCompleted) {
+            if (this.exitCode == ExitCode.OK) {
                 this.exitCode = exitCode;
             }
             if (isRunning()) {
@@ -933,6 +941,14 @@ public class BookieImpl implements Bookie {
 
                 //Shutdown disk checker
                 dirsMonitor.shutdown();
+            } else {
+                // start() may have started the disk checker before failing (e.g.
+                // journal replay or a consistency check), while the bookie was
+                // still not marked as running. Release that resource as well so
+                // a failed startup does not leak the LedgerDirsMonitorThread.
+                if (dirsMonitor != null) {
+                    dirsMonitor.shutdown();
+                }
             }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
@@ -943,11 +959,14 @@ public class BookieImpl implements Bookie {
         } finally {
             // freeze the exit code while still holding the lock, so a shutdown
             // trigger arriving after this point cannot overwrite it
+            boolean closeStateManager = !shutdownCompleted;
             shutdownCompleted = true;
             lock.unlock();
             // setting running to false here, so watch thread
             // in bookie server know it only after bookie shut down
-            stateManager.close();
+            if (closeStateManager) {
+                stateManager.close();
+            }
         }
         return this.exitCode;
     }

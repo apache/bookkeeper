@@ -177,18 +177,26 @@ public class StorageServer {
             return ExitCode.INVALID_CONF.code();
         }
 
-        CompletableFuture<Void> liveFuture =
-            ComponentStarter.startComponent(storageServer);
         try {
+            CompletableFuture<Void> liveFuture =
+                ComponentStarter.startComponent(storageServer);
             liveFuture.get();
         } catch (InterruptedException e) {
             // the server is interrupted.
             Thread.currentThread().interrupt();
             log.info("Storage server is interrupted. Exiting ...");
             System.err.println(e.getMessage());
-        } catch (ExecutionException e) {
-            log.info("Storage server is exiting ...");
-            System.err.println(e.getMessage());
+        } catch (ExecutionException | RuntimeException | Error e) {
+            // ExecutionException: the shutdown hook completed the future
+            // exceptionally, i.e. closing the server failed.
+            // RuntimeException/Error: a component failed to start synchronously;
+            // ComponentStarter has already closed the stack before propagating.
+            Throwable cause = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
+            log.error().exception(cause).log("Failed to run the storage server");
+            // the process exits right after this; make sure the failure is
+            // visible even if the async log appender has not flushed yet
+            System.err.println(cause.getMessage());
+            return ExitCode.SERVER_EXCEPTION.code();
         }
         return ExitCode.OK.code();
     }

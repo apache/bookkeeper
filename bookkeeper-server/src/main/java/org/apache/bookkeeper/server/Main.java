@@ -238,11 +238,27 @@ public class Main {
             log.error().exception(ee.getCause()).log("Error in bookie shutdown");
             System.err.println(ee.getMessage());
             return ExitCode.SERVER_EXCEPTION;
+        } catch (RuntimeException | Error e) {
+            // a component failed to start synchronously; ComponentStarter has
+            // already closed the stack before propagating. Prefer the bookie's
+            // own exit code when it has one, so ZK_REG_FAIL/BOOKIE_EXCEPTION
+            // are preserved; otherwise this was another component (e.g. the
+            // auto recovery daemon or the stats provider).
+            log.error().exception(e).log("Failed to start the bookie server");
+            // the process exits right after this; make sure the failure is
+            // visible even if the async log appender has not flushed yet
+            System.err.println(e.getMessage());
+            BookieServer failedServer = server.getBookieService().getServer();
+            if (!failedServer.isRunning() && failedServer.getExitCode() != ExitCode.OK) {
+                return failedServer.getExitCode();
+            }
+            return ExitCode.SERVER_EXCEPTION;
         }
 
-        // 3. the lifecycle future completes normally even when the bookie failed to
-        // start or died, so the process exit code must be taken from the bookie
-        // itself: a supervisor then sees the failure instead of a clean exit 0
+        // 3. the lifecycle future completes normally when the bookie died at
+        // runtime (e.g. a critical thread failed and triggered the shutdown
+        // hook), so the process exit code must be taken from the bookie itself:
+        // a supervisor then sees the failure instead of a clean exit 0
         BookieServer bookieServer = server.getBookieService().getServer();
         if (!bookieServer.isRunning()) {
             return bookieServer.getExitCode();

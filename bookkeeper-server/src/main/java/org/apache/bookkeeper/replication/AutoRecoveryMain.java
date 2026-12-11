@@ -361,6 +361,14 @@ public class AutoRecoveryMain {
             log.error().exception(ee.getCause()).log("Error in bookie shutdown");
             System.err.println(ee.getMessage());
             return ExitCode.SERVER_EXCEPTION;
+        } catch (RuntimeException | Error e) {
+            // a component failed to start synchronously; ComponentStarter has
+            // already closed the stack before propagating
+            log.error().exception(e).log("Failed to start the auto recovery server");
+            // the process exits right after this; make sure the failure is
+            // visible even if the async log appender has not flushed yet
+            System.err.println(e.getMessage());
+            return ExitCode.SERVER_EXCEPTION;
         }
         return ExitCode.OK;
     }
