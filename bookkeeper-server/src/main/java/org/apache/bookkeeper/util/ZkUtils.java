@@ -294,6 +294,15 @@ public class ZkUtils {
                 zk.getChildren(node, false, new AsyncCallback.ChildrenCallback() {
                     @Override
                     public void processResult(int rc, String path, Object ctx, List<String> nodes) {
+                        if (rc == Code.NONODE.intValue()) {
+                            // The node may be removed concurrently (e.g. race with ledger deletion / GC).
+                            // All callers treat NONODE as a benign race, so log it at WARN level.
+                            log.warn().attr("path", path)
+                                    .log("Node does not exist when polling ZK for the available nodes,"
+                                            + " probably raced with node removal");
+                            cb.operationComplete(rc, null);
+                            return;
+                        }
                         if (rc != Code.OK.intValue()) {
                             log.error().exception(KeeperException.create(KeeperException.Code.get(rc), path))
                                     .log("Error polling ZK for the available nodes");
