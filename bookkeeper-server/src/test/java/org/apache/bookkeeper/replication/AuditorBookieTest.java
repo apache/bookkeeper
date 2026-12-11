@@ -33,6 +33,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -437,6 +438,85 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         } finally {
             releaseClose.countDown();
         }
+    }
+
+    /**
+     * Test that an interrupt that arrives while an interrupted shutdown gives the auditor manager
+     * close and the election a second to end is held back until the elector closed its client, and
+     * restored then: with the interrupt flag set, closing the client would stop at its first wait.
+     */
+    @Test
+    public void testSecondInterruptIsDeferredUntilClientClosed() throws Exception {
+        LedgerAuditorManager lam = mock(LedgerAuditorManager.class);
+        CountDownLatch electing = new CountDownLatch(1);
+        CountDownLatch closed = new CountDownLatch(1);
+        CompletableFuture<Boolean> electionInterrupted = new CompletableFuture<>();
+        // a bookie that is not the auditor: the close ends its election
+        doAnswer(invocation -> {
+            electing.countDown();
+            try {
+                closed.await();
+            } catch (InterruptedException e) {
+                electionInterrupted.complete(true);
+                throw e;
+            }
+            electionInterrupted.complete(false);
+            throw new IllegalStateException("Auditor manager closed, give up to become auditor");
+        }).when(lam).tryToBecomeAuditor(any(), any());
+        // the close waits until the test has interrupted the shutdown a second time
+        CountDownLatch releaseClose = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            Uninterruptibles.awaitUninterruptibly(releaseClose);
+            closed.countDown();
+            return null;
+        }).when(lam).close();
+        LedgerManagerFactory lmf = mock(LedgerManagerFactory.class);
+        when(lmf.newLedgerAuditorManager()).thenReturn(lam);
+        BookKeeper client = mock(BookKeeper.class);
+        when(client.getLedgerManagerFactory()).thenReturn(lmf);
+        CompletableFuture<Boolean> interruptedAtClientClose = new CompletableFuture<>();
+        doAnswer(invocation -> {
+            interruptedAtClientClose.complete(Thread.currentThread().isInterrupted());
+            return null;
+        }).when(client).close();
+        // the elector owns the client, so its shutdown closes it
+        AuditorElector elector = new AuditorElector("interrupted-twice", baseConf, client, true);
+        elector.start();
+        assertTrue(electing.await(10, TimeUnit.SECONDS));
+
+        CountDownLatch interruptedOnce = new CountDownLatch(1);
+        CompletableFuture<Throwable> shutdown = new CompletableFuture<>();
+        CompletableFuture<Boolean> interruptedAfterShutdown = new CompletableFuture<>();
+        Thread shutdownThread = new Thread(() -> {
+            Thread.currentThread().interrupt();
+            interruptedOnce.countDown();
+            try {
+                elector.shutdown();
+                shutdown.complete(null);
+            } catch (Throwable t) {
+                shutdown.complete(t);
+            }
+            interruptedAfterShutdown.complete(Thread.interrupted());
+        });
+        try {
+            shutdownThread.start();
+            assertTrue(interruptedOnce.await(10, TimeUnit.SECONDS));
+            // the flag clears when the shutdown throws for the first interrupt, then it gives the
+            // close and the election their second to end
+            Awaitility.await().pollInterval(1, TimeUnit.MILLISECONDS)
+                    .until(() -> !shutdownThread.isInterrupted());
+            shutdownThread.interrupt();
+        } finally {
+            releaseClose.countDown();
+        }
+
+        Throwable failure = shutdown.get(30, TimeUnit.SECONDS);
+        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
+        assertFalse("The second interrupt came after the shutdown stopped waiting for the election",
+                electionInterrupted.get(5, TimeUnit.SECONDS));
+        assertFalse("The client was closed with the interrupt flag set",
+                interruptedAtClientClose.get(5, TimeUnit.SECONDS));
+        assertTrue("The second interrupt was lost", interruptedAfterShutdown.get(5, TimeUnit.SECONDS));
     }
 
     /**

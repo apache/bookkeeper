@@ -267,6 +267,9 @@ public class AuditorElector {
             }
         }
 
+        // The grace waits above restore an interrupt that arrives while they wait: hold it back until
+        // the auditor and the client are closed, or their own waits would stop at once
+        boolean interruptPending = Thread.interrupted();
         if (auditor != null) {
             auditor.shutdown();
             auditor = null;
@@ -277,6 +280,9 @@ public class AuditorElector {
             } catch (BKException e) {
                 log.warn().exception(e).log("Failed to close bookkeeper client");
             }
+        }
+        if (interruptPending) {
+            Thread.currentThread().interrupt();
         }
         if (interrupted != null) {
             throw interrupted;

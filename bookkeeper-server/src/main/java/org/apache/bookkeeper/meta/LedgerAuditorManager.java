@@ -38,6 +38,10 @@ public interface LedgerAuditorManager extends AutoCloseable {
      * Try to become the auditor. If there's already another auditor, it will wait until this
      * current instance has become the auditor.
      *
+     * <p>Closing the manager should end that wait: the call then throws, as this instance did not
+     * become the auditor. The auditor elector closes the manager to stop its election, and
+     * interrupts an election that still waits 10 seconds later.
+     *
      * @param bookieId the identifier for current bookie
      * @param listener listener that will receive AuditorEvent notifications
      * @return
