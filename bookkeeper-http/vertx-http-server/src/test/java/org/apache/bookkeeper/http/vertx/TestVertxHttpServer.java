@@ -20,9 +20,9 @@
  */
 package org.apache.bookkeeper.http.vertx;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.io.Files;
 import io.vertx.ext.web.handler.BodyHandler;
@@ -42,7 +42,7 @@ import org.apache.bookkeeper.http.HttpServer;
 import org.apache.bookkeeper.http.HttpServiceProvider;
 import org.apache.bookkeeper.http.NullHttpServiceProvider;
 import org.apache.bookkeeper.http.service.HeartbeatService;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link VertxHttpServer}.
