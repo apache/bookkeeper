@@ -138,36 +138,64 @@ public class BookieServer {
         this.uncaughtExceptionHandler = exceptionHandler;
     }
 
+    /**
+     * Starts the bookie and its network server.
+     *
+     * <p>If any step of the startup fails, the bookie is shut down, the request
+     * processor is closed, a non-{@link ExitCode#OK} exit code is recorded on
+     * this server and the failure is rethrown. Callers must treat the exception
+     * as a failed startup instead of a clean shutdown (see {@code Main#doMain},
+     * which reports {@link #getExitCode()}), and must not assume the bookie is
+     * still running.
+     *
+     * @throws InterruptedException if the network server startup is interrupted
+     * @throws IOException if the bookie or the unclean shutdown detection fails
+     *                     to start
+     */
     public void start() throws InterruptedException, IOException {
         try {
             this.bookie.start();
-        } catch (RuntimeException | Error cause) {
-            // bookie.start() is expected to handle its own failures via
-            // shutdown(exitCode) and return; if an unchecked exception
-            // escapes instead, record a non-OK exit code so the process
-            // does not exit with OK (see Main#doMain)
-            int code = bookie.getExitCode();
-            exitCode = code != ExitCode.OK ? code : ExitCode.BOOKIE_EXCEPTION;
-            this.requestProcessor.close();
+
+            // fail fast, when bookie startup is not successful
+            if (!this.bookie.isRunning()) {
+                throw new IOException("Bookie failed to start, exit code: "
+                        + nonOkExitCode(this.bookie.getExitCode()));
+            }
+
+            this.uncleanShutdownDetection.registerStartUp();
+            this.nettyServer.start();
+
+            running = true;
+            deathWatcher = new DeathWatcher(conf);
+            if (null != uncaughtExceptionHandler) {
+                deathWatcher.setUncaughtExceptionHandler(uncaughtExceptionHandler);
+            }
+            deathWatcher.start();
+        } catch (Throwable cause) {
+            // Bookie#start is expected to handle its own failures via
+            // shutdown(exitCode) and return; anything escaping it (an unchecked
+            // exception) or failing after it (unclean shutdown detection or the
+            // network server) is caught here. Record a non-OK exit code so the
+            // process does not exit with OK (see Main#doMain), then release the
+            // resources acquired so far.
+            exitCode = nonOkExitCode(this.bookie.getExitCode());
+            running = false;
+            try {
+                this.bookie.shutdown();
+            } catch (Throwable t) {
+                cause.addSuppressed(t);
+            }
+            try {
+                this.requestProcessor.close();
+            } catch (Throwable t) {
+                cause.addSuppressed(t);
+            }
             throw cause;
         }
+    }
 
-        // fail fast, when bookie startup is not successful
-        if (!this.bookie.isRunning()) {
-            exitCode = bookie.getExitCode();
-            this.requestProcessor.close();
-            throw new IOException("Bookie failed to start, exit code: " + exitCode);
-        }
-
-        this.uncleanShutdownDetection.registerStartUp();
-        this.nettyServer.start();
-
-        running = true;
-        deathWatcher = new DeathWatcher(conf);
-        if (null != uncaughtExceptionHandler) {
-            deathWatcher.setUncaughtExceptionHandler(uncaughtExceptionHandler);
-        }
-        deathWatcher.start();
+    private static int nonOkExitCode(int code) {
+        return code != ExitCode.OK ? code : ExitCode.BOOKIE_EXCEPTION;
     }
 
     @VisibleForTesting

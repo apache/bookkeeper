@@ -85,9 +85,11 @@ public abstract class AbstractLifecycleComponent<ConfT extends ComponentConfigur
             if (uncaughtExceptionHandler != null) {
                 log.error("Calling uncaughtExceptionHandler");
                 uncaughtExceptionHandler.uncaughtException(Thread.currentThread(), exc);
-            } else {
-                throw exc;
             }
+            // propagate the failure: the component stays un-started, the stack
+            // stops starting further components, and the caller can turn the
+            // failure into a process exit code
+            throw exc;
         }
         lifecycle.moveToStarted();
         listeners.forEach(LifecycleListener::afterStart);

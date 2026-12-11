@@ -190,101 +190,52 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // registration znode left behind by the previous instance is then owned by
         // the same session, so re-registering succeeds without waiting for the
         // previous session to expire.
-        MetadataBookieDriver metadataDriver =
-                BookieResources.createMetadataDriver(conf, NullStatsLogger.INSTANCE);
-        RegistrationManager registrationManager = metadataDriver.createRegistrationManager();
-
-        BookieServer server = new MockBookieServer(conf);
-        server.start();
-
-        List<LastLogMark> lastLogMarkList = new ArrayList<>(journalDirs.length);
-
-        for (int i = 0; i < journalDirs.length; i++) {
-            Journal journal = ((BookieImpl) server.getBookie()).journals.get(i);
-            // LastLogMark should be (0, 0) at the bookie clean start
-            journal.getLastLogMark().readLog();
-            lastLogMarkList.add(journal.getLastLogMark().markLog());
-            assertEquals(0, lastLogMarkList.get(i).getCurMark().compare(new LogMark(0, 0)));
-        }
-
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(metadataServiceUri);
-        BookKeeper bkClient = new BookKeeper(clientConf);
+        try (MetadataBookieDriver metadataDriver =
+                     BookieResources.createMetadataDriver(conf, NullStatsLogger.INSTANCE);
+             RegistrationManager registrationManager = metadataDriver.createRegistrationManager();
+             BookKeeper bkClient = new BookKeeper(clientConf)) {
 
-        // Create multiple ledgers for adding entries to multiple journals
-        for (int i = 0; i < journalDirs.length; i++) {
-            LedgerHandle lh = bkClient.createLedger(1, 1, 1, DigestType.CRC32, "passwd".getBytes());
-            long entryId = -1;
-            // Ensure that we have non-zero number of entries
-            long numOfEntries = new Random().nextInt(10) + 3;
-            for (int j = 0; j < numOfEntries; j++) {
-                entryId = lh.addEntry("data".getBytes());
-            }
-            assertEquals(entryId, (numOfEntries - 1));
-            lh.close();
-        }
-
-        for (int i = 0; i < journalDirs.length; i++) {
-            Journal journal = ((BookieImpl) server.getBookie()).journals.get(i);
-            // In-memory LastLogMark should be updated with every write to journal
-            assertTrue(journal.getLastLogMark().getCurMark().compare(lastLogMarkList.get(i).getCurMark()) > 0);
-            lastLogMarkList.set(i, journal.getLastLogMark().markLog());
-        }
-
-        // Kill Bookie abruptly before entries are flushed to disk
-        server.shutdown();
-
-        conf.setDiskUsageThreshold(0.001f)
-                .setDiskUsageWarnThreshold(0.0f).setReadOnlyModeEnabled(true).setIsForceGCAllowWhenNoSpace(true)
-                .setMinUsableSizeForIndexFileCreation(5 * 1024);
-        server = new BookieServer(
-                conf,
-                TestBookieImpl.buildReadOnly(new TestBookieImpl.ResourceBuilder(conf)
-                        .withMetadataDriver(metadataDriver)
-                        .withRegistrationManager(registrationManager)
-                        .build()),
-                NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
-                new MockUncleanShutdownDetection());
-
-        for (int i = 0; i < journalDirs.length; i++) {
-            Journal journal = ((BookieImpl) server.getBookie()).journals.get(i);
-            // LastLogMark should be (0, 0) before bookie restart since bookie crashed before persisting lastMark
-            assertEquals(0, journal.getLastLogMark().getCurMark().compare(new LogMark(0, 0)));
-        }
-
-        int numOfRestarts = 3;
-        // Restart server multiple times to ensure that logs are never replayed and new files are not generated
-        for (int i = 0; i < numOfRestarts; i++) {
-
-            int txnBefore = countNumOfFiles(conf.getJournalDirs(), "txn");
-            int logBefore = countNumOfFiles(conf.getLedgerDirs(), "log");
-            int idxBefore = countNumOfFiles(conf.getLedgerDirs(), "idx");
-
+            BookieServer server = new MockBookieServer(conf);
             server.start();
 
-            for (int j = 0; j < journalDirs.length; j++) {
-                Journal journal = ((BookieImpl) server.getBookie()).journals.get(j);
-                assertTrue(journal.getLastLogMark().getCurMark().compare(lastLogMarkList.get(j).getCurMark()) > 0);
-                lastLogMarkList.set(j, journal.getLastLogMark().markLog());
+            List<LastLogMark> lastLogMarkList = new ArrayList<>(journalDirs.length);
+
+            for (int i = 0; i < journalDirs.length; i++) {
+                Journal journal = ((BookieImpl) server.getBookie()).journals.get(i);
+                // LastLogMark should be (0, 0) at the bookie clean start
+                journal.getLastLogMark().readLog();
+                lastLogMarkList.add(journal.getLastLogMark().markLog());
+                assertEquals(0, lastLogMarkList.get(i).getCurMark().compare(new LogMark(0, 0)));
             }
 
+            // Create multiple ledgers for adding entries to multiple journals
+            for (int i = 0; i < journalDirs.length; i++) {
+                LedgerHandle lh = bkClient.createLedger(1, 1, 1, DigestType.CRC32, "passwd".getBytes());
+                long entryId = -1;
+                // Ensure that we have non-zero number of entries
+                long numOfEntries = new Random().nextInt(10) + 3;
+                for (int j = 0; j < numOfEntries; j++) {
+                    entryId = lh.addEntry("data".getBytes());
+                }
+                assertEquals(entryId, (numOfEntries - 1));
+                lh.close();
+            }
+
+            for (int i = 0; i < journalDirs.length; i++) {
+                Journal journal = ((BookieImpl) server.getBookie()).journals.get(i);
+                // In-memory LastLogMark should be updated with every write to journal
+                assertTrue(journal.getLastLogMark().getCurMark().compare(lastLogMarkList.get(i).getCurMark()) > 0);
+                lastLogMarkList.set(i, journal.getLastLogMark().markLog());
+            }
+
+            // Kill Bookie abruptly before entries are flushed to disk
             server.shutdown();
 
-            // Every bookie restart initiates a new journal file
-            // Journals should not be replayed everytime since lastMark gets updated everytime
-            // New EntryLog files should not be generated.
-            assertEquals(journalDirs.length, (countNumOfFiles(conf.getJournalDirs(), "txn") - txnBefore));
-
-            // First restart should replay journal and generate new log/index files
-            // Subsequent runs should not generate new files (but can delete older ones)
-            if (i == 0) {
-                assertTrue((countNumOfFiles(conf.getLedgerDirs(), "log") - logBefore) > 0);
-                assertTrue((countNumOfFiles(conf.getLedgerDirs(), "idx") - idxBefore) > 0);
-            } else {
-                assertTrue((countNumOfFiles(conf.getLedgerDirs(), "log") - logBefore) <= 0);
-                assertTrue((countNumOfFiles(conf.getLedgerDirs(), "idx") - idxBefore) <= 0);
-            }
-
+            conf.setDiskUsageThreshold(0.001f)
+                    .setDiskUsageWarnThreshold(0.0f).setReadOnlyModeEnabled(true).setIsForceGCAllowWhenNoSpace(true)
+                    .setMinUsableSizeForIndexFileCreation(5 * 1024);
             server = new BookieServer(
                     conf,
                     TestBookieImpl.buildReadOnly(new TestBookieImpl.ResourceBuilder(conf)
@@ -293,10 +244,57 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                             .build()),
                     NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                     new MockUncleanShutdownDetection());
+
+            for (int i = 0; i < journalDirs.length; i++) {
+                Journal journal = ((BookieImpl) server.getBookie()).journals.get(i);
+                // LastLogMark should be (0, 0) before bookie restart since bookie crashed before persisting lastMark
+                assertEquals(0, journal.getLastLogMark().getCurMark().compare(new LogMark(0, 0)));
+            }
+
+            int numOfRestarts = 3;
+            // Restart server multiple times to ensure that logs are never replayed and new files are not generated
+            for (int i = 0; i < numOfRestarts; i++) {
+
+                int txnBefore = countNumOfFiles(conf.getJournalDirs(), "txn");
+                int logBefore = countNumOfFiles(conf.getLedgerDirs(), "log");
+                int idxBefore = countNumOfFiles(conf.getLedgerDirs(), "idx");
+
+                server.start();
+
+                for (int j = 0; j < journalDirs.length; j++) {
+                    Journal journal = ((BookieImpl) server.getBookie()).journals.get(j);
+                    assertTrue(journal.getLastLogMark().getCurMark()
+                            .compare(lastLogMarkList.get(j).getCurMark()) > 0);
+                    lastLogMarkList.set(j, journal.getLastLogMark().markLog());
+                }
+
+                server.shutdown();
+
+                // Every bookie restart initiates a new journal file
+                // Journals should not be replayed everytime since lastMark gets updated everytime
+                // New EntryLog files should not be generated.
+                assertEquals(journalDirs.length, (countNumOfFiles(conf.getJournalDirs(), "txn") - txnBefore));
+
+                // First restart should replay journal and generate new log/index files
+                // Subsequent runs should not generate new files (but can delete older ones)
+                if (i == 0) {
+                    assertTrue((countNumOfFiles(conf.getLedgerDirs(), "log") - logBefore) > 0);
+                    assertTrue((countNumOfFiles(conf.getLedgerDirs(), "idx") - idxBefore) > 0);
+                } else {
+                    assertTrue((countNumOfFiles(conf.getLedgerDirs(), "log") - logBefore) <= 0);
+                    assertTrue((countNumOfFiles(conf.getLedgerDirs(), "idx") - idxBefore) <= 0);
+                }
+
+                server = new BookieServer(
+                        conf,
+                        TestBookieImpl.buildReadOnly(new TestBookieImpl.ResourceBuilder(conf)
+                                .withMetadataDriver(metadataDriver)
+                                .withRegistrationManager(registrationManager)
+                                .build()),
+                        NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
+                        new MockUncleanShutdownDetection());
+            }
         }
-        bkClient.close();
-        registrationManager.close();
-        metadataDriver.close();
     }
 
     /**
@@ -328,10 +326,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                                                  NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                                                  new MockUncleanShutdownDetection());
 
-        assertThatThrownBy(bkServer::start)
-            .isInstanceOf(IOException.class);
-        assertEquals("Failed to return ExitCode.ZK_REG_FAIL",
-                     ExitCode.ZK_REG_FAIL, bkServer.getExitCode());
+        try {
+            assertThatThrownBy(bkServer::start)
+                .isInstanceOf(IOException.class);
+            assertEquals("Failed to return ExitCode.ZK_REG_FAIL",
+                         ExitCode.ZK_REG_FAIL, bkServer.getExitCode());
+        } finally {
+            bkServer.shutdown();
+        }
     }
 
     /**
@@ -382,6 +384,35 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .hasMessage("mocked bookie start failure");
         assertEquals(ExitCode.BOOKIE_EXCEPTION, server.getExitCode());
         server.shutdown();
+    }
+
+    /**
+     * Verify that a failure occurring after the bookie itself has started, e.g.
+     * the unclean shutdown detection failing to register the startup, still
+     * leaves a non-OK exit code on the server and shuts the already running
+     * bookie down.
+     */
+    @Test
+    public void testExitCodeWhenStartupFailsAfterBookieStarted() throws Exception {
+        final ServerConfiguration conf = newServerConfiguration();
+
+        UncleanShutdownDetection uncleanShutdownDetection = mock(UncleanShutdownDetection.class);
+        doThrow(new IOException("mocked registerStartUp failure"))
+            .when(uncleanShutdownDetection).registerStartUp();
+
+        BookieServer server = new BookieServer(conf, new TestBookieImpl(conf),
+                NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
+                uncleanShutdownDetection);
+        try {
+            assertThatThrownBy(server::start)
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("mocked registerStartUp failure");
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, server.getExitCode());
+            assertFalse("Bookie should be shut down on a failed startup",
+                server.getBookie().isRunning());
+        } finally {
+            server.shutdown();
+        }
     }
 
     @Test
@@ -879,15 +910,16 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
          * Create LifecycleComponent for BookieServer and start it.
          */
         LifecycleComponent server = Main.buildBookieServer(bkConf);
-        CompletableFuture<Void> startFuture = ComponentStarter.startComponent(server);
 
         /*
          * Since Bookie/BookieServer/BookieService is expected to fail, it would
          * cause bookie-server component's exceptionHandler to get triggered.
-         * This exceptionHandler will make sure all of the components to get
-         * closed and then finally completes the Future.
+         * This exceptionHandler makes sure all of the components get closed,
+         * and ComponentStarter waits for that shutdown before propagating the
+         * failure.
          */
-        startFuture.get();
+        assertThatThrownBy(() -> ComponentStarter.startComponent(server))
+                .isInstanceOf(OutOfMemoryError.class);
 
         /*
          * make sure that Component's exceptionHandler is called by checking if
