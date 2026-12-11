@@ -26,8 +26,8 @@ import static org.apache.bookkeeper.meta.MetadataDrivers.runFunctionWithRegistra
 import static org.apache.bookkeeper.util.BookKeeperConstants.AVAILABLE_NODE;
 import static org.apache.bookkeeper.util.BookKeeperConstants.BOOKIE_STATUS_FILENAME;
 import static org.apache.bookkeeper.util.TestUtils.countNumOfFiles;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasProperty;
@@ -118,6 +118,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.data.Stat;
 import org.awaitility.Awaitility;
+import org.hamcrest.MatcherAssert;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
@@ -189,13 +190,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // registration manager, i.e. a single ZooKeeper session: the ephemeral
         // registration znode left behind by the previous instance is then owned by
         // the same session, so re-registering succeeds without waiting for the
-        // previous session to expire.
+        // previous session to expire. (Each restarted bookie adds a registration
+        // listener to the shared manager and there is no remove API; the listeners
+        // only fire on a session expiry, which does not happen within this test.)
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(metadataServiceUri);
         try (MetadataBookieDriver metadataDriver =
                      BookieResources.createMetadataDriver(conf, NullStatsLogger.INSTANCE);
-             RegistrationManager registrationManager = metadataDriver.createRegistrationManager();
-             BookKeeper bkClient = new BookKeeper(clientConf)) {
+             RegistrationManager registrationManager = metadataDriver.createRegistrationManager()) {
 
             BookieServer server = new MockBookieServer(conf);
             server.start();
@@ -210,17 +212,22 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 assertEquals(0, lastLogMarkList.get(i).getCurMark().compare(new LogMark(0, 0)));
             }
 
-            // Create multiple ledgers for adding entries to multiple journals
-            for (int i = 0; i < journalDirs.length; i++) {
-                LedgerHandle lh = bkClient.createLedger(1, 1, 1, DigestType.CRC32, "passwd".getBytes());
-                long entryId = -1;
-                // Ensure that we have non-zero number of entries
-                long numOfEntries = new Random().nextInt(10) + 3;
-                for (int j = 0; j < numOfEntries; j++) {
-                    entryId = lh.addEntry("data".getBytes());
+            // Created only after the bookie registered, so the client sees the
+            // writable bookie in its initial read of the available list instead
+            // of racing the registration watch.
+            try (BookKeeper bkClient = new BookKeeper(clientConf)) {
+                // Create multiple ledgers for adding entries to multiple journals
+                for (int i = 0; i < journalDirs.length; i++) {
+                    LedgerHandle lh = bkClient.createLedger(1, 1, 1, DigestType.CRC32, "passwd".getBytes());
+                    long entryId = -1;
+                    // Ensure that we have non-zero number of entries
+                    long numOfEntries = new Random().nextInt(10) + 3;
+                    for (int j = 0; j < numOfEntries; j++) {
+                        entryId = lh.addEntry("data".getBytes());
+                    }
+                    assertEquals(entryId, (numOfEntries - 1));
+                    lh.close();
                 }
-                assertEquals(entryId, (numOfEntries - 1));
-                lh.close();
             }
 
             for (int i = 0; i < journalDirs.length; i++) {
@@ -349,17 +356,17 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
         server.start();
-        assertTrue(server.getBookie().isRunning());
+        assertThat(server.getBookie().isRunning()).isTrue();
 
         // clean shutdown
         server.shutdown();
-        assertEquals(ExitCode.OK, server.getExitCode());
+        assertThat(server.getExitCode()).isEqualTo(ExitCode.OK);
 
         // a late shutdown trigger, as the journal thread would fire while the
         // bookie is shutting down, must not rewrite the clean exit code
         ((BookieImpl) server.getBookie()).shutdown(ExitCode.BOOKIE_EXCEPTION);
-        assertEquals(ExitCode.OK, server.getBookie().getExitCode());
-        assertEquals(ExitCode.OK, server.getExitCode());
+        assertThat(server.getBookie().getExitCode()).isEqualTo(ExitCode.OK);
+        assertThat(server.getExitCode()).isEqualTo(ExitCode.OK);
     }
 
     /**
@@ -382,7 +389,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         assertThatThrownBy(server::start)
             .isInstanceOf(RuntimeException.class)
             .hasMessage("mocked bookie start failure");
-        assertEquals(ExitCode.BOOKIE_EXCEPTION, server.getExitCode());
+        assertThat(server.getExitCode()).isEqualTo(ExitCode.BOOKIE_EXCEPTION);
         server.shutdown();
     }
 
@@ -407,9 +414,10 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             assertThatThrownBy(server::start)
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("mocked registerStartUp failure");
-            assertEquals(ExitCode.BOOKIE_EXCEPTION, server.getExitCode());
-            assertFalse("Bookie should be shut down on a failed startup",
-                server.getBookie().isRunning());
+            assertThat(server.getExitCode()).isEqualTo(ExitCode.BOOKIE_EXCEPTION);
+            assertThat(server.getBookie().isRunning())
+                .as("Bookie should be shut down on a failed startup")
+                .isFalse();
         } finally {
             server.shutdown();
         }
@@ -928,7 +936,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
          * ComponentStarter.startComponent method.
          */
         loggerOutput.expect((List<LoggingEvent> logEvents) -> {
-            assertThat(logEvents,
+            MatcherAssert.assertThat(logEvents,
                     hasItem(hasProperty("message", containsString("Triggered exceptionHandler of Component"))));
         });
     }

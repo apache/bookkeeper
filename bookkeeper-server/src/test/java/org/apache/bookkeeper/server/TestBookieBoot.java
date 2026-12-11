@@ -23,13 +23,13 @@ package org.apache.bookkeeper.server;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.net.Socket;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.util.Iterator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -152,7 +152,7 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
         // lastMark (logId, offset) pointing at a journal file that doesn't
         // exist: journal replay must fail with "Recovery log ... is missing"
         File currentDir = new File(storageDir, "current");
-        assertTrue(currentDir.mkdirs() || currentDir.isDirectory());
+        Files.createDirectories(currentDir.toPath());
         ByteBuffer lastMark = ByteBuffer.allocate(16);
         lastMark.putLong(1L).putLong(0L);
         try (FileOutputStream out = new FileOutputStream(new File(currentDir, "lastMark"))) {
