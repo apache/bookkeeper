@@ -139,7 +139,18 @@ public class BookieServer {
     }
 
     public void start() throws InterruptedException, IOException {
-        this.bookie.start();
+        try {
+            this.bookie.start();
+        } catch (RuntimeException | Error cause) {
+            // bookie.start() is expected to handle its own failures via
+            // shutdown(exitCode) and return; if an unchecked exception
+            // escapes instead, record a non-OK exit code so the process
+            // does not exit with OK (see Main#doMain)
+            int code = bookie.getExitCode();
+            exitCode = code != ExitCode.OK ? code : ExitCode.BOOKIE_EXCEPTION;
+            this.requestProcessor.close();
+            throw cause;
+        }
 
         // fail fast, when bookie startup is not successful
         if (!this.bookie.isRunning()) {

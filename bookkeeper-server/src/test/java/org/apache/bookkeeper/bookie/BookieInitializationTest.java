@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -357,6 +358,30 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         ((BookieImpl) server.getBookie()).shutdown(ExitCode.BOOKIE_EXCEPTION);
         assertEquals(ExitCode.OK, server.getBookie().getExitCode());
         assertEquals(ExitCode.OK, server.getExitCode());
+    }
+
+    /**
+     * Verify that an unchecked exception escaping bookie.start() (instead of
+     * the bookie handling the failure via shutdown(exitCode)) still leaves a
+     * non-OK exit code on the server, so the process does not exit with OK.
+     */
+    @Test
+    public void testExitCodeWhenBookieStartThrowsUncheckedException() throws Exception {
+        final ServerConfiguration conf = newServerConfiguration();
+
+        Bookie bookie = mock(Bookie.class);
+        doThrow(new RuntimeException("mocked bookie start failure"))
+            .when(bookie).start();
+
+        BookieServer server = new BookieServer(conf, bookie,
+                NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
+                new MockUncleanShutdownDetection());
+
+        assertThatThrownBy(server::start)
+            .isInstanceOf(RuntimeException.class)
+            .hasMessage("mocked bookie start failure");
+        assertEquals(ExitCode.BOOKIE_EXCEPTION, server.getExitCode());
+        server.shutdown();
     }
 
     @Test
