@@ -18,11 +18,14 @@
 
 package org.apache.bookkeeper.common.component;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -136,6 +139,24 @@ public class TestLifecycleComponentStack {
     stack.setExceptionHandler(handler);
     verify(component1, times(1)).setExceptionHandler(eq(handler));
     verify(component2, times(1)).setExceptionHandler(eq(handler));
+  }
+
+  @Test
+  public void testStartFailureAbortsStack() {
+    LifecycleComponent component1 = mock(LifecycleComponent.class);
+    LifecycleComponent component2 = mock(LifecycleComponent.class);
+    doThrow(new RuntimeException("start failure")).when(component1).start();
+
+    LifecycleComponentStack stack = LifecycleComponentStack.newBuilder()
+        .withName("start-failure-aborts-stack")
+        .addComponent(component1)
+        .addComponent(component2)
+        .build();
+
+    assertThatThrownBy(() -> stack.start())
+        .isInstanceOf(RuntimeException.class);
+    verify(component1).start();
+    verify(component2, never()).start();
   }
 
   @Test

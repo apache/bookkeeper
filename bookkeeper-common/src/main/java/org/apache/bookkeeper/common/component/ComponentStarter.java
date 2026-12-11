@@ -94,7 +94,22 @@ public class ComponentStarter {
         component.publishInfo(new ComponentInfoPublisher());
 
         log.info().attr("component", component.getName()).log("Starting component");
-        component.start();
+        try {
+            component.start();
+        } catch (Throwable cause) {
+            // the exception handler installed above has already started the
+            // shutdown hook: wait for the components to be closed before
+            // propagating, otherwise the caller could terminate the process in
+            // the middle of the shutdown. join() returns immediately when the
+            // hook was never started (a NEW thread is not alive).
+            try {
+                shutdownHookThread.join();
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                cause.addSuppressed(ie);
+            }
+            throw cause;
+        }
         log.info().attr("component", component.getName()).log("Started component");
         return future;
     }
