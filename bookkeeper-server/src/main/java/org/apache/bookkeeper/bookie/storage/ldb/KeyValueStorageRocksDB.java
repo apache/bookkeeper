@@ -49,6 +49,7 @@ import org.rocksdb.Cache;
 import org.rocksdb.ChecksumType;
 import org.rocksdb.ColumnFamilyDescriptor;
 import org.rocksdb.ColumnFamilyHandle;
+import org.rocksdb.CompactRangeOptions;
 import org.rocksdb.CompressionType;
 import org.rocksdb.ConfigOptions;
 import org.rocksdb.DBOptions;
@@ -65,6 +66,7 @@ import org.rocksdb.RocksDBException;
 import org.rocksdb.RocksIterator;
 import org.rocksdb.RocksObject;
 import org.rocksdb.Slice;
+import org.rocksdb.Status;
 import org.rocksdb.WriteBatch;
 import org.rocksdb.WriteOptions;
 
@@ -91,6 +93,8 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
     private final ReadOptions optionDontCache;
     private final WriteBatch emptyBatch;
     private final int writeBatchMaxSize;
+    private final Object compactionLock = new Object();
+    private CompactRangeOptions currentCompactRangeOptions;
 
     private String dbPath;
 
@@ -421,6 +425,15 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
 
     @Override
     public void compact() throws IOException {
+        CompactRangeOptions compactRangeOptions;
+        synchronized (compactionLock) {
+            if (currentCompactRangeOptions != null) {
+                return;
+            }
+            // Initialize the native atomic flag before CompactRange receives its options copy.
+            compactRangeOptions = new CompactRangeOptions().setCanceled(false);
+            currentCompactRangeOptions = compactRangeOptions;
+        }
         try {
             final long start = System.currentTimeMillis();
             final int oriRocksDBFileCount = db.getLiveFilesMetaData().size();
@@ -430,7 +443,7 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
                     .attr("fileCount", oriRocksDBFileCount)
                     .attr("sizeBytes", oriRocksDBSize).log("Starting RocksDB compact");
 
-            db.compactRange();
+            db.compactRange(db.getDefaultColumnFamily(), null, null, compactRangeOptions);
 
             final long end = System.currentTimeMillis();
             final int rocksDBFileCount = db.getLiveFilesMetaData().size();
@@ -442,11 +455,47 @@ public class KeyValueStorageRocksDB implements KeyValueStorage {
                     .attr("fileCount", rocksDBFileCount).attr("sizeBytes", rocksDBSize)
                     .log("RocksDB compact finished");
         } catch (RocksDBException e) {
+            synchronized (compactionLock) {
+                if (compactRangeOptions.canceled() && isCompactionCancellationStatus(e)) {
+                    throw new EntryLocationIndexCompactionCancelledException(e);
+                }
+            }
             throw new IOException("Error in RocksDB compact", e);
+        } finally {
+            synchronized (compactionLock) {
+                currentCompactRangeOptions = null;
+                compactRangeOptions.close();
+            }
         }
     }
 
-    private long getRocksDBSize() {
+    @Override
+    public boolean isCompacting() {
+        synchronized (compactionLock) {
+            return currentCompactRangeOptions != null;
+        }
+    }
+
+    @Override
+    public boolean cancelCompaction() {
+        synchronized (compactionLock) {
+            if (currentCompactRangeOptions == null) {
+                return false;
+            }
+            currentCompactRangeOptions.setCanceled(true);
+            return true;
+        }
+    }
+
+    static boolean isCompactionCancellationStatus(RocksDBException exception) {
+        if (exception.getStatus() == null) {
+            return false;
+        }
+        Status.Code statusCode = exception.getStatus().getCode();
+        return statusCode == Status.Code.Incomplete || statusCode == Status.Code.Aborted;
+    }
+
+    long getRocksDBSize() {
         List<LiveFileMetaData> liveFilesMetaData = db.getLiveFilesMetaData();
         long rocksDBFileSize = 0L;
         for (LiveFileMetaData fileMetaData : liveFilesMetaData) {
