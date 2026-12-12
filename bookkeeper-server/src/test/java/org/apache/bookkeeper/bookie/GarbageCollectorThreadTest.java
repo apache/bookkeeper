@@ -42,6 +42,7 @@ import static org.mockito.MockitoAnnotations.openMocks;
 import io.github.merlimat.slog.Event;
 import io.github.merlimat.slog.Logger;
 import java.io.File;
+import java.io.IOException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.bookie.storage.EntryLogger;
@@ -373,4 +374,27 @@ public class GarbageCollectorThreadTest {
         assertEquals(0, storage.getUpdatedLocations().size());
     }
 
+    @Test
+    public void testFailedConstructionClosesEntryLogMetadataMap() throws Exception {
+        File ledgerDir = tmpDirs.createNew("testFailedConstruction", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+
+        ServerConfiguration badConf = TestBKConfiguration.newServerConfiguration();
+        badConf.setGcEntryLogMetadataCacheEnabled(true);
+        badConf.setMinorCompactionThreshold(2.0);
+        badConf.setMinorCompactionInterval(3600);
+        try {
+            new GarbageCollectorThread(badConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                    new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE);
+            Assert.fail("Expected invalid minor compaction threshold to fail construction");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("Invalid minor compaction threshold"));
+        }
+
+        ServerConfiguration validConf = TestBKConfiguration.newServerConfiguration();
+        validConf.setGcEntryLogMetadataCacheEnabled(true);
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(validConf, new MockLedgerManager(),
+                newDirsManager(ledgerDir), new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE);
+        gcThread.shutdown();
+    }
 }
