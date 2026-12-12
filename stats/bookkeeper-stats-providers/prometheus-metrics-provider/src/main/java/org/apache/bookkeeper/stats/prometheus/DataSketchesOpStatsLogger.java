@@ -16,6 +16,7 @@
  */
 package org.apache.bookkeeper.stats.prometheus;
 
+import com.google.common.annotations.VisibleForTesting;
 import io.netty.util.concurrent.FastThreadLocal;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -144,7 +145,9 @@ public class DataSketchesOpStatsLogger implements OpStatsLogger {
 
         final KllDoublesSketch aggregateSuccess = KllDoublesSketch.newHeapInstance();
         final KllDoublesSketch aggregateFail = KllDoublesSketch.newHeapInstance();
-        local.map.forEach((localData, b) -> {
+        local.map.forEach((thread, localData) -> {
+            // A thread that ended before this merge records nothing more.
+            boolean ended = !thread.isAlive();
             long stamp = localData.lock.writeLock();
             try {
                 aggregateSuccess.merge(localData.successSketch);
@@ -153,6 +156,9 @@ public class DataSketchesOpStatsLogger implements OpStatsLogger {
                 localData.failSketch = KllDoublesSketch.newHeapInstance();
             } finally {
                 localData.lock.unlockWrite(stamp);
+            }
+            if (ended) {
+                local.map.remove(thread, localData);
             }
         });
 
@@ -173,6 +179,11 @@ public class DataSketchesOpStatsLogger implements OpStatsLogger {
         return (s != null && !s.isEmpty()) ? s.getQuantile(quantile) : Double.NaN;
     }
 
+    @VisibleForTesting
+    int threadDataCount() {
+        return current.map.size() + replacement.map.size();
+    }
+
     public Map<String, String> getLabels() {
         return labels;
     }
@@ -187,25 +198,33 @@ public class DataSketchesOpStatsLogger implements OpStatsLogger {
     }
 
     private static class LocalData {
+        private final Thread owner;
         private KllDoublesSketch successSketch = KllDoublesSketch.newHeapInstance();
         private KllDoublesSketch failSketch = KllDoublesSketch.newHeapInstance();
         private final StampedLock lock = new StampedLock();
+
+        private LocalData(Thread owner) {
+            this.owner = owner;
+        }
     }
 
     private static class ThreadLocalAccessor {
-        private final Map<LocalData, Boolean> map = new ConcurrentHashMap<>();
+        /*
+         * Keyed by thread: a thread whose thread locals were cleared without onRemoval finds its
+         * data again. ForkJoinPool.commonPool() workers clear them before each top-level task
+         * since JDK 24, so keyed by data, every such task left one more entry behind.
+         */
+        private final Map<Thread, LocalData> map = new ConcurrentHashMap<>();
         private final FastThreadLocal<LocalData> localData = new FastThreadLocal<LocalData>() {
 
             @Override
             protected LocalData initialValue() throws Exception {
-                LocalData localData = new LocalData();
-                map.put(localData, Boolean.TRUE);
-                return localData;
+                return map.computeIfAbsent(Thread.currentThread(), LocalData::new);
             }
 
             @Override
             protected void onRemoval(LocalData value) throws Exception {
-                map.remove(value);
+                map.remove(value.owner, value);
             }
         };
     }
