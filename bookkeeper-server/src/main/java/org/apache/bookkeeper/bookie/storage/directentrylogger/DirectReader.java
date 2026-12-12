@@ -248,8 +248,8 @@ class DirectReader implements LogReader {
         } catch (NativeIOException ne) {
             readBlockStats.registerFailedEvent(System.nanoTime() - startNs, TimeUnit.NANOSECONDS);
             throw new IOException(exMsg(ne.getMessage())
-                                  .kv("requestedBytes", blockSize)
-                                  .kv("offset", blockStart)
+                                  .kv("requestedBytes", blockSize - bufferOffset)
+                                  .kv("offset", blockStart + bufferOffset)
                                   .kv("expectedBytes", Math.min(blockSize, bytesAvailable))
                                   .kv("bytesOutstanding", bytesOutstanding)
                                   .kv("bufferOffset", bufferOffset)

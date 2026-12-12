@@ -262,6 +262,29 @@ public class TestDirectReader {
     }
 
     @Test
+    public void testReadPastEndOfSmallFile() throws Exception {
+        File ledgerDir = tmpDirs.createNew("smallFile", "logs");
+        int fileSize = Buffer.ALIGNMENT;
+        writeFileWithPattern(ledgerDir, 1234, 0xbeefcafe, 1, fileSize);
+
+        try (LogReader reader = new DirectReader(1234, logFilename(ledgerDir, 1234),
+                                                 ByteBufAllocator.DEFAULT,
+                                                 new NativeIOImpl(), Buffer.ALIGNMENT * 4,
+                                                 1 << 20, opLogger)) {
+            ByteBuf valid = reader.readBufferAt(fileSize - Integer.BYTES, Integer.BYTES);
+            try {
+                assertThat(valid.readInt(), equalTo(0xbeefcafe));
+            } finally {
+                valid.release();
+            }
+            Assertions.assertThrows(EOFException.class, () -> {
+                ByteBuf unexpected = reader.readBufferAt(fileSize - Integer.BYTES, Integer.BYTES * 2);
+                unexpected.release();
+            });
+        }
+    }
+
+    @Test
     public void testReadEntries() throws Exception {
         File ledgerDir = tmpDirs.createNew("readEntries", "logs");
 
@@ -487,6 +510,34 @@ public class TestDirectReader {
     }
 
     @Test
+    public void testUnalignedShortReadFailsWithoutRetrying() throws Exception {
+        File ledgerDir = tmpDirs.createNew("unalignedShortRead", "logs");
+        writeFileWithPattern(ledgerDir, 1234, 0xbeefcafe, 1, 1 << 20);
+
+        class ShortReadNativeIO extends NativeIOImpl {
+            int calls;
+
+            @Override
+            public long pread(int fd, long buf, long size, long offset) throws NativeIOException {
+                if (++calls > 1) {
+                    throw new NativeIOException("unexpected retry");
+                }
+                super.pread(fd, buf, Buffer.ALIGNMENT, offset);
+                return Buffer.ALIGNMENT / 2;
+            }
+        }
+        ShortReadNativeIO nativeIO = new ShortReadNativeIO();
+        try (LogReader reader = new DirectReader(1234, logFilename(ledgerDir, 1234),
+                                                 ByteBufAllocator.DEFAULT,
+                                                 nativeIO, Buffer.ALIGNMENT * 4,
+                                                 1 << 20, opLogger)) {
+            IOException exception = Assertions.assertThrows(IOException.class, () -> reader.readIntAt(0));
+            Assertions.assertTrue(exception.getMessage().contains("Short read did not make aligned progress"));
+            assertThat(nativeIO.calls, equalTo(1));
+        }
+    }
+
+    @Test
     public void testFailedPartialReadInvalidatesCachedBlock() throws Exception {
         File ledgerDir = tmpDirs.createNew("partialReadCache", "logs");
 
@@ -521,6 +572,32 @@ public class TestDirectReader {
             assertThat(reader.readIntAt(0), equalTo(0xbeefcafe));
         }
         assertThat(nativeIO.calls, equalTo(4));
+    }
+
+    @Test
+    public void testPartialReadFailureReportsActualOffset() throws Exception {
+        File ledgerDir = tmpDirs.createNew("partialReadFailure", "logs");
+        writeFileWithPattern(ledgerDir, 1234, 0xbeefcafe, 1, 1 << 20);
+
+        NativeIOImpl nativeIO = new NativeIOImpl() {
+            int calls;
+
+            @Override
+            public long pread(int fd, long buf, long size, long offset) throws NativeIOException {
+                if (calls++ == 0) {
+                    return super.pread(fd, buf, Buffer.ALIGNMENT * 2L, offset);
+                }
+                throw new NativeIOException("test failure");
+            }
+        };
+        try (LogReader reader = new DirectReader(1234, logFilename(ledgerDir, 1234),
+                                                 ByteBufAllocator.DEFAULT,
+                                                 nativeIO, Buffer.ALIGNMENT * 4,
+                                                 1 << 20, opLogger)) {
+            IOException exception = Assertions.assertThrows(IOException.class, () -> reader.readIntAt(0));
+            Assertions.assertTrue(exception.getMessage().contains("offset=" + Buffer.ALIGNMENT * 2L));
+            Assertions.assertTrue(exception.getMessage().contains("requestedBytes=" + Buffer.ALIGNMENT * 2L));
+        }
     }
 
     @Test
