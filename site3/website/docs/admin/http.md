@@ -540,6 +540,7 @@ Currently all the HTTP endpoints could be divided into these 5 components:
       | Code   | Description |
       |:-------|:------------|
       |200 | Successful operation |
+      |400 | One or more specified entry locations are not configured on the bookie |
       |403 | Permission denied |
       |405 | Method Not Allowed |
     * Body: Each `true` value means BookKeeper accepted a cancellation request for that database. A `false` value means
