@@ -20,8 +20,10 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -62,10 +64,13 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.proto.BookieProtocol;
 import org.apache.bookkeeper.util.DiskChecker;
+import org.apache.commons.io.FileUtils;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
+import org.rocksdb.Options;
+import org.rocksdb.RocksDB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -106,6 +111,44 @@ public class DbLedgerStorageTest {
     public void teardown() throws Exception {
         storage.shutdown();
         tmpDir.delete();
+    }
+
+    private void addEntry(long ledgerId, long entryId) throws Exception {
+        ByteBuf entry = Unpooled.buffer(1024);
+        try {
+            entry.writeLong(ledgerId);
+            entry.writeLong(entryId);
+            entry.writeLong(entryId - 1);
+            entry.writeBytes(("entry-" + entryId).getBytes());
+            storage.addEntry(entry);
+        } finally {
+            entry.release();
+        }
+    }
+
+    private void addEntryAndFlush(long ledgerId, long entryId) throws Exception {
+        storage.setMasterKey(ledgerId, "key".getBytes());
+        addEntry(ledgerId, entryId);
+        storage.flush();
+        assertFalse(storage.isFlushRequired());
+    }
+
+    private LedgerData readPersistedLedger(long ledgerId) throws Exception {
+        // Open a secondary after the checkpoint, before shutdown can perform another flush.
+        File primary = new File(storage.getLedgerStorageList().get(0).getIndexBaseDir(), "ledgers");
+        File secondary = new File(tmpDir, "secondary");
+        try (Options options = new Options().setMaxOpenFiles(-1);
+             RocksDB db = RocksDB.openAsSecondary(options, primary.getPath(), secondary.getPath())) {
+            byte[] key = new byte[Long.BYTES];
+            ArrayUtil.setLong(key, 0, ledgerId);
+            byte[] value = db.get(key);
+            assertNotNull("Missing ledger metadata after checkpoint", value);
+            LedgerData data = new LedgerData();
+            data.parseFrom(value);
+            return data;
+        } finally {
+            FileUtils.deleteDirectory(secondary);
+        }
     }
 
     @Test
@@ -655,6 +698,56 @@ public class DbLedgerStorageTest {
         }
 
         storage = (DbLedgerStorage) new TestBookieImpl(conf).getLedgerStorage();
+    }
+
+    @Test
+    public void testFlushPersistsMasterKeyWithoutEntries() throws Exception {
+        byte[] masterKey = {1, 2, 3};
+        storage.setMasterKey(1, masterKey);
+        assertFalse(storage.isFlushRequired());
+        storage.flush();
+        assertArrayEquals(masterKey, readPersistedLedger(1).getMasterKey());
+    }
+
+    @Test
+    public void testMetadataOnlyCheckpointSkipsOlderRequest() throws Exception {
+        storage.setMasterKey(1, new byte[] {1});
+        storage.flush();
+
+        addEntry(1, 0);
+        storage.checkpoint(CheckpointSource.Checkpoint.MIN);
+        assertTrue("An older checkpoint should not flush the new entry", storage.isFlushRequired());
+    }
+
+    @Test
+    public void testFlushPersistsFencedMetadataWithoutPendingEntries() throws Exception {
+        long ledgerId = 1;
+        addEntryAndFlush(ledgerId, 0);
+
+        assertTrue(storage.setFenced(ledgerId));
+        assertFalse(storage.isFlushRequired());
+
+        storage.flush();
+        assertTrue(readPersistedLedger(ledgerId).isFenced());
+    }
+
+    @Test
+    public void testFlushPersistsExplicitLacMetadataWithoutPendingEntries() throws Exception {
+        long ledgerId = 1;
+        addEntryAndFlush(ledgerId, 0);
+
+        ByteBuf explicitLac = Unpooled.buffer(Long.BYTES * 2);
+        try {
+            explicitLac.writeLong(ledgerId);
+            explicitLac.writeLong(0);
+            storage.setExplicitLac(ledgerId, explicitLac);
+            assertFalse(storage.isFlushRequired());
+
+            storage.flush();
+            assertArrayEquals(ByteBufUtil.getBytes(explicitLac), readPersistedLedger(ledgerId).getExplicitLac());
+        } finally {
+            explicitLac.release();
+        }
     }
 
     @Test
