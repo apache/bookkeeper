@@ -876,26 +876,32 @@ public class LedgerHandle implements WriteHandle {
      * @param startEntry
      *          id of first entry of sequence
      * @param maxCount
-     *          the entries count
+     *          the entries count. When batch read is not available and the entries are read one by one,
+     *          it must be positive; a zero value (meaning no limit on the batch read path) completes the
+     *          callback with {@link BKException.Code#IncorrectParameterException}
      * @param maxSize
      *          the total entries size
      * @param cb
-     *          object implementing read callback interface
+     *          object implementing read callback interface. It is completed with
+     *          {@link BKException.Code#IncorrectParameterException} if {@code startEntry}, {@code maxCount}
+     *          or {@code maxSize} is negative
      * @param ctx
      *          control object
      */
     public void asyncBatchReadUnconfirmedEntries(long startEntry, int maxCount, long maxSize, ReadCallback cb,
             Object ctx) {
         // Little sanity check
-        if (startEntry < 0) {
+        if (startEntry < 0 || maxCount < 0 || maxSize < 0) {
             log.error()
                     .attr("startEntry", startEntry)
+                    .attr("maxCount", maxCount)
+                    .attr("maxSize", maxSize)
                     .log("IncorrectParameterException");
             cb.readComplete(BKException.Code.IncorrectParameterException, this, null, ctx);
+            return;
         }
         if (notSupportBatchRead()) {
-            long lastEntry = startEntry + maxCount - 1;
-            asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
+            asyncReadUnconfirmedFallback(startEntry, maxCount, cb, ctx);
         } else {
             asyncBatchReadEntriesInternal(startEntry, maxCount, maxSize, new ReadCallback() {
                 @Override
@@ -904,14 +910,26 @@ public class LedgerHandle implements WriteHandle {
                     // connection, then get the BookieHandleNotAvailableException.
                     if (rc == Code.BookieHandleNotAvailableException) {
                         notSupportBatch = true;
-                        long lastEntry = startEntry + maxCount - 1;
-                        asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
+                        asyncReadUnconfirmedFallback(startEntry, maxCount, cb, ctx);
                     } else {
                         cb.readComplete(rc, lh, seq, ctx);
                     }
                 }
             }, ctx, false);
         }
+    }
+
+    // The non-batch path needs a non-empty range: maxCount == 0 (unlimited in the batch protocol) is rejected.
+    private void asyncReadUnconfirmedFallback(long startEntry, int maxCount, ReadCallback cb, Object ctx) {
+        if (maxCount == 0) {
+            log.error()
+                    .attr("startEntry", startEntry)
+                    .attr("maxCount", maxCount)
+                    .log("IncorrectParameterException");
+            cb.readComplete(BKException.Code.IncorrectParameterException, this, null, ctx);
+            return;
+        }
+        asyncReadEntriesInternal(startEntry, startEntry + maxCount - 1, cb, ctx, false);
     }
 
     /**
