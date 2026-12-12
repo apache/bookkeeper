@@ -22,6 +22,14 @@
 package org.apache.bookkeeper.bookie;
 
 import static org.junit.Assert.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -144,6 +152,44 @@ public class BufferedChannelTest {
         } finally {
             logChannel.close();
         }
+    }
+
+    @Test
+    public void testFlushPositionFailurePoisonsBufferedChannel() throws Exception {
+        FileChannel fileChannel = mock(FileChannel.class);
+        IOException failure = new IOException("injected position failure after write");
+        when(fileChannel.position()).thenReturn(0L).thenThrow(failure).thenReturn(1L);
+        doAnswer(invocation -> {
+            ByteBuffer source = invocation.getArgument(0);
+            int written = source.remaining();
+            source.position(source.limit());
+            return written;
+        }).when(fileChannel).write(any(ByteBuffer.class));
+
+        ByteBuf first = Unpooled.buffer(1).writeByte(17);
+        ByteBuf second = Unpooled.buffer(1).writeByte(34);
+        try (BufferedChannel channel = new BufferedChannel(UnpooledByteBufAllocator.DEFAULT, fileChannel, 16)) {
+            channel.write(first);
+            Assert.assertSame(failure, assertThrows(IOException.class, channel::flush));
+            Assert.assertEquals(0L, channel.getFileChannelPosition());
+            Assert.assertEquals(1L, channel.position());
+            Assert.assertEquals(1, channel.getNumOfBytesInWriteBuffer());
+
+            Assert.assertSame(failure, assertThrows(IOException.class, () -> channel.write(second)).getCause());
+            Assert.assertSame(failure,
+                    assertThrows(IOException.class, () -> channel.write(first, second)).getCause());
+            Assert.assertSame(failure, assertThrows(IOException.class, channel::flush).getCause());
+            Assert.assertSame(failure, assertThrows(IOException.class, () -> channel.forceWrite(false)).getCause());
+            Assert.assertSame(failure,
+                    assertThrows(IOException.class, () -> channel.flushAndForceWrite(false)).getCause());
+            verify(fileChannel, times(1)).write(any(ByteBuffer.class));
+            verify(fileChannel, never()).force(anyBoolean());
+            channel.close();
+        } finally {
+            first.release();
+            second.release();
+        }
+        verify(fileChannel, times(1)).close();
     }
 
     @Test

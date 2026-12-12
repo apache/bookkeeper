@@ -28,11 +28,14 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -59,7 +62,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLongArray;
@@ -1429,49 +1431,54 @@ public class DefaultEntryLogTest {
 
     @Test
     public void testAppendLedgersMapFailureOnCacheRemovalTriggersFatalError() throws Exception {
-        int evictionPeriod = 1;
-
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
         conf.setEntryLogFilePreAllocationEnabled(false);
         conf.setEntryLogPerLedgerEnabled(true);
         conf.setLedgerDirNames(createAndGetLedgerDirs(1));
-        conf.setEntrylogMapAccessExpiryTimeInSeconds(evictionPeriod);
+        conf.setMaximumNumberOfActiveEntryLogs(1);
         LedgerDirsManager ledgerDirsManager = new LedgerDirsManager(conf, conf.getLedgerDirs(),
                 new DiskChecker(conf.getDiskUsageThreshold(), conf.getDiskUsageWarnThreshold()));
 
-        CountDownLatch fatalLatch = new CountDownLatch(1);
+        AtomicInteger fatalErrors = new AtomicInteger();
         ledgerDirsManager.addLedgerDirsListener(new LedgerDirsListener() {
             @Override
             public void fatalError() {
-                fatalLatch.countDown();
+                fatalErrors.incrementAndGet();
             }
         });
 
-        DefaultEntryLogger entryLogger = new DefaultEntryLogger(conf, ledgerDirsManager);
-        EntryLogManagerForEntryLogPerLedger entryLogManager = (EntryLogManagerForEntryLogPerLedger) entryLogger
-                .getEntryLogManager();
+        TestStatsProvider.TestStatsLogger statsLogger = new TestStatsProvider()
+                .getStatsLogger(BookKeeperServerStats.ENTRYLOGGER_SCOPE);
+        BufferedLogChannel logChannel;
+        try (DefaultEntryLogger entryLogger = new DefaultEntryLogger(conf, ledgerDirsManager, null, statsLogger,
+                UnpooledByteBufAllocator.DEFAULT)) {
+            EntryLogManagerForEntryLogPerLedger entryLogManager =
+                    (EntryLogManagerForEntryLogPerLedger) entryLogger.getEntryLogManager();
+            File ledgerDir = ledgerDirsManager.getAllLedgerDirs().get(0);
+            logChannel = spy(entryLogger.getEntryLoggerAllocator().createNewLog(ledgerDir));
+            IOException appendFailure = new IOException("Failed to append the ledgers map");
+            doThrow(appendFailure).when(logChannel).appendLedgersMap();
+            entryLogManager.setCurrentLogForLedgerAndAddToRotate(0L, logChannel);
 
-        long ledgerId = 0L;
-        File tmpFile = File.createTempFile("entrylog", "failed-eviction");
-        tmpFile.deleteOnExit();
-        FileChannel fileChannel = new RandomAccessFile(tmpFile, "rw").getChannel();
-        BufferedLogChannel logChannel = new BufferedLogChannel(UnpooledByteBufAllocator.DEFAULT, fileChannel, 10, 10,
-                0L, tmpFile, conf.getFlushIntervalInBytes());
+            entryLogManager.createNewLog(1L);
 
-        try {
-            entryLogManager.setCurrentLogForLedgerAndAddToRotate(ledgerId, logChannel);
-
-            fileChannel.close();
-            Thread.sleep(evictionPeriod * 1000 + 100);
-            entryLogManager.doEntryLogMapCleanup();
-
-            assertTrue(fatalLatch.await(10, TimeUnit.SECONDS),
-                    "Cache removal appendLedgersMap failure should trigger fatal error");
+            assertEquals(1, fatalErrors.get());
+            assertNull(entryLogManager.getCacheAsMap().get(0L));
+            assertNull(entryLogManager.getCurrentLogIfPresent(logChannel.getLogId()));
+            assertEquals(1L, statsLogger.getCounter(BookKeeperServerStats.NUM_OF_WRITE_ACTIVE_LEDGERS)
+                    .get().longValue());
+            assertEquals(1L, statsLogger.getCounter(BookKeeperServerStats.NUM_OF_WRITE_LEDGERS_REMOVED_CACHE_MAXSIZE)
+                    .get().longValue());
             assertFalse(entryLogManager.getRotatedLogChannels().contains(logChannel),
                     "Failed log channel should not be added to rotated logs");
-        } finally {
-            entryLogger.close();
+            EntryLogWriteException failure = assertThrows(EntryLogWriteException.class, entryLogger::flush);
+            assertSame(appendFailure, failure.getCause());
+            assertSame(failure, assertThrows(EntryLogWriteException.class, entryLogger::checkpoint));
+            assertFalse(entryLogger.getFlushedLogIds().contains(logChannel.getLogId()));
+            assertTrue(logChannel.fileChannel.isOpen());
         }
+        assertFalse(logChannel.fileChannel.isOpen());
+        verify(logChannel, times(0)).flushAndForceWrite(true);
     }
 
     /**

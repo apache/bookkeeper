@@ -196,8 +196,8 @@ public class DbLedgerStorageWriteCacheTest {
                 storage.addEntry(newEntry(4, i));
             }
             fail("Should have thrown exception");
-        } catch (OperationRejectedException e) {
-            // Expected because the background flush failed before rotating the write cache.
+        } catch (EntryLogWriteException e) {
+            // The waiting writer must observe the terminal failure without waiting for its throttle timeout.
         }
 
         assertTrue("Should have called fatal error", fatalLatch.await(10, TimeUnit.SECONDS));

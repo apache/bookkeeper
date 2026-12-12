@@ -68,8 +68,8 @@ import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.proto.BookieProtocol;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.commons.io.FileUtils;
+import org.awaitility.Awaitility;
 import org.junit.After;
-import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.slf4j.Logger;
@@ -952,47 +952,59 @@ public class DbLedgerStorageTest {
         conf.setLedgerDirNames(new String[] { ledgerDir.getCanonicalPath() });
 
         BookieImpl bookie = new TestBookieImpl(conf);
-        ByteBuf entry1 = Unpooled.buffer(1024);
-        entry1.writeLong(1); // ledger id
-        entry1.writeLong(2); // entry id
-        entry1.writeBytes("entry-1".getBytes());
-        bookie.getLedgerStorage().addEntry(entry1);
-
-        bookie.getJournals().get(0).getLastLogMark().getCurMark().setLogMark(1, 2);
-        ((DbLedgerStorage) bookie.getLedgerStorage()).getLedgerStorageList().get(0).flush();
-
-        File ledgerDirMark = new File(ledgerDir + "/current", "lastMark");
+        ByteBuf entry1 = null;
+        ByteBuf entry2 = null;
         try {
-            LogMark logMark = readLogMark(ledgerDirMark);
-            assertEquals(1, logMark.getLogFileId());
-            assertEquals(2, logMark.getLogFileOffset());
-        } catch (Exception e) {
-            fail();
+            entry1 = Unpooled.buffer(1024);
+            entry1.writeLong(1); // ledger id
+            entry1.writeLong(2); // entry id
+            entry1.writeBytes("entry-1".getBytes());
+            bookie.getLedgerStorage().addEntry(entry1);
+
+            bookie.getJournals().get(0).getLastLogMark().getCurMark().setLogMark(1, 2);
+            ((DbLedgerStorage) bookie.getLedgerStorage()).getLedgerStorageList().get(0).flush();
+
+            File ledgerDirMark = new File(ledgerDir + "/current", "lastMark");
+            try {
+                LogMark logMark = readLogMark(ledgerDirMark);
+                assertEquals(1, logMark.getLogFileId());
+                assertEquals(2, logMark.getLogFileOffset());
+            } catch (Exception e) {
+                fail();
+            }
+
+            entry2 = Unpooled.buffer(1024);
+            entry2.writeLong(2); // ledger id
+            entry2.writeLong(1); // entry id
+            entry2.writeBytes("entry-2".getBytes());
+
+            bookie.getLedgerStorage().addEntry(entry2);
+            // write one entry to first ledger directory and flush with logMark(1, 2),
+            // only the first ledger directory should have lastMark
+            bookie.getJournals().get(0).getLastLogMark().getCurMark().setLogMark(4, 5);
+
+            SingleDirectoryDbLedgerStorage storage1 =
+                    ((DbLedgerStorage) bookie.getLedgerStorage()).getLedgerStorageList().get(0);
+            Field field = SingleDirectoryDbLedgerStorage.class.getDeclaredField("ledgerIndex");
+            field.setAccessible(true);
+            LedgerMetadataIndex ledgerMetadataIndex = (LedgerMetadataIndex) field.get(storage1);
+            Field field1 = LedgerMetadataIndex.class.getDeclaredField("pendingDeletedLedgers");
+            field1.setAccessible(true);
+            Set<Long> pendingDeletedLedgers = (Set<Long>) field1.get(ledgerMetadataIndex);
+
+            assertEquals(0, pendingDeletedLedgers.size());
+            pendingDeletedLedgers.add(2L);
+            bookie.getLedgerStorage().flush();
+            Awaitility.await().atMost(10, TimeUnit.SECONDS).untilAsserted(() ->
+                    assertEquals(0, pendingDeletedLedgers.size()));
+        } finally {
+            try {
+                bookie.shutdown();
+            } finally {
+                ReferenceCountUtil.release(entry1);
+                ReferenceCountUtil.release(entry2);
+            }
         }
-
-        ByteBuf entry2 = Unpooled.buffer(1024);
-        entry2.writeLong(2); // ledger id
-        entry2.writeLong(1); // entry id
-        entry2.writeBytes("entry-2".getBytes());
-
-        bookie.getLedgerStorage().addEntry(entry2);
-        // write one entry to first ledger directory and flush with logMark(1, 2),
-        // only the first ledger directory should have lastMark
-        bookie.getJournals().get(0).getLastLogMark().getCurMark().setLogMark(4, 5);
-
-        SingleDirectoryDbLedgerStorage storage1 =
-                ((DbLedgerStorage) bookie.getLedgerStorage()).getLedgerStorageList().get(0);
-        Field field = SingleDirectoryDbLedgerStorage.class.getDeclaredField("ledgerIndex");
-        field.setAccessible(true);
-        LedgerMetadataIndex ledgerMetadataIndex = (LedgerMetadataIndex) field.get(storage1);
-        Field field1 = LedgerMetadataIndex.class.getDeclaredField("pendingDeletedLedgers");
-        field1.setAccessible(true);
-        Set<Long> pendingDeletedLedgers = (Set<Long>) field1.get(ledgerMetadataIndex);
-
-        Assert.assertEquals(pendingDeletedLedgers.size(), 0);
-        pendingDeletedLedgers.add(2L);
-        bookie.getLedgerStorage().flush();
-        Assert.assertEquals(pendingDeletedLedgers.size(), 0);
     }
 
     @Test
