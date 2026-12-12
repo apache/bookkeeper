@@ -63,8 +63,16 @@ public class RangeStoreServiceFactoryImpl implements RangeStoreServiceFactory {
             clientManager);
     }
 
+    /**
+     * Close the {@link MVCCStoreFactory} this factory was created with, which closes the range stores it opened and
+     * releases its IO and checkpoint schedulers, and release the shared scheduler.
+     */
     @Override
     public void close() {
-        SharedResourceManager.shared().release(schedulerResource, scheduler);
+        try {
+            storeFactory.close();
+        } finally {
+            SharedResourceManager.shared().release(schedulerResource, scheduler);
+        }
     }
 }
