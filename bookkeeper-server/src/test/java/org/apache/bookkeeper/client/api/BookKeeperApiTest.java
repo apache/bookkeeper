@@ -40,8 +40,10 @@ import static org.mockito.Mockito.doAnswer;
 
 import io.netty.buffer.Unpooled;
 import java.nio.ByteBuffer;
+import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.apache.bookkeeper.client.BKException;
 import org.apache.bookkeeper.client.BKException.BKClientClosedException;
@@ -52,6 +54,7 @@ import org.apache.bookkeeper.client.BKException.BKLedgerFencedException;
 import org.apache.bookkeeper.client.BKException.BKNoSuchEntryException;
 import org.apache.bookkeeper.client.BKException.BKNoSuchLedgerExistsOnMetadataServerException;
 import org.apache.bookkeeper.client.BKException.BKUnauthorizedAccessException;
+import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.client.MockBookKeeperTestCase;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.net.BookieId;
@@ -133,6 +136,15 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
             return null;
         }).when(bookieClient).batchReadEntries(any(BookieId.class), anyLong(), anyLong(), anyInt(), anyLong(),
                 any(), any(), anyInt(), any(), anyBoolean());
+        doAnswer(invocation -> {
+            BookkeeperInternalCallbacks.BatchedReadEntryCallback callback = invocation.getArgument(5);
+            long ledgerId = invocation.getArgument(1);
+            long startEntryId = invocation.getArgument(2);
+            Object ctx = invocation.getArgument(6);
+            callback.readEntriesComplete(rc, ledgerId, startEntryId, null, ctx);
+            return null;
+        }).when(bookieClient).batchReadEntries(any(BookieId.class), anyLong(), anyLong(), anyInt(), anyLong(),
+                any(), any(), anyInt(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -574,6 +586,69 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
                 assertArrayEquals(data, e.getEntryBytes());
             }
             assertEquals(3, i.get());
+        }
+    }
+
+    @Test
+    public void testBatchReadWithBatchReadDisabledAndZeroMaxCount() throws Exception {
+        long lId = createLedgerWithEntries(3);
+        setBookKeeperConfig(new ClientConfiguration().setBatchReadEnabled(false));
+
+        try (ReadHandle reader = openReadHandle(lId)) {
+            try (LedgerEntries entries = reader.batchReadAsync(0, 0, 5 * 1024 * 1024)
+                    .get(5, TimeUnit.SECONDS)) {
+                AtomicLong i = new AtomicLong(0);
+                for (LedgerEntry e : entries) {
+                    assertEquals(i.getAndIncrement(), e.getEntryId());
+                    assertArrayEquals(data, e.getEntryBytes());
+                }
+                assertEquals(3, i.get());
+            }
+
+            LedgerHandle lh = (LedgerHandle) reader;
+            Enumeration<org.apache.bookkeeper.client.LedgerEntry> seq = lh.batchReadEntries(0, 0, 5 * 1024 * 1024);
+            long count = 0;
+            while (seq.hasMoreElements()) {
+                org.apache.bookkeeper.client.LedgerEntry e = seq.nextElement();
+                assertEquals(count++, e.getEntryId());
+                assertArrayEquals(data, e.getEntry());
+            }
+            assertEquals(3, count);
+        }
+    }
+
+    @Test
+    public void testBatchReadFallbackWithZeroMaxCount() throws Exception {
+        long lId = createLedgerWithEntries(3);
+        failBatchReadRequests(BKException.Code.BookieHandleNotAvailableException);
+
+        try (ReadHandle reader = openReadHandle(lId);
+             LedgerEntries entries = reader.batchReadAsync(0, 0, 5 * 1024 * 1024)
+                     .get(5, TimeUnit.SECONDS)) {
+            AtomicLong i = new AtomicLong(0);
+            for (LedgerEntry e : entries) {
+                assertEquals(i.getAndIncrement(), e.getEntryId());
+                assertArrayEquals(data, e.getEntryBytes());
+            }
+            assertEquals(3, i.get());
+        }
+    }
+
+    @Test
+    public void testBatchReadRejectsNegativeMaxCount() throws Exception {
+        long lId = createLedgerWithEntries(3);
+        try (ReadHandle reader = openReadHandle(lId)) {
+            LedgerHandle lh = (LedgerHandle) reader;
+            assertThrows(BKIncorrectParameterException.class,
+                    () -> result(reader.batchReadAsync(0, -1, 5 * 1024 * 1024)));
+            assertThrows(BKIncorrectParameterException.class,
+                    () -> lh.batchReadEntries(0, -1, 5 * 1024 * 1024));
+
+            setBookKeeperConfig(new ClientConfiguration().setBatchReadEnabled(false));
+            assertThrows(BKIncorrectParameterException.class,
+                    () -> result(reader.batchReadAsync(0, -1, 5 * 1024 * 1024)));
+            assertThrows(BKIncorrectParameterException.class,
+                    () -> lh.batchReadEntries(0, -1, 5 * 1024 * 1024));
         }
     }
 
