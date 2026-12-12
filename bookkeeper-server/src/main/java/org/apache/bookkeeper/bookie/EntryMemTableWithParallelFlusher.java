@@ -102,6 +102,10 @@ class EntryMemTableWithParallelFlusher extends EntryMemTable {
                                     }
                                 }
                             } catch (Throwable exc) {
+                                EntryLogWriteException fatalFailure = findEntryLogWriteFailure(exc);
+                                if (fatalFailure != null) {
+                                    recordFatalEntryLogWriteFailure(fatalFailure);
+                                }
                                 log.error().exception(exc).log("Got Exception while trying to flush process entries");
                                 recordFlushException(exceptionWhileFlushingParallelly, exc);
                             } finally {
@@ -142,10 +146,9 @@ class EntryMemTableWithParallelFlusher extends EntryMemTable {
     }
 
     private static IOException preserveEntryLogWriteFailure(Throwable failure) {
-        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-            if (cause instanceof EntryLogWriteException) {
-                return (EntryLogWriteException) cause;
-            }
+        EntryLogWriteException fatalFailure = findEntryLogWriteFailure(failure);
+        if (fatalFailure != null) {
+            return fatalFailure;
         }
         return new IOException("Failed to complete the flushSnapshotByParallelizing", failure);
     }
@@ -161,11 +164,15 @@ class EntryMemTableWithParallelFlusher extends EntryMemTable {
     }
 
     private static boolean containsEntryLogWriteException(Throwable failure) {
+        return findEntryLogWriteFailure(failure) != null;
+    }
+
+    private static EntryLogWriteException findEntryLogWriteFailure(Throwable failure) {
         for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof EntryLogWriteException) {
-                return true;
+                return (EntryLogWriteException) cause;
             }
         }
-        return false;
+        return null;
     }
 }

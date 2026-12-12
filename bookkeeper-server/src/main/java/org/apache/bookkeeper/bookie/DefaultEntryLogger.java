@@ -57,6 +57,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongConsumer;
 import java.util.regex.Pattern;
 import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
@@ -1232,6 +1233,10 @@ public class DefaultEntryLogger implements EntryLogger {
      */
     @Override
     public void close() {
+        close(logId -> { });
+    }
+
+    void close(LongConsumer logFlushed) {
         if (!closed.compareAndSet(false, true)) {
             log.debug("EntryLogger is already stopped");
             return;
@@ -1239,7 +1244,7 @@ public class DefaultEntryLogger implements EntryLogger {
         // since logChannel is buffered channel, do flush when shutting down
         log.info("Stopping EntryLogger");
         try {
-            flush();
+            entryLogManager.flushForShutdown(logFlushed);
             for (FileChannel fc : logid2FileChannel.values()) {
                 fc.close();
             }

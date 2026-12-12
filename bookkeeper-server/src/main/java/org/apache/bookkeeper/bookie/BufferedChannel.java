@@ -27,8 +27,10 @@ import io.netty.util.ReferenceCountUtil;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Provides a buffering layer in front of a FileChannel.
@@ -75,7 +77,23 @@ public class BufferedChannel extends BufferedReadChannel implements Closeable {
     protected final AtomicLong unpersistedBytes;
 
     private boolean closed = false;
-    private volatile IOException writeFailure;
+    private final AtomicReference<Failure> writeFailure = new AtomicReference<>();
+    private volatile ClosedChannelException writeChannelClose;
+
+    private record Failure(IOException cause, Thread sourceThread) { }
+
+    static final class WriteFailure extends IOException {
+        private final transient Thread sourceThread;
+
+        WriteFailure(IOException cause, Thread sourceThread) {
+            super("BufferedChannel is in failed state", cause);
+            this.sourceThread = sourceThread;
+        }
+
+        Thread sourceThread() {
+            return sourceThread;
+        }
+    }
 
     // make constructor to be public for unit test
     public BufferedChannel(ByteBufAllocator allocator, FileChannel fc, int capacity) throws IOException {
@@ -260,12 +278,24 @@ public class BufferedChannel extends BufferedReadChannel implements Closeable {
                     throw new IOException("Unable to make progress while flushing buffered channel");
                 }
             }
+            long filePosition = fileChannel.position();
+            writeBuffer.clear();
+            writeBufferStartPosition.set(filePosition);
         } catch (IOException e) {
+            if (e instanceof ClosedChannelException) {
+                recordWriteChannelClose((ClosedChannelException) e);
+            }
             markWriteFailure(e);
             throw e;
         }
-        writeBuffer.clear();
-        writeBufferStartPosition.set(fileChannel.position());
+    }
+
+    void recordWriteChannelClose(ClosedChannelException failure) {
+        writeChannelClose = failure;
+    }
+
+    boolean observedWriteChannelClose(IOException failure) {
+        return writeChannelClose == failure;
     }
 
     /**
@@ -372,9 +402,9 @@ public class BufferedChannel extends BufferedReadChannel implements Closeable {
     }
 
     final void checkWritable() throws IOException {
-        IOException failure = writeFailure;
+        Failure failure = writeFailure.get();
         if (failure != null) {
-            throw new IOException("BufferedChannel is in failed state", failure);
+            throw new WriteFailure(failure.cause(), failure.sourceThread());
         }
         // close() releases the write buffer before attempting the file-channel close.
         // If that close fails, forceClose() must be able to retry the file channel, but
@@ -385,8 +415,8 @@ public class BufferedChannel extends BufferedReadChannel implements Closeable {
     }
 
     final void markWriteFailure(IOException e) {
-        if (writeFailure == null) {
-            writeFailure = e;
+        if (writeFailure.get() == null) {
+            writeFailure.compareAndSet(null, new Failure(e, Thread.currentThread()));
         }
     }
 }

@@ -203,6 +203,9 @@ abstract class EntryLogManagerBase implements EntryLogManager {
             log.info().attr("reason", reason).log("Creating a new entry log file");
         }
 
+        // A directory shortage is recoverable. Check before modifying the active log,
+        // otherwise an empty-checkpoint retry would append another ledgers map each time.
+        File dirForNextEntryLog = selectDirForNextEntryLog();
         BufferedLogChannel logChannel = getCurrentLogForLedger(ledgerId);
         // first tried to create a new log channel. add current log channel to ToFlush list only when
         // there is a new log channel. it would prevent that a log channel is referenced by both
@@ -222,7 +225,6 @@ abstract class EntryLogManagerBase implements EntryLogManager {
                         "Failed to rotate entry log " + logChannel.getLogId() + " for ledger " + ledgerId, e);
             }
 
-            File dirForNextEntryLog = selectDirForNextEntryLog();
             BufferedLogChannel newLogChannel;
             try {
                 newLogChannel = entryLoggerAllocator.createNewLog(dirForNextEntryLog);
@@ -241,7 +243,6 @@ abstract class EntryLogManagerBase implements EntryLogManager {
                 listener.onRotateEntryLog();
             }
         } else {
-            File dirForNextEntryLog = selectDirForNextEntryLog();
             BufferedLogChannel newLogChannel;
             try {
                 newLogChannel = entryLoggerAllocator.createNewLog(dirForNextEntryLog);

@@ -25,6 +25,7 @@ import io.netty.buffer.ByteBuf;
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.function.LongConsumer;
 import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
 
@@ -56,6 +57,14 @@ interface EntryLogManager {
      * flush both current and rotated logs.
      */
     void flush() throws IOException;
+
+    /**
+     * Persist pending entry logs before closing the manager.
+     * Managers that flush logs independently report each successfully forced log ID.
+     */
+    default void flushForShutdown(LongConsumer logFlushed) throws IOException {
+        flush();
+    }
 
     /*
      * close current logs.

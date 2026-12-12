@@ -42,14 +42,17 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.PrimitiveIterator.OfLong;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import lombok.Cleanup;
 import lombok.CustomLog;
 import lombok.Getter;
@@ -300,19 +303,54 @@ public class InterleavedLedgerStorage implements CompactableLedgerStorage, Entry
 
     @Override
     public void shutdown() throws InterruptedException {
+        shutdown(Collections::emptyList);
+    }
+
+    void shutdown(Supplier<List<EntryLocation>> appendPendingEntries) throws InterruptedException {
         // shut down gc thread, which depends on zookeeper client
         // also compaction will write entries again to entry log file
         log.info("Shutting down InterleavedLedgerStorage");
         log.info("Shutting down GC thread");
         gcThread.shutdown();
+
+        List<EntryLocation> pendingEntries = appendPendingEntries.get();
         log.info("Shutting down entry logger");
-        entryLogger.close();
+        if (pendingEntries.isEmpty()) {
+            entryLogger.close();
+        } else {
+            Set<Long> flushedLogs = new HashSet<>();
+            entryLogger.close(flushedLogs::add);
+            flushPendingEntryLocations(pendingEntries, flushedLogs);
+        }
         try {
             ledgerCache.close();
         } catch (IOException e) {
             log.error().exception(e).log("Error while closing the ledger cache");
         }
         log.info("Complete shutting down Ledger Storage");
+    }
+
+    private void flushPendingEntryLocations(List<EntryLocation> pendingEntries, Set<Long> flushedLogs) {
+        Set<Long> updatedLedgers = new HashSet<>();
+        for (EntryLocation entry : pendingEntries) {
+            if (!flushedLogs.contains(DefaultEntryLogger.logIdForOffset(entry.location))) {
+                continue;
+            }
+            try {
+                ledgerCache.putEntryOffset(entry.ledger, entry.entry, entry.location);
+                updatedLedgers.add(entry.ledger);
+            } catch (IOException e) {
+                log.error().exception(e).attr("ledgerId", entry.ledger).attr("entryId", entry.entry)
+                        .log("Failed to update entry location during shutdown");
+            }
+        }
+        for (long ledgerId : updatedLedgers) {
+            try {
+                ledgerCache.flushLedger(ledgerId);
+            } catch (IOException e) {
+                log.error().exception(e).attr("ledgerId", ledgerId).log("Failed to flush ledger index during shutdown");
+            }
+        }
     }
 
     @Override
@@ -504,7 +542,17 @@ public class InterleavedLedgerStorage implements CompactableLedgerStorage, Entry
         if (!somethingWritten.compareAndSet(true, false)) {
             return;
         }
-        flushOrCheckpoint(false);
+        boolean success = false;
+        try {
+            flushOrCheckpoint(false);
+            success = true;
+        } finally {
+            if (!success) {
+                // The memtable may already be empty on retry, so retain the obligation
+                // to force entry logs even when no further entries are written.
+                somethingWritten.set(true);
+            }
+        }
     }
 
     @Override

@@ -53,6 +53,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongConsumer;
 import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
@@ -255,6 +256,9 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
      * can use this copy of references.
      */
     private final ConcurrentLongHashMap<BufferedLogChannelWithDirInfo> replicaOfCurrentLogChannels;
+    // Failed evictions are retained for shutdown cleanup under the manager monitor.
+    private final List<BufferedLogChannel> failedEvictedLogChannels = new ArrayList<>();
+    private volatile EntryLogWriteException evictionWriteFailure;
     private final CacheLoader<Long, EntryLogAndLockTuple> entryLogAndLockTupleCacheLoader;
     private final DefaultEntryLogger.RecentEntryLogsStatus recentlyCreatedEntryLogsStatus;
     private final int entrylogMapAccessExpiryTimeInSeconds;
@@ -322,9 +326,8 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
      * currentlogs in the cache has reached the size of
      * maximumNumberOfActiveEntryLogs, or if an entry is explicitly
      * invalidated/removed. In these cases entry for that ledger is removed from
-     * cache. Since the entrylog of this ledger is not active anymore it has to
-     * be removed from replicaOfCurrentLogChannels and added to
-     * rotatedLogChannels.
+     * cache. The entry log leaves the active replica and moves to rotated logs
+     * after a successful ledgers map append, or to shutdown cleanup on failure.
      *
      * Because of performance/optimizations concerns the cleanup maintenance
      * operations wont happen automatically, for more info on eviction cleanup
@@ -357,22 +360,32 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
         lock.lock();
         try {
             BufferedLogChannel logChannel = logChannelWithDirInfo.getLogChannel();
+            EntryLogWriteException failure = null;
             // Append ledgers map at the end of entry log
             try {
                 logChannel.appendLedgersMap();
             } catch (IOException | RuntimeException e) {
-                notifyFatalEntryLogWriteFailure(
-                        "Fatal entry log write failure while trying to appendLedgersMap in cacheEntryRemoval callback",
-                        e);
-                return;
+                IOException cause = e instanceof IOException ? (IOException) e : new IOException(e);
+                failure = new EntryLogWriteException(
+                        "Failed to append ledgers map for evicted entry log " + logChannel.getLogId(), cause);
             }
-            synchronized (EntryLogManagerForEntryLogPerLedger.this) {
+            synchronized (this) {
                 // Keep eviction handoff atomic with flush() snapshots.
+                if (failure == null) {
+                    rotatedLogChannels.add(logChannel);
+                } else {
+                    failedEvictedLogChannels.add(logChannel);
+                    if (evictionWriteFailure == null) {
+                        evictionWriteFailure = failure;
+                    }
+                }
                 replicaOfCurrentLogChannels.remove(logChannel.getLogId());
-                rotatedLogChannels.add(logChannel);
             }
             entryLogsPerLedgerCounter.removedLedgerFromEntryLogMapCache(ledgerId,
                     removedLedgerEntryLogMapEntry.getCause());
+            if (failure != null) {
+                notifyFatalEntryLogWriteFailure(failure.getMessage(), failure);
+            }
         } finally {
             lock.unlock();
         }
@@ -617,10 +630,53 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
     }
 
     @Override
+    public void flushForShutdown(LongConsumer logFlushed) throws IOException {
+        synchronized (flushLock) {
+            List<BufferedLogChannel> channels = new ArrayList<>();
+            synchronized (this) {
+                // Take both snapshots together so rotation cannot move a channel between them.
+                replicaOfCurrentLogChannels.forEach((logId, log) -> channels.add(log.getLogChannel()));
+                channels.addAll(rotatedLogChannels);
+            }
+
+            IOException failure = null;
+            for (BufferedLogChannel channel : channels) {
+                try {
+                    flushAndForceWrite(channel, true);
+                    logFlushed.accept(channel.getLogId());
+                } catch (IOException e) {
+                    // A poisoned channel still fails without doing I/O. Persist the other logs
+                    // before close releases buffers that may contain already acknowledged writes.
+                    if (failure == null) {
+                        failure = e;
+                    } else if (failure != e) {
+                        failure.addSuppressed(e);
+                    }
+                }
+            }
+
+            // Closing owns the channels. This drain does not publish a checkpoint or mark logs flushed.
+            if (failure != null) {
+                throw failure;
+            }
+            checkEvictionWriteFailure();
+        }
+    }
+
+    @Override
     public void forceClose() {
-        Set<BufferedLogChannelWithDirInfo> copyOfCurrentLogsWithDirInfo = getCopyOfCurrentLogs();
+        Set<BufferedLogChannelWithDirInfo> copyOfCurrentLogsWithDirInfo;
+        List<BufferedLogChannel> failedChannels;
+        synchronized (this) {
+            copyOfCurrentLogsWithDirInfo = getCopyOfCurrentLogs();
+            failedChannels = new ArrayList<>(failedEvictedLogChannels);
+            failedEvictedLogChannels.clear();
+        }
         for (BufferedLogChannelWithDirInfo currentLogWithDirInfo : copyOfCurrentLogsWithDirInfo) {
             IOUtils.close(log, currentLogWithDirInfo.getLogChannel());
+        }
+        for (BufferedLogChannel channel : failedChannels) {
+            IOUtils.close(log, channel);
         }
         while (true) {
             List<BufferedLogChannel> channels;
@@ -739,6 +795,15 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
             recentlyCreatedEntryLogsStatus.flushRotatedEntryLog(channel.getLogId());
             rotatedLogChannels.remove(channel);
             log.info().attr("logId", channel.getLogId()).log("Synced entry logger to disk.");
+        }
+        checkEvictionWriteFailure();
+    }
+
+    private void checkEvictionWriteFailure() throws EntryLogWriteException {
+        // Fail flush and checkpoint even if the eviction failed while we were syncing other logs.
+        EntryLogWriteException failure = evictionWriteFailure;
+        if (failure != null) {
+            throw failure;
         }
     }
 }
