@@ -269,7 +269,19 @@ public class LocalBookKeeper implements AutoCloseable {
         serializeLocalBookieConfig(conf, fileName);
 
         LocalBookie b = new LocalBookie(conf);
-        b.start();
+        try {
+            b.start();
+        } catch (Exception e) {
+            // BookieServer.start() throws when the startup fails; the instance
+            // has not been recorded in localBookies yet, so close it here or
+            // its listening port and Netty event loops would leak.
+            try {
+                b.shutdown();
+            } catch (Exception se) {
+                e.addSuppressed(se);
+            }
+            throw e;
+        }
         localBookies.add(b);
     }
 

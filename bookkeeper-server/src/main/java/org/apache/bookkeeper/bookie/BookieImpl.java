@@ -896,18 +896,31 @@ public class BookieImpl implements Bookie {
     // internal shutdown method to let shutdown bookie gracefully
     // when encountering exception
     ReentrantLock lock = new ReentrantLock(true);
+    // whether a shutdown call has already run to completion; once true, the
+    // exit code is frozen so a late shutdown trigger (e.g. a critical thread
+    // dying while the bookie is already shutting down) cannot overwrite the
+    // exit code of a completed clean shutdown
+    private volatile boolean shutdownCompleted = false;
     int shutdown(int exitCode) {
         lock.lock();
         try {
+            // a previous shutdown already ran to completion: only the first one
+            // may touch the exit code or release resources. Without this check a
+            // late trigger (e.g. Journal#onJournalExit firing during a clean
+            // shutdown) could re-enter the body once the lock is released but
+            // before stateManager.close() below clears the running state.
+            if (shutdownCompleted) {
+                return this.exitCode;
+            }
+            // the exitCode only set when first shutdown usually due to exception found
+            if (this.exitCode == ExitCode.OK) {
+                this.exitCode = exitCode;
+            }
             if (isRunning()) {
-                // the exitCode only set when first shutdown usually due to exception found
                 log.info()
                         .attr("bookiePort", conf.getBookiePort())
                         .attr("exitCode", exitCode)
                         .log("Shutting down Bookie");
-                if (this.exitCode == ExitCode.OK) {
-                    this.exitCode = exitCode;
-                }
 
                 stateManager.forceToShuttingDown();
 
@@ -928,6 +941,14 @@ public class BookieImpl implements Bookie {
 
                 //Shutdown disk checker
                 dirsMonitor.shutdown();
+            } else {
+                // start() may have started the disk checker before failing (e.g.
+                // journal replay or a consistency check), while the bookie was
+                // still not marked as running. Release that resource as well so
+                // a failed startup does not leak the LedgerDirsMonitorThread.
+                if (dirsMonitor != null) {
+                    dirsMonitor.shutdown();
+                }
             }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
@@ -936,10 +957,16 @@ public class BookieImpl implements Bookie {
             log.error().exception(e).log("Got Exception while trying to shutdown Bookie");
             throw e;
         } finally {
+            // freeze the exit code while still holding the lock, so a shutdown
+            // trigger arriving after this point cannot overwrite it
+            boolean closeStateManager = !shutdownCompleted;
+            shutdownCompleted = true;
             lock.unlock();
             // setting running to false here, so watch thread
             // in bookie server know it only after bookie shut down
-            stateManager.close();
+            if (closeStateManager) {
+                stateManager.close();
+            }
         }
         return this.exitCode;
     }

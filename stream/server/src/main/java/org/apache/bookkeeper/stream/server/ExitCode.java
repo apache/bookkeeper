@@ -36,7 +36,8 @@ public enum ExitCode {
     OK(0),
     INVALID_CONF(-1),
     UNKNOWN_HOSTNAME(-2),
-    INVALID_HOST(-3);
+    INVALID_HOST(-3),
+    SERVER_EXCEPTION(-4);
 
     private final int code;
 

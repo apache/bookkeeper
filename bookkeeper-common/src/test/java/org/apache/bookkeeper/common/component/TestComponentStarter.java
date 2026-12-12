@@ -18,6 +18,8 @@
 
 package org.apache.bookkeeper.common.component;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -30,6 +32,8 @@ import java.lang.Thread.UncaughtExceptionHandler;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.bookkeeper.common.component.ComponentStarter.ComponentShutdownHook;
+import org.apache.bookkeeper.common.conf.ComponentConfiguration;
+import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.junit.Test;
 
 /**
@@ -81,6 +85,36 @@ public class TestComponentStarter {
 
     startFuture.get();
     verify(component, times(1)).close();
+  }
+
+  @Test
+  public void testStartFailurePropagatesAfterClose() {
+    FailingComponent component = new FailingComponent();
+    assertThatThrownBy(() -> ComponentStarter.startComponent(component))
+        .isInstanceOf(RuntimeException.class);
+    assertTrue("the component must be closed before the failure is propagated", component.closed);
+  }
+
+  private static class FailingComponent extends AbstractLifecycleComponent<ComponentConfiguration> {
+    private volatile boolean closed = false;
+
+    FailingComponent() {
+      super("failing-component", null, NullStatsLogger.INSTANCE);
+    }
+
+    @Override
+    protected void doStart() {
+      throw new RuntimeException("start failure");
+    }
+
+    @Override
+    protected void doStop() {
+    }
+
+    @Override
+    protected void doClose() {
+      closed = true;
+    }
   }
 
 }
