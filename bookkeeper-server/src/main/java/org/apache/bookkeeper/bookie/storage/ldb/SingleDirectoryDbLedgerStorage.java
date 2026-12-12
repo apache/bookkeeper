@@ -34,6 +34,7 @@ import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.DefaultThreadFactory;
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -57,7 +58,9 @@ import org.apache.bookkeeper.bookie.CheckpointSource;
 import org.apache.bookkeeper.bookie.CheckpointSource.Checkpoint;
 import org.apache.bookkeeper.bookie.Checkpointer;
 import org.apache.bookkeeper.bookie.CompactableLedgerStorage;
+import org.apache.bookkeeper.bookie.DefaultEntryLogger;
 import org.apache.bookkeeper.bookie.EntryLocation;
+import org.apache.bookkeeper.bookie.EntryLogWriteException;
 import org.apache.bookkeeper.bookie.GarbageCollectionStatus;
 import org.apache.bookkeeper.bookie.GarbageCollectorThread;
 import org.apache.bookkeeper.bookie.LastAddConfirmedUpdateNotification;
@@ -132,6 +135,30 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
     private CheckpointSource checkpointSource = CheckpointSource.DEFAULT;
     private Checkpoint lastCheckpoint = Checkpoint.MIN;
+    private volatile LedgerDirsListener fatalErrorListener = new LedgerDirsListener() { };
+    private EntryLogWriteFailureState entryLogWriteFailure = new EntryLogWriteFailureState();
+    private volatile EntryLogWriteException localEntryLogWriteFailure;
+    private boolean shutdownComplete;
+
+    // Shared by all directories belonging to one DbLedgerStorage. Publish the
+    // failure before notifying listeners so another directory cannot admit a
+    // write while the bookie is beginning its asynchronous shutdown.
+    static final class EntryLogWriteFailureState {
+        private volatile EntryLogWriteException failure;
+
+        synchronized void record(EntryLogWriteException cause) {
+            if (failure == null) {
+                failure = cause;
+            }
+        }
+
+        void check() throws EntryLogWriteException {
+            EntryLogWriteException cause = failure;
+            if (cause != null) {
+                throw cause;
+            }
+        }
+    }
 
     private final long writeCacheMaxSize;
     private final long readCacheMaxSize;
@@ -252,6 +279,27 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
     @Override
     public void setCheckpointer(Checkpointer checkpointer) { }
 
+    void setFatalErrorListener(LedgerDirsListener fatalErrorListener) {
+        if (fatalErrorListener != null) {
+            this.fatalErrorListener = fatalErrorListener;
+            if (entryLogger instanceof DefaultEntryLogger) {
+                ((DefaultEntryLogger) entryLogger).setFatalErrorListener(new LedgerDirsListener() {
+                    @Override
+                    public void fatalError() {
+                        EntryLogWriteException failure = new EntryLogWriteException(
+                                "Fatal entry log write failure", new IOException("entry logger reported failure"));
+                        recordEntryLogWriteFailure(failure);
+                        notifyFatalEntryLogWriteFailure(failure);
+                    }
+                });
+            }
+        }
+    }
+
+    void setEntryLogWriteFailureState(EntryLogWriteFailureState entryLogWriteFailure) {
+        this.entryLogWriteFailure = entryLogWriteFailure;
+    }
+
     /**
      * Evict all the ledger info object that were not used recently.
      */
@@ -341,27 +389,98 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
     }
 
     @Override
-    public void shutdown() throws InterruptedException {
-        try {
-            flush();
-
-            gcThread.shutdown();
-            entryLogger.close();
-
-            cleanupExecutor.shutdown();
-            cleanupExecutor.awaitTermination(1, TimeUnit.SECONDS);
-
-            ledgerIndex.close();
-            entryLocationIndex.close();
-
-            writeCache.close();
-            writeCacheBeingFlushed.close();
-            readCache.close();
-            executor.shutdown();
-
-        } catch (IOException e) {
-            log.error().exception(e).log("Error closing db storage");
+    public synchronized void shutdown() throws InterruptedException {
+        if (shutdownComplete) {
+            return;
         }
+        // Finish any queued background flushes before draining and closing the caches.
+        executor.shutdown();
+        while (!executor.awaitTermination(1, TimeUnit.SECONDS)) {
+            log.info("Waiting for DB flush executor to stop");
+        }
+
+        // Compaction may still be using the entry logger and indexes while GC shuts down.
+        // If waiting for GC is interrupted, propagate the interruption immediately instead
+        // of closing resources from a finally block and racing the active compaction.
+        try {
+            gcThread.shutdown();
+        } catch (InterruptedException e) {
+            // Do not continue cleanup here: compaction may still be using these resources.
+            // The caller must handle the interrupted shutdown, preserving the pre-change
+            // safety boundary instead of racing the active compaction.
+            Thread.currentThread().interrupt();
+            throw e;
+        }
+
+        IOException shutdownFailure = null;
+        InterruptedException interrupted = null;
+        try {
+            // Another directory's failure stops admission and checkpoint publication, but
+            // must not discard entries already accepted by this healthy directory.
+            // SyncThread owns the final journal checkpoint; shutdown only drains local data.
+            checkpoint(checkpointSource.newCheckpoint(), true);
+        } catch (IOException e) {
+            shutdownFailure = e;
+            log.error().exception(e).log("Error flushing db storage during shutdown");
+        }
+
+        try {
+            entryLogger.close();
+        } catch (IOException e) {
+            shutdownFailure = recordCloseFailure(shutdownFailure, e);
+            log.error().exception(e).log("Error closing entry logger during shutdown");
+        }
+
+        cleanupExecutor.shutdown();
+        long cleanupWaitStart = MathUtils.nowInNano();
+        while (!cleanupExecutor.isTerminated()) {
+            try {
+                if (!cleanupExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
+                    log.warn().attr("ledgerDir", ledgerBaseDir).attr("indexDir", indexBaseDir)
+                            .attr("elapsedMs", MathUtils.elapsedMSec(cleanupWaitStart))
+                            .attr("entryLocationCompacting", entryLocationIndex.isCompacting())
+                            .log("Waiting for DB index cleanup executor to stop");
+                }
+            } catch (InterruptedException e) {
+                interrupted = e;
+            }
+        }
+        try {
+            ledgerIndex.close();
+        } catch (IOException e) {
+            shutdownFailure = recordCloseFailure(shutdownFailure, e);
+        }
+        try {
+            entryLocationIndex.close();
+        } catch (IOException e) {
+            shutdownFailure = recordCloseFailure(shutdownFailure, e);
+        }
+
+        writeCache.close();
+        writeCacheBeingFlushed.close();
+        readCache.close();
+        shutdownComplete = true;
+
+        if (interrupted != null) {
+            // Preserve interruption once cleanup has finished, including when an I/O failure is reported.
+            Thread.currentThread().interrupt();
+        }
+        if (shutdownFailure != null) {
+            throw new UncheckedIOException("Failed to shut down DB storage in " + ledgerBaseDir, shutdownFailure);
+        }
+        if (interrupted != null) {
+            throw interrupted;
+        }
+    }
+
+    private static IOException recordCloseFailure(IOException firstFailure, IOException failure) {
+        if (firstFailure == null) {
+            return failure;
+        }
+        if (firstFailure != failure) {
+            firstFailure.addSuppressed(failure);
+        }
+        return firstFailure;
     }
 
     @Override
@@ -467,6 +586,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
     @Override
     public long addEntry(ByteBuf entry) throws IOException, BookieException {
+        entryLogWriteFailure.check();
         long startTime = MathUtils.nowInNano();
 
         long ledgerId = entry.getLong(entry.readerIndex());
@@ -487,7 +607,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
         // If the stamp is 0, the lock was exclusively acquired, validation will fail, and we can skip this put.
         if (stamp != 0) {
-            inserted = writeCache.put(ledgerId, entryId, entry);
+            inserted = putEntryInWriteCache(ledgerId, entryId, entry);
         }
 
         if (stamp == 0 || !writeCacheRotationLock.validate(stamp)) {
@@ -496,7 +616,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
             // without being sure about this last entry being flushed or not.
             stamp = writeCacheRotationLock.readLock();
             try {
-                inserted = writeCache.put(ledgerId, entryId, entry);
+                inserted = putEntryInWriteCache(ledgerId, entryId, entry);
             } finally {
                 writeCacheRotationLock.unlockRead(stamp);
             }
@@ -509,8 +629,18 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         // after successfully insert the entry, update LAC and notify the watchers
         updateCachedLacIfNeeded(ledgerId, lac);
 
+        entryLogWriteFailure.check();
         recordSuccessfulEvent(dbLedgerStorageStats.getAddEntryStats(), startTime);
         return entryId;
+    }
+
+    private boolean putEntryInWriteCache(long ledgerId, long entryId, ByteBuf entry) throws EntryLogWriteException {
+        // Recheck after waiting for cache rotation, and after copying the entry
+        // in case an entry-log failure was published while the copy ran.
+        entryLogWriteFailure.check();
+        boolean inserted = writeCache.put(ledgerId, entryId, entry);
+        entryLogWriteFailure.check();
+        return inserted;
     }
 
     private void triggerFlushAndAddEntry(long ledgerId, long entryId, ByteBuf entry)
@@ -520,6 +650,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         long absoluteTimeoutNanos = System.nanoTime() + maxThrottleTimeNanos;
 
         while (System.nanoTime() < absoluteTimeoutNanos) {
+            entryLogWriteFailure.check();
             // Write cache is full, we need to trigger a flush so that it gets rotated
             // If the flush has already been triggered or flush has already switched the
             // cache, we don't need to trigger another flush
@@ -530,6 +661,8 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
                         long startTime = System.nanoTime();
                         try {
                             flush();
+                        } catch (EntryLogWriteException e) {
+                            notifyFatalEntryLogWriteFailure(e);
                         } catch (IOException e) {
                             log.error().exception(e).log("Error during flush");
                         } finally {
@@ -540,7 +673,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
             long stamp = writeCacheRotationLock.readLock();
             try {
-                if (writeCache.put(ledgerId, entryId, entry)) {
+                if (putEntryInWriteCache(ledgerId, entryId, entry)) {
                     // We succeeded in putting the entry in write cache in the
                     recordSuccessfulEvent(dbLedgerStorageStats.getThrottledWriteStats(), throttledStartTime);
                     return;
@@ -559,9 +692,31 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         }
 
         // Timeout expired and we weren't able to insert in write cache
+        entryLogWriteFailure.check();
         dbLedgerStorageStats.getRejectedWriteRequests().inc();
         recordFailedEvent(dbLedgerStorageStats.getThrottledWriteStats(), throttledStartTime);
         throw new OperationRejectedException();
+    }
+
+    private void notifyFatalEntryLogWriteFailure(EntryLogWriteException e) {
+        log.error().exception(e).log("Fatal entry log write failure during background flush");
+        // A queued background flush can observe another directory's shared failure.
+        // Its admission rejection must not poison this directory's shutdown drain.
+        entryLogWriteFailure.record(e);
+        fatalErrorListener.fatalError();
+    }
+
+    private void recordEntryLogWriteFailure(EntryLogWriteException e) {
+        // Do not take flushMutex here: this callback can run while holding a
+        // per-ledger lock, whereas checkpoint() may hold flushMutex while waiting
+        // for that same lock. A separate lock also lets checkpoint completion
+        // atomically exclude a concurrent failure publication.
+        synchronized (entryLogWriteFailure) {
+            if (localEntryLogWriteFailure == null) {
+                localEntryLogWriteFailure = e;
+            }
+            entryLogWriteFailure.record(e);
+        }
     }
 
     @Override
@@ -781,7 +936,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
     boolean isFlushRequired() {
         long stamp = writeCacheRotationLock.readLock();
         try {
-            return !writeCache.isEmpty();
+            return !writeCache.isEmpty() || !writeCacheBeingFlushed.isEmpty();
         } finally {
             writeCacheRotationLock.unlockRead(stamp);
         }
@@ -789,11 +944,11 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
     @Override
     public void checkpoint(Checkpoint checkpoint) throws IOException {
-        Checkpoint thisCheckpoint = checkpointSource.newCheckpoint();
-        if (lastCheckpoint.compareTo(checkpoint) > 0) {
-            return;
-        }
+        checkpoint(checkpoint, false);
+    }
 
+    private void checkpoint(Checkpoint checkpoint, boolean drainOnShutdown) throws IOException {
+        Checkpoint thisCheckpoint = checkpointSource.newCheckpoint();
         // Only a single flush operation can happen at a time
         flushMutex.lock();
         long startTime = -1;
@@ -806,21 +961,95 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         }
 
         try {
-            if (writeCache.isEmpty()) {
+            // Re-check after acquiring the mutex: a concurrent flush may have
+            // recorded a terminal entry-log failure while this call waited.
+            EntryLogWriteException localFailure = localEntryLogWriteFailure;
+            if (localFailure != null) {
+                throw localFailure;
+            }
+            if (!drainOnShutdown) {
+                entryLogWriteFailure.check();
+            }
+            isFlushOngoing.set(true);
+            hasFlushBeenTriggered.set(false);
+            if (!drainOnShutdown && lastCheckpoint.compareTo(checkpoint) > 0
+                    && writeCacheBeingFlushed.isEmpty()) {
                 return;
             }
-            // Swap the write cache so that writes can continue to happen while the flush is
-            // ongoing
-            swapWriteCache();
+            if (writeCache.isEmpty() && writeCacheBeingFlushed.isEmpty()) {
+                return;
+            }
+            long sizeToFlush = 0;
+            // A recoverable failure may have left the earlier cache partially flushed.
+            // Drain it before swapping, otherwise its remaining entries would be overwritten.
+            if (!writeCacheBeingFlushed.isEmpty()) {
+                sizeToFlush += writeCacheBeingFlushed.size();
+                flushWriteCache();
+            }
+            // Flush at most one new generation so concurrent writers cannot prolong this
+            // checkpoint indefinitely. Its indexes replace older entries from the retry.
+            if (!writeCache.isEmpty()) {
+                swapWriteCache();
+                sizeToFlush += writeCacheBeingFlushed.size();
+                flushWriteCache();
+            }
+            if (lastCheckpoint.compareTo(thisCheckpoint) < 0) {
+                lastCheckpoint = thisCheckpoint;
+            }
 
-            long sizeToFlush = writeCacheBeingFlushed.size();
-            log.debug(e -> e.attr("count", writeCacheBeingFlushed.count())
-                    .attr("sizeMb", sizeToFlush / 1024.0 / 1024)
-                    .log("Flushing entries"));
+            double flushTimeSeconds = MathUtils.elapsedNanos(startTime) / (double) TimeUnit.SECONDS.toNanos(1);
+            double flushThroughput = sizeToFlush / 1024.0 / 1024.0 / flushTimeSeconds;
 
-            // Write all the pending entries into the entry logger and collect the offset
-            // position for each entry
+            log.debug()
+                    .attr("durationSeconds", flushTimeSeconds)
+                    .attr("throughputMBs", flushThroughput)
+                    .log("Flushing done");
 
+            recordSuccessfulEvent(dbLedgerStorageStats.getFlushStats(), startTime);
+            dbLedgerStorageStats.getFlushSizeStats().registerSuccessfulValue(sizeToFlush);
+        } catch (EntryLogWriteException e) {
+            recordFailedEvent(dbLedgerStorageStats.getFlushStats(), startTime);
+            throw e;
+        } catch (IOException e) {
+            recordFailedEvent(dbLedgerStorageStats.getFlushStats(), startTime);
+            // Leave IOException as it is
+            throw e;
+        } finally {
+            try {
+                cleanupExecutor.execute(() -> {
+                    if (!entryLocationIndex.hasPendingDeletions() && !ledgerIndex.hasPendingDeletions()) {
+                        return;
+                    }
+                    // A checkpoint that already started appending a deleted ledger must finish
+                    // before removing its indexes. Later retries skip the cache's deletion marker.
+                    flushMutex.lock();
+                    try {
+                        log.debug("Removing deleted ledgers from db indexes");
+
+                        entryLocationIndex.removeOffsetFromDeletedLedgers();
+                        ledgerIndex.removeDeletedLedgers();
+                    } catch (Throwable t) {
+                        log.warn().exception(t).log("Failed to cleanup db indexes");
+                    } finally {
+                        flushMutex.unlock();
+                    }
+                });
+
+                isFlushOngoing.set(false);
+            } finally {
+                flushMutex.unlock();
+            }
+        }
+    }
+
+    private void flushWriteCache() throws IOException {
+        long sizeToFlush = writeCacheBeingFlushed.size();
+        log.debug(e -> e.attr("count", writeCacheBeingFlushed.count())
+                .attr("sizeMb", sizeToFlush / 1024.0 / 1024)
+                .log("Flushing entries"));
+        try {
+            // Keep this cache until both entry logs and indexes are durable. Retrying
+            // an incomplete batch can append duplicate entries, whose indexes are replaced.
             try (Batch batch = entryLocationIndex.newBatch()) {
                 writeCacheBeingFlushed.forEach((ledgerId, entryId, entry) -> {
                     long location = entryLogger.addEntry(ledgerId, entry);
@@ -833,7 +1062,6 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
                 long batchFlushStartTime = MathUtils.nowInNano();
                 batch.flush();
-
                 recordSuccessfulEvent(dbLedgerStorageStats.getFlushLocationIndexStats(), batchFlushStartTime);
                 log.debug().attr("durationSeconds",
                         () -> MathUtils.elapsedNanos(batchFlushStartTime) / (double) TimeUnit.SECONDS.toNanos(1))
@@ -843,45 +1071,12 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
             long ledgerIndexStartTime = MathUtils.nowInNano();
             ledgerIndex.flush();
             recordSuccessfulEvent(dbLedgerStorageStats.getFlushLedgerIndexStats(), ledgerIndexStartTime);
-
-            lastCheckpoint = thisCheckpoint;
-
-            // Discard all the entry from the write cache, since they're now persisted
             writeCacheBeingFlushed.clear();
-
-            double flushTimeSeconds = MathUtils.elapsedNanos(startTime) / (double) TimeUnit.SECONDS.toNanos(1);
-            double flushThroughput = sizeToFlush / 1024.0 / 1024.0 / flushTimeSeconds;
-
-            log.debug()
-                    .attr("durationSeconds", flushTimeSeconds)
-                    .attr("throughputMBs", flushThroughput)
-                    .log("Flushing done");
-
-            recordSuccessfulEvent(dbLedgerStorageStats.getFlushStats(), startTime);
-            dbLedgerStorageStats.getFlushSizeStats().registerSuccessfulValue(sizeToFlush);
-        } catch (IOException e) {
-            recordFailedEvent(dbLedgerStorageStats.getFlushStats(), startTime);
-            // Leave IOException as it is
+        } catch (EntryLogWriteException e) {
+            // A global admission rejection is not a local entry-log failure. Only actual
+            // local persistence failures may prevent this directory's shutdown drain.
+            recordEntryLogWriteFailure(e);
             throw e;
-        } finally {
-            try {
-                cleanupExecutor.execute(() -> {
-                    // There can only be one single cleanup task running because the cleanupExecutor
-                    // is single-threaded
-                    try {
-                        log.debug("Removing deleted ledgers from db indexes");
-
-                        entryLocationIndex.removeOffsetFromDeletedLedgers();
-                        ledgerIndex.removeDeletedLedgers();
-                    } catch (Throwable t) {
-                        log.warn().exception(t).log("Failed to cleanup db indexes");
-                    }
-                });
-
-                isFlushOngoing.set(false);
-            } finally {
-                flushMutex.unlock();
-            }
         }
     }
 
@@ -911,7 +1106,15 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         Checkpoint cp = checkpointSource.newCheckpoint();
         checkpoint(cp);
         if (singleLedgerDirs) {
-            checkpointSource.checkpointComplete(cp, true);
+            flushMutex.lock();
+            try {
+                synchronized (entryLogWriteFailure) {
+                    entryLogWriteFailure.check();
+                    checkpointSource.checkpointComplete(cp, true);
+                }
+            } finally {
+                flushMutex.unlock();
+            }
         }
     }
 
@@ -923,6 +1126,7 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
         long stamp = writeCacheRotationLock.readLock();
         try {
             writeCache.deleteLedger(ledgerId);
+            writeCacheBeingFlushed.deleteLedgerFromFlushingCache(ledgerId);
         } finally {
             writeCacheRotationLock.unlockRead(stamp);
         }

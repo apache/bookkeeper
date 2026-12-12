@@ -21,20 +21,39 @@
 package org.apache.bookkeeper.bookie;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
+import java.io.IOException;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage;
+import org.apache.bookkeeper.bookie.storage.ldb.FailOnFlushDbLedgerStorage;
 import org.apache.bookkeeper.client.BookKeeper;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
+import org.apache.bookkeeper.discover.BookieServiceInfo;
 import org.apache.bookkeeper.discover.RegistrationManager;
 import org.apache.bookkeeper.meta.MetadataBookieDriver;
 import org.apache.bookkeeper.net.BookieId;
@@ -43,6 +62,7 @@ import org.apache.bookkeeper.proto.checksum.DigestManager;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.util.ByteBufList;
+import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.PortManager;
 import org.awaitility.Awaitility;
 import org.junit.Test;
@@ -128,6 +148,417 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
         mockAddEntryReleased(RECOVERY_ADD);
     }
 
+    @Test
+    public void testBackgroundEntryLogFlushFailureShutsDownBookie() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        conf.setLedgerStorageClass(FailOnFlushDbLedgerStorage.class.getName());
+        conf.setJournalWriteData(false);
+        conf.setProperty(DbLedgerStorage.WRITE_CACHE_MAX_SIZE_MB, 1);
+        conf.setProperty("dbStorage_maxThrottleTimeMs", 1000);
+        FailOnFlushDbLedgerStorage.resetFailure();
+
+        CountDownLatch shutdownLatch = new CountDownLatch(1);
+        TestBookieImpl.Resources resources = new TestBookieImpl.ResourceBuilder(conf).build();
+        BookieImpl bookie = new TestBookieImpl(resources) {
+            @Override
+            int shutdown(int exitCode) {
+                if (exitCode == ExitCode.BOOKIE_EXCEPTION) {
+                    FailOnFlushDbLedgerStorage.resetFailure();
+                }
+                int result = super.shutdown(exitCode);
+                if (exitCode == ExitCode.BOOKIE_EXCEPTION) {
+                    shutdownLatch.countDown();
+                }
+                return result;
+            }
+        };
+
+        try {
+            bookie.start();
+            FailOnFlushDbLedgerStorage.injectFailureOnNextFlush();
+            writeUntilCacheFlushIsTriggered(bookie, 10L, "masterKey".getBytes(StandardCharsets.UTF_8));
+
+            assertTrue("Entry log flush failure should shut down the bookie",
+                    shutdownLatch.await(10, TimeUnit.SECONDS));
+        } finally {
+            FailOnFlushDbLedgerStorage.resetFailure();
+            if (bookie.isRunning()) {
+                bookie.shutdown();
+            }
+        }
+    }
+
+    @Test
+    public void testStartupEntryLogFlushFailureStopsBookieBeforeRunning() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        conf.setLedgerStorageClass(FailOnFlushDbLedgerStorage.class.getName());
+        conf.setJournalWriteData(false);
+        FailOnFlushDbLedgerStorage.resetFailure();
+
+        CountDownLatch shutdownLatch = new CountDownLatch(1);
+        TestBookieImpl.Resources resources = new TestBookieImpl.ResourceBuilder(conf).build();
+        BookieImpl bookie = new TestBookieImpl(resources) {
+            @Override
+            int shutdown(int exitCode) {
+                if (exitCode == ExitCode.BOOKIE_EXCEPTION) {
+                    FailOnFlushDbLedgerStorage.resetFailure();
+                }
+                int result = super.shutdown(exitCode);
+                if (exitCode == ExitCode.BOOKIE_EXCEPTION) {
+                    shutdownLatch.countDown();
+                }
+                return result;
+            }
+        };
+
+        try {
+            FailOnFlushDbLedgerStorage.injectFailureOnNextFlush();
+            bookie.start();
+
+            assertTrue("Startup entry log flush failure should shut down the bookie",
+                    shutdownLatch.await(10, TimeUnit.SECONDS));
+            assertFalse("Bookie should not keep running after startup entry log flush failure", bookie.isRunning());
+        } finally {
+            FailOnFlushDbLedgerStorage.resetFailure();
+            if (bookie.isRunning()) {
+                bookie.shutdown();
+            }
+        }
+    }
+
+    @Test
+    public void testFatalErrorDuringConstructionCleansUpWithoutStart() throws Exception {
+        assertFatalErrorDuringConstructionDefersShutdown(false, false);
+    }
+
+    @Test
+    public void testFatalErrorDuringFailedConstructionCleansUpInitializedResources() throws Exception {
+        assertFatalErrorDuringConstructionDefersShutdown(true, false);
+    }
+
+    @Test
+    public void testExplicitShutdownPreservesFatalErrorDuringConstruction() throws Exception {
+        assertFatalErrorDuringConstructionDefersShutdown(false, true);
+    }
+
+    private void assertFatalErrorDuringConstructionDefersShutdown(boolean failConstruction,
+                                                                 boolean explicitShutdownFirst) throws Exception {
+        ServerConfiguration conf = spy(newServerConfiguration());
+        conf.setReadOnlyModeEnabled(true);
+        DiskChecker diskChecker = BookieResources.createDiskChecker(conf);
+        LedgerDirsManager dirs = BookieResources.createLedgerDirsManager(conf, diskChecker, NullStatsLogger.INSTANCE);
+        dirs.addToFilledDirs(dirs.getAllLedgerDirs().get(0));
+
+        RegistrationManager registrationManager = mock(RegistrationManager.class);
+        doThrow(new BookieException.BookieUnauthorizedAccessException()).when(registrationManager)
+                .registerBookie(any(), eq(true), any());
+        LedgerStorage storage = mock(LedgerStorage.class);
+        CountDownLatch storageShutdown = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            storageShutdown.countDown();
+            return null;
+        }).when(storage).shutdown();
+
+        CountDownLatch journalConstructionEntered = new CountDownLatch(1);
+        CountDownLatch releaseJournalConstruction = new CountDownLatch(1);
+        CountDownLatch fatalRequested = new CountDownLatch(1);
+        AtomicBoolean journalConstructionBlocked = new AtomicBoolean();
+        RuntimeException expectedFailure = new IllegalStateException("Journal construction failed");
+        doAnswer(invocation -> {
+            if (journalConstructionBlocked.compareAndSet(false, true)) {
+                journalConstructionEntered.countDown();
+                assertTrue("journal construction should be released",
+                        releaseJournalConstruction.await(10, TimeUnit.SECONDS));
+                if (failConstruction) {
+                    throw expectedFailure;
+                }
+            }
+            return invocation.callRealMethod();
+        }).when(conf).getJournalQueueSize();
+
+        AtomicReference<BookieImpl> constructingBookie = new AtomicReference<>();
+        AtomicReference<BookieImpl> constructedBookie = new AtomicReference<>();
+        AtomicReference<Throwable> constructionFailure = new AtomicReference<>();
+        AtomicBoolean shutdownHookCalled = new AtomicBoolean();
+        Thread constructorThread = new Thread(() -> {
+            try {
+                constructedBookie.set(new BookieImpl(conf, registrationManager, storage, diskChecker, dirs, dirs,
+                        NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT, () -> BookieServiceInfo.EMPTY) {
+                    @Override
+                    void triggerBookieShutdown(int exitCode) {
+                        super.triggerBookieShutdown(exitCode);
+                        constructingBookie.set(this);
+                        fatalRequested.countDown();
+                    }
+
+                    @Override
+                    int shutdown(int exitCode) {
+                        shutdownHookCalled.set(true);
+                        return super.shutdown(exitCode);
+                    }
+                });
+            } catch (Throwable error) {
+                constructionFailure.set(error);
+            }
+        }, "bookie-constructor");
+
+        try {
+            constructorThread.start();
+            assertTrue("Journal construction should block before SyncThread is assigned",
+                    journalConstructionEntered.await(10, TimeUnit.SECONDS));
+            assertTrue("read-only registration failure should request shutdown during construction",
+                    fatalRequested.await(10, TimeUnit.SECONDS));
+            verify(registrationManager).registerBookie(any(), eq(true), any());
+            BookieImpl bookie = constructingBookie.get();
+            assertNotNull(bookie);
+            Field shutdownThreadStarted = BookieImpl.class.getDeclaredField("shutdownThreadStarted");
+            shutdownThreadStarted.setAccessible(true);
+            assertFalse("construction must defer launching cleanup",
+                    ((AtomicBoolean) shutdownThreadStarted.get(bookie)).get());
+            Field shutdownStarted = BookieImpl.class.getDeclaredField("shutdownStarted");
+            shutdownStarted.setAccessible(true);
+            assertFalse("construction must not consume the cleanup guard",
+                    ((AtomicBoolean) shutdownStarted.get(bookie)).get());
+            verify(storage, never()).shutdown();
+
+            if (explicitShutdownFirst) {
+                // Keep deferred cleanup outside doShutdown while the constructing thread returns.
+                // Reentrant acquisition lets this caller deterministically win the cleanup guard.
+                bookie.lock.lock();
+            }
+            releaseJournalConstruction.countDown();
+            constructorThread.join(TimeUnit.SECONDS.toMillis(10));
+            assertFalse("constructor thread should finish", constructorThread.isAlive());
+            if (!explicitShutdownFirst) {
+                assertTrue("deferred cleanup must run even when the caller never starts the bookie",
+                        storageShutdown.await(10, TimeUnit.SECONDS));
+            }
+            assertFalse("constructor cleanup must not call the overridable shutdown hook", shutdownHookCalled.get());
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.shutdown());
+            assertTrue("explicit shutdown should still call the shutdown hook", shutdownHookCalled.get());
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
+            if (explicitShutdownFirst) {
+                bookie.lock.unlock();
+            }
+            assertTrue("ledger storage must be cleaned up", storageShutdown.await(10, TimeUnit.SECONDS));
+            verify(storage).shutdown();
+            verify(storage, never()).start();
+
+            if (failConstruction) {
+                assertSame(expectedFailure, constructionFailure.get());
+                assertNull(constructedBookie.get());
+            } else {
+                assertNull(constructionFailure.get());
+                assertSame(bookie, constructedBookie.get());
+                bookie.start();
+                verify(storage, never()).start();
+            }
+        } finally {
+            releaseJournalConstruction.countDown();
+            constructorThread.join(TimeUnit.SECONDS.toMillis(10));
+            BookieImpl bookie = constructingBookie.get();
+            if (bookie != null) {
+                if (bookie.lock.isHeldByCurrentThread()) {
+                    bookie.lock.unlock();
+                }
+                bookie.shutdown();
+            }
+        }
+    }
+
+    @Test
+    public void testExplicitShutdownBeforeStartCleansUpOnce() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        DiskChecker diskChecker = BookieResources.createDiskChecker(conf);
+        LedgerDirsManager dirs = BookieResources.createLedgerDirsManager(conf, diskChecker, NullStatsLogger.INSTANCE);
+        LedgerStorage storage = mock(LedgerStorage.class);
+        BookieImpl bookie = new BookieImpl(conf, null, storage, diskChecker, dirs, dirs,
+                NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT, () -> BookieServiceInfo.EMPTY);
+
+        assertEquals(ExitCode.OK, bookie.shutdown());
+        assertEquals(ExitCode.OK, bookie.shutdown());
+        verify(storage).shutdown();
+        verify(storage, never()).start();
+    }
+
+    @Test
+    public void testFatalErrorDuringStartupDefersShutdown() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        TestBookieImpl.Resources resources = new TestBookieImpl.ResourceBuilder(conf).build();
+        CountDownLatch shutdownEntered = new CountDownLatch(1);
+        CountDownLatch shutdownLatch = new CountDownLatch(1);
+        AtomicInteger shutdownExitCode = new AtomicInteger(ExitCode.OK);
+        BookieImpl bookie = new TestBookieImpl(resources) {
+            @Override
+            int shutdown(int exitCode) {
+                shutdownEntered.countDown();
+                shutdownExitCode.set(exitCode);
+                int result = super.shutdown(exitCode);
+                shutdownLatch.countDown();
+                return result;
+            }
+        };
+
+        try {
+            Field startupInProgress = BookieImpl.class.getDeclaredField("startupInProgress");
+            startupInProgress.setAccessible(true);
+            ((AtomicBoolean) startupInProgress.get(bookie)).set(true);
+
+            bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+            // A later trigger must not overwrite the first requested exit code.
+            bookie.triggerBookieShutdown(ExitCode.OK);
+            assertFalse("shutdown must not run while startup is in progress",
+                    shutdownEntered.await(200, TimeUnit.MILLISECONDS));
+
+            // start() observes the deferred request and hands it off from its finally block.
+            bookie.start();
+            assertTrue("deferred shutdown should run when startup completes",
+                    shutdownLatch.await(10, TimeUnit.SECONDS));
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, shutdownExitCode.get());
+        } finally {
+            if (bookie.isRunning()) {
+                bookie.shutdown();
+            }
+        }
+    }
+
+    @Test
+    public void testDeferredShutdownDoesNotBlockStart() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        TestBookieImpl.Resources resources = new TestBookieImpl.ResourceBuilder(conf).build();
+        CountDownLatch shutdownEntered = new CountDownLatch(1);
+        CountDownLatch releaseShutdown = new CountDownLatch(1);
+        CountDownLatch shutdownDone = new CountDownLatch(1);
+        AtomicInteger shutdownExitCode = new AtomicInteger(ExitCode.OK);
+        BookieImpl bookie = new TestBookieImpl(resources) {
+            @Override
+            int shutdown(int exitCode) {
+                shutdownExitCode.set(exitCode);
+                shutdownEntered.countDown();
+                try {
+                    releaseShutdown.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                int result = super.shutdown(exitCode);
+                shutdownDone.countDown();
+                return result;
+            }
+        };
+        Thread startThread = new Thread(bookie::start, "bookie-start");
+
+        try {
+            Field startupInProgress = BookieImpl.class.getDeclaredField("startupInProgress");
+            startupInProgress.setAccessible(true);
+            ((AtomicBoolean) startupInProgress.get(bookie)).set(true);
+
+            bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+            startThread.start();
+
+            assertTrue("deferred shutdown should begin after startup",
+                    shutdownEntered.await(10, TimeUnit.SECONDS));
+            startThread.join(TimeUnit.SECONDS.toMillis(5));
+            assertFalse("start() must not block on the deferred shutdown", startThread.isAlive());
+            assertFalse("bookie must not report running while shutdown is in progress", bookie.isRunning());
+            assertEquals("bookie must expose the deferred exit code",
+                    ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
+
+            releaseShutdown.countDown();
+            assertTrue("shutdown should complete after release",
+                    shutdownDone.await(10, TimeUnit.SECONDS));
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, shutdownExitCode.get());
+        } finally {
+            releaseShutdown.countDown();
+            startThread.join(TimeUnit.SECONDS.toMillis(10));
+            shutdownDone.await(10, TimeUnit.SECONDS);
+            if (bookie.isRunning()) {
+                bookie.shutdown();
+            }
+        }
+    }
+
+    @Test
+    public void testDeferredRequestMarksRunningBookieUnavailable() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        TestBookieImpl.Resources resources = new TestBookieImpl.ResourceBuilder(conf).build();
+        TestBookieImpl bookie = new TestBookieImpl(resources);
+        Field startupInProgress = BookieImpl.class.getDeclaredField("startupInProgress");
+        startupInProgress.setAccessible(true);
+        AtomicBoolean inProgress = (AtomicBoolean) startupInProgress.get(bookie);
+
+        try {
+            bookie.start();
+            assertTrue("bookie should be running after start", bookie.isRunning());
+
+            // Simulate a trigger that lands while startup is still winding down. The request is
+            // deferred, so the state manager has not been closed yet.
+            inProgress.set(true);
+            bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+
+            assertFalse("a pending shutdown request must make the bookie unavailable",
+                    bookie.isRunning());
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
+        } finally {
+            inProgress.set(false);
+            bookie.shutdown(ExitCode.BOOKIE_EXCEPTION);
+        }
+    }
+
+    @Test
+    public void testFatalErrorDuringRealStartupDefersShutdown() throws Exception {
+        ServerConfiguration conf = newServerConfiguration();
+        TestBookieImpl.Resources resources = new TestBookieImpl.ResourceBuilder(conf).build();
+        CountDownLatch replayStarted = new CountDownLatch(1);
+        CountDownLatch releaseReplay = new CountDownLatch(1);
+        CountDownLatch shutdownEntered = new CountDownLatch(1);
+        CountDownLatch shutdownLatch = new CountDownLatch(1);
+        AtomicInteger shutdownExitCode = new AtomicInteger(ExitCode.OK);
+        BookieImpl bookie = new TestBookieImpl(resources) {
+            @Override
+            void readJournal() throws IOException, BookieException {
+                replayStarted.countDown();
+                try {
+                    releaseReplay.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(e);
+                }
+            }
+
+            @Override
+            int shutdown(int exitCode) {
+                shutdownEntered.countDown();
+                shutdownExitCode.set(exitCode);
+                int result = super.shutdown(exitCode);
+                shutdownLatch.countDown();
+                return result;
+            }
+        };
+        Thread startThread = new Thread(bookie::start, "bookie-start");
+
+        try {
+            startThread.start();
+            assertTrue("journal replay should start", replayStarted.await(10, TimeUnit.SECONDS));
+
+            bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+            assertFalse("shutdown must not enter while startup is still running",
+                    shutdownEntered.await(200, TimeUnit.MILLISECONDS));
+
+            releaseReplay.countDown();
+            assertTrue("deferred shutdown should run after startup aborts",
+                    shutdownLatch.await(10, TimeUnit.SECONDS));
+            startThread.join(TimeUnit.SECONDS.toMillis(10));
+            assertFalse("start thread did not finish", startThread.isAlive());
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, shutdownExitCode.get());
+        } finally {
+            releaseReplay.countDown();
+            startThread.join(TimeUnit.SECONDS.toMillis(10));
+            if (bookie.isRunning()) {
+                bookie.shutdown();
+            }
+        }
+    }
+
     public void mockAddEntryReleased(int flag) throws Exception {
         final String metadataServiceUri = zkUtil.getMetadataServiceUri();
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -192,4 +623,35 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
         bb.writeBytes(data);
         return bb;
     }
+
+    private void writeUntilCacheFlushIsTriggered(BookieImpl bookie, long ledgerId, byte[] masterKey)
+            throws Exception {
+        for (int i = 0; i < 20; i++) {
+            if (!bookie.isRunning()) {
+                // The injected flush failure may already have requested shutdown; writing into
+                // a storage that is closing would race the write-cache release.
+                return;
+            }
+            try {
+                bookie.addEntry(generateLargeEntry(ledgerId, i), false,
+                        (rc, lid, eid, addr, ctx) -> { }, null, masterKey);
+            } catch (BookieException.OperationRejectedException | EntryLogWriteException e) {
+                return;
+            } catch (IOException e) {
+                // Shutdown may become visible between the running check and addEntry.
+                assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
+                return;
+            }
+        }
+    }
+
+    private ByteBuf generateLargeEntry(long ledger, long entry) {
+        ByteBuf bb = Unpooled.buffer(100 * 1024 + 3 * Long.BYTES);
+        bb.writeLong(ledger);
+        bb.writeLong(entry);
+        bb.writeLong(entry - 1);
+        bb.writeZero(100 * 1024);
+        return bb;
+    }
+
 }

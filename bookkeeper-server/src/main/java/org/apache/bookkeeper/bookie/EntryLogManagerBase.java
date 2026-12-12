@@ -33,6 +33,7 @@ import java.util.List;
 import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.bookie.DefaultEntryLogger.EntryLogListener;
+import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 
@@ -42,6 +43,15 @@ abstract class EntryLogManagerBase implements EntryLogManager {
     final EntryLoggerAllocator entryLoggerAllocator;
     final LedgerDirsManager ledgerDirsManager;
     private final List<DefaultEntryLogger.EntryLogListener> listeners;
+    private static final LedgerDirsListener NOOP_FATAL_ERROR_LISTENER = new LedgerDirsListener() { };
+    private volatile LedgerDirsListener fatalErrorListener = NOOP_FATAL_ERROR_LISTENER;
+    /*
+     * Serializes flush operations without holding the manager monitor, so an
+     * in-progress fsync does not block addEntry (which synchronizes on this).
+     * Snapshots of the current/rotated channels are still taken under the
+     * manager monitor to stay atomic with rotation hand-offs.
+     */
+    final Object flushLock = new Object();
     /**
      * The maximum size of a entry logger file.
      */
@@ -73,13 +83,20 @@ abstract class EntryLogManagerBase implements EntryLogManager {
         ByteBuf sizeBuffer = sizeBufferForAdd.get();
         sizeBuffer.clear();
         sizeBuffer.writeInt(entry.readableBytes());
-        logChannel.write(sizeBuffer);
+        try {
+            logChannel.write(sizeBuffer);
 
-        long pos = logChannel.position();
-        logChannel.write(entry);
-        logChannel.registerWrittenEntry(ledger, entrySize);
+            long pos = logChannel.position();
+            logChannel.write(entry);
+            logChannel.registerWrittenEntry(ledger, entrySize);
 
-        return (logChannel.getLogId() << 32L) | pos;
+            return (logChannel.getLogId() << 32L) | pos;
+        } catch (EntryLogWriteException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new EntryLogWriteException(
+                    "Failed to write entry to entry log " + logChannel.getLogId() + " for ledger " + ledger, e);
+        }
     }
 
     boolean reachEntryLogLimit(BufferedLogChannel logChannel, long size) {
@@ -118,15 +135,52 @@ abstract class EntryLogManagerBase implements EntryLogManager {
     }
 
     @Override
+    public void setFatalErrorListener(LedgerDirsListener fatalErrorListener) {
+        this.fatalErrorListener = fatalErrorListener != null ? fatalErrorListener : NOOP_FATAL_ERROR_LISTENER;
+    }
+
+    void notifyFatalEntryLogWriteFailure(String message, Throwable cause) {
+        log.error().exception(cause).log(message);
+        fatalErrorListener.fatalError();
+        for (LedgerDirsListener listener : ledgerDirsManager.getListeners()) {
+            if (listener != fatalErrorListener) {
+                listener.fatalError();
+            }
+        }
+    }
+
+    @Override
     public void flush() throws IOException {
-        flushCurrentLogs();
-        flushRotatedLogs();
+        synchronized (flushLock) {
+            flushCurrentLogs();
+            flushRotatedLogs();
+        }
     }
 
     void flushLogChannel(BufferedLogChannel logChannel, boolean forceMetadata) throws IOException {
         if (logChannel != null) {
-            logChannel.flushAndForceWrite(forceMetadata);
+            flushAndForceWrite(logChannel, forceMetadata);
             log.debug().attr("logId", () -> logChannel.getLogId()).log("Flush and sync current entry logger");
+        }
+    }
+
+    void flushAndForceWrite(BufferedLogChannel logChannel, boolean forceMetadata) throws IOException {
+        try {
+            logChannel.flushAndForceWrite(forceMetadata);
+        } catch (EntryLogWriteException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new EntryLogWriteException("Failed to flush entry log " + logChannel.getLogId(), e);
+        }
+    }
+
+    void flushAndForceWriteIfRegularFlush(BufferedLogChannel logChannel, boolean forceMetadata) throws IOException {
+        try {
+            logChannel.flushAndForceWriteIfRegularFlush(forceMetadata);
+        } catch (EntryLogWriteException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new EntryLogWriteException("Failed to flush entry log " + logChannel.getLogId(), e);
         }
     }
 
@@ -149,6 +203,9 @@ abstract class EntryLogManagerBase implements EntryLogManager {
             log.info().attr("reason", reason).log("Creating a new entry log file");
         }
 
+        // A directory shortage is recoverable. Check before modifying the active log,
+        // otherwise an empty-checkpoint retry would append another ledgers map each time.
+        File dirForNextEntryLog = selectDirForNextEntryLog();
         BufferedLogChannel logChannel = getCurrentLogForLedger(ledgerId);
         // first tried to create a new log channel. add current log channel to ToFlush list only when
         // there is a new log channel. it would prevent that a log channel is referenced by both
@@ -156,12 +213,26 @@ abstract class EntryLogManagerBase implements EntryLogManager {
         if (null != logChannel) {
 
             // flush the internal buffer back to filesystem but not sync disk
-            logChannel.flush();
+            try {
+                logChannel.flush();
 
-            // Append ledgers map at the end of entry log
-            logChannel.appendLedgersMap();
+                // Append ledgers map at the end of entry log
+                logChannel.appendLedgersMap();
+            } catch (EntryLogWriteException e) {
+                throw e;
+            } catch (IOException e) {
+                throw new EntryLogWriteException(
+                        "Failed to rotate entry log " + logChannel.getLogId() + " for ledger " + ledgerId, e);
+            }
 
-            BufferedLogChannel newLogChannel = entryLoggerAllocator.createNewLog(selectDirForNextEntryLog());
+            BufferedLogChannel newLogChannel;
+            try {
+                newLogChannel = entryLoggerAllocator.createNewLog(dirForNextEntryLog);
+            } catch (EntryLogWriteException e) {
+                throw e;
+            } catch (IOException e) {
+                throw new EntryLogWriteException("Failed to create a new entry log for ledger " + ledgerId, e);
+            }
             entryLoggerAllocator.setWritingLogId(newLogChannel.getLogId());
             setCurrentLogForLedgerAndAddToRotate(ledgerId, newLogChannel);
             log.info()
@@ -172,7 +243,14 @@ abstract class EntryLogManagerBase implements EntryLogManager {
                 listener.onRotateEntryLog();
             }
         } else {
-            BufferedLogChannel newLogChannel = entryLoggerAllocator.createNewLog(selectDirForNextEntryLog());
+            BufferedLogChannel newLogChannel;
+            try {
+                newLogChannel = entryLoggerAllocator.createNewLog(dirForNextEntryLog);
+            } catch (EntryLogWriteException e) {
+                throw e;
+            } catch (IOException e) {
+                throw new EntryLogWriteException("Failed to create a new entry log for ledger " + ledgerId, e);
+            }
             entryLoggerAllocator.setWritingLogId(newLogChannel.getLogId());
             setCurrentLogForLedgerAndAddToRotate(ledgerId, newLogChannel);
         }
