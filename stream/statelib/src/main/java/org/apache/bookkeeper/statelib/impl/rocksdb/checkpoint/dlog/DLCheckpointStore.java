@@ -91,8 +91,16 @@ public class DLCheckpointStore implements CheckpointStore {
             LogReader reader;
             try {
                 reader = dlm.openLogReader(DLSN.InitialDLSN);
-            } catch (LogNotFoundException | LogEmptyException e) {
-                throw createFileNotFoundException(filePath, e);
+            } catch (IOException e) {
+                try {
+                    dlm.close();
+                } catch (IOException closeError) {
+                    e.addSuppressed(closeError);
+                }
+                if (e instanceof LogNotFoundException || e instanceof LogEmptyException) {
+                    throw createFileNotFoundException(filePath, e);
+                }
+                throw e;
             }
             return new BufferedInputStream(
                 new DLInputStream(dlm, reader, 0L), 128 * 1024);
@@ -109,7 +117,17 @@ public class DLCheckpointStore implements CheckpointStore {
             LedgerMetadata metadata = new LedgerMetadata();
             metadata.setApplication(Constants.LEDGER_METADATA_APPLICATION_STREAM_STORAGE);
             metadata.setComponent("checkpoint-store");
-            AsyncLogWriter writer = Utils.ioResult(dlm.openAsyncLogWriter(metadata));
+            AsyncLogWriter writer;
+            try {
+                writer = Utils.ioResult(dlm.openAsyncLogWriter(metadata));
+            } catch (IOException e) {
+                try {
+                    dlm.close();
+                } catch (IOException closeError) {
+                    e.addSuppressed(closeError);
+                }
+                throw e;
+            }
             return new BufferedOutputStream(
                 new DLOutputStream(dlm, writer), 128 * 1024);
         } catch (LogNotFoundException le) {
