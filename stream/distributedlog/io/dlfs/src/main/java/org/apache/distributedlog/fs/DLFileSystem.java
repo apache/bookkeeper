@@ -236,7 +236,11 @@ public class DLFileSystem extends FileSystem {
             try {
                 writer = Utils.ioResult(dlm.openAsyncLogWriter());
             } catch (IOException e) {
-                dlm.close();
+                try {
+                    dlm.close();
+                } catch (IOException closeError) {
+                    e.addSuppressed(closeError);
+                }
                 throw e;
             }
             return new FSDataOutputStream(

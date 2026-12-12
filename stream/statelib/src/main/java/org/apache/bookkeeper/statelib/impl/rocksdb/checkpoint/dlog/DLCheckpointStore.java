@@ -121,7 +121,11 @@ public class DLCheckpointStore implements CheckpointStore {
             try {
                 writer = Utils.ioResult(dlm.openAsyncLogWriter(metadata));
             } catch (IOException e) {
-                dlm.close();
+                try {
+                    dlm.close();
+                } catch (IOException closeError) {
+                    e.addSuppressed(closeError);
+                }
                 throw e;
             }
             return new BufferedOutputStream(
