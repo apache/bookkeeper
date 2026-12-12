@@ -161,25 +161,26 @@ public class RoundRobinDistributionScheduleTest {
     @Test
     public void testWriteSetRejectsIndexEqualToSize() {
         DistributionSchedule.WriteSet w = writeSetFromValues(1, 2, 3);
+        // The JVM array exception is a subclass; require the explicit bounds check.
         try {
             w.get(w.size());
             fail("Expected get(size) to fail");
         } catch (IndexOutOfBoundsException expected) {
-            // expected
+            assertEquals(IndexOutOfBoundsException.class, expected.getClass());
         }
 
         try {
             w.set(w.size(), 4);
             fail("Expected set(size, value) to fail");
         } catch (IndexOutOfBoundsException expected) {
-            // expected
+            assertEquals(IndexOutOfBoundsException.class, expected.getClass());
         }
 
         try {
             w.moveAndShift(0, w.size());
             fail("Expected moveAndShift(..., size) to fail");
         } catch (IndexOutOfBoundsException expected) {
-            // expected
+            assertEquals(IndexOutOfBoundsException.class, expected.getClass());
         }
     }
 
