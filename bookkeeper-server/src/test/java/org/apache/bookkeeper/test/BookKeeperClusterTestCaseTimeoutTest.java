@@ -59,24 +59,8 @@ import org.junit.platform.engine.support.store.NamespacedHierarchicalStore;
  */
 public class BookKeeperClusterTestCaseTimeoutTest {
 
-    private static final int TEST_TIMEOUT_SECS = 2;
-    private static final long SLEEP_MILLIS = 5000;
-
-    /**
-     * A Jupiter subclass of BookKeeperClusterTestCase whose single test sleeps much longer than
-     * the testTimeoutSecs its constructor passes.
-     */
-    public static class SleepingJupiterSubclass extends BookKeeperClusterTestCase {
-
-        public SleepingJupiterSubclass() {
-            super(0, TEST_TIMEOUT_SECS);
-        }
-
-        @Test
-        public void testSleepsLongerThanTestTimeoutSecs() throws InterruptedException {
-            Thread.sleep(SLEEP_MILLIS);
-        }
-    }
+    private static final int TEST_TIMEOUT_SECS = SleepingJupiterClusterFixture.TEST_TIMEOUT_SECS;
+    private static final long SLEEP_MILLIS = SleepingJupiterClusterFixture.SLEEP_MILLIS;
 
     @Test
     public void testJupiterSubclassHonorsTestTimeoutSecs() throws IOException {
@@ -85,7 +69,7 @@ public class BookKeeperClusterTestCaseTimeoutTest {
         ConfigurationParameters configurationParameters = new EmptyConfigurationParameters();
 
         TestDescriptor engineDescriptor = engine.discover(
-                new SingleClassDiscoveryRequest(SleepingJupiterSubclass.class,
+                new SingleClassDiscoveryRequest(SleepingJupiterClusterFixture.class,
                         new TempDirOutputDirectoryCreator(outputDirectoryRoot)),
                 UniqueId.forEngine(engine.getId()));
 
