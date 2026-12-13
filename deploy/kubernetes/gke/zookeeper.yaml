@@ -58,7 +58,8 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: zk
+      app: bookkeeper
+      component: zookeeper
   minAvailable: 2
 ---
 apiVersion: apps/v1beta1
@@ -88,7 +89,7 @@ spec:
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
                 matchExpressions:
-                  - key: "app"
+                  - key: "component"
                     operator: In
                     values: 
                       - zookeeper
