@@ -66,7 +66,7 @@ public class BookKeeperClusterTestCaseTimeoutTest {
     public void testJupiterSubclassHonorsTestTimeoutSecs() throws IOException {
         JupiterTestEngine engine = new JupiterTestEngine();
         Path outputDirectoryRoot = Files.createTempDirectory("bk-cluster-timeout-test");
-        ConfigurationParameters configurationParameters = new EmptyConfigurationParameters();
+        ConfigurationParameters configurationParameters = new FixtureEnabledConfigurationParameters();
 
         TestDescriptor engineDescriptor = engine.discover(
                 new SingleClassDiscoveryRequest(SleepingJupiterClusterFixture.class,
@@ -140,7 +140,7 @@ public class BookKeeperClusterTestCaseTimeoutTest {
 
         @Override
         public ConfigurationParameters getConfigurationParameters() {
-            return new EmptyConfigurationParameters();
+            return new FixtureEnabledConfigurationParameters();
         }
 
         @Override
@@ -149,26 +149,27 @@ public class BookKeeperClusterTestCaseTimeoutTest {
         }
     }
 
-    static final class EmptyConfigurationParameters implements ConfigurationParameters {
+    static final class FixtureEnabledConfigurationParameters implements ConfigurationParameters {
 
         @Override
         public Optional<String> get(String key) {
-            return Optional.empty();
+            return SleepingJupiterClusterFixture.ENABLED_PARAMETER.equals(key)
+                    ? Optional.of("true") : Optional.empty();
         }
 
         @Override
         public Optional<Boolean> getBoolean(String key) {
-            return Optional.empty();
+            return get(key).map(Boolean::parseBoolean);
         }
 
         @Override
         public int size() {
-            return 0;
+            return 1;
         }
 
         @Override
         public Set<String> keySet() {
-            return Collections.emptySet();
+            return Collections.singleton(SleepingJupiterClusterFixture.ENABLED_PARAMETER);
         }
     }
 

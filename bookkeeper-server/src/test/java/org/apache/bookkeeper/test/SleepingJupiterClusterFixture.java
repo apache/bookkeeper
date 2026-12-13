@@ -22,20 +22,29 @@
 package org.apache.bookkeeper.test;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.extension.ExtensionContext;
 
 /**
  * A Jupiter subclass of BookKeeperClusterTestCase whose single test sleeps much longer than the
  * testTimeoutSecs its constructor passes. It is only run through the JUnit Platform engine API by
- * {@link BookKeeperClusterTestCaseTimeoutTest}; its name does not match the surefire test patterns, so
- * it is not run on its own.
+ * {@link BookKeeperClusterTestCaseTimeoutTest}, which sets {@link #ENABLED_PARAMETER}; it is disabled when
+ * a test runner (for example surefire with a {@code -Dtest} pattern that matches every class) picks it up on
+ * its own.
  */
+@EnabledIf("isEnabled")
 public class SleepingJupiterClusterFixture extends BookKeeperClusterTestCase {
 
+    static final String ENABLED_PARAMETER = "bk.test.sleepingJupiterClusterFixture.enabled";
     static final int TEST_TIMEOUT_SECS = 2;
     static final long SLEEP_MILLIS = 5000;
 
     public SleepingJupiterClusterFixture() {
         super(0, TEST_TIMEOUT_SECS);
+    }
+
+    static boolean isEnabled(ExtensionContext context) {
+        return context.getConfigurationParameter(ENABLED_PARAMETER, Boolean::parseBoolean).orElse(false);
     }
 
     @Test
