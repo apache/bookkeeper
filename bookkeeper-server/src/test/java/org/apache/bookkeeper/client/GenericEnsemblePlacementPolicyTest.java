@@ -32,16 +32,16 @@ import java.util.Map;
 import java.util.Set;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.apache.bookkeeper.util.resolvers.BeforeParameterResolver;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Testing a generic ensemble placement policy.
  */
-@ExtendWith(BeforeParameterResolver.class)
+@ParameterizedClass
+@MethodSource("getDiskWeightBasedPlacementEnabled")
 public class GenericEnsemblePlacementPolicyTest extends BookKeeperClusterTestCase {
 
     private BookKeeper.DigestType digestType = BookKeeper.DigestType.CRC32;
@@ -51,18 +51,14 @@ public class GenericEnsemblePlacementPolicyTest extends BookKeeperClusterTestCas
     private static List<Map<String, byte[]>> customMetadataOnNewEnsembleStack = new ArrayList<>();
     private static List<Map<String, byte[]>> customMetadataOnReplaceBookieStack = new ArrayList<>();
 
-    @BeforeEach
-    public void init(boolean diskWeightBasedPlacementEnabled) {
-        baseClientConf.setDiskWeightBasedPlacementEnabled(diskWeightBasedPlacementEnabled);
-    }
-
     public static Collection<Object[]> getDiskWeightBasedPlacementEnabled() {
-        return Arrays.asList(new Object[][]{{false}, {true}});
+        return Arrays.asList(new Object[][] { { false }, { true } });
     }
 
-    public GenericEnsemblePlacementPolicyTest() {
+    public GenericEnsemblePlacementPolicyTest(boolean diskWeightBasedPlacementEnabled) {
         super(0);
         baseClientConf.setEnsemblePlacementPolicy(CustomEnsemblePlacementPolicy.class);
+        baseClientConf.setDiskWeightBasedPlacementEnabled(diskWeightBasedPlacementEnabled);
     }
 
     /**
@@ -93,14 +89,13 @@ public class GenericEnsemblePlacementPolicyTest extends BookKeeperClusterTestCas
     }
 
     @BeforeEach
-    void reset() {
+    public void reset() {
         customMetadataOnNewEnsembleStack.clear();
         customMetadataOnReplaceBookieStack.clear();
     }
 
-    @MethodSource("getDiskWeightBasedPlacementEnabled")
-    @ParameterizedTest
-    public void newEnsemble(boolean diskWeightBasedPlacementEnabled) throws Exception {
+    @Test
+    public void testNewEnsemble() throws Exception {
         numBookies = 1;
         startBKCluster(zkUtil.getMetadataServiceUri());
         try {
@@ -116,10 +111,8 @@ public class GenericEnsemblePlacementPolicyTest extends BookKeeperClusterTestCas
         }
     }
 
-    @MethodSource("getDiskWeightBasedPlacementEnabled")
-    @ParameterizedTest
-    public void newEnsembleWithNotEnoughBookies(boolean diskWeightBasedPlacementEnabled)
-        throws Exception {
+    @Test
+    public void testNewEnsembleWithNotEnoughBookies() throws Exception {
         numBookies = 0;
         try {
             startBKCluster(zkUtil.getMetadataServiceUri());
@@ -138,9 +131,8 @@ public class GenericEnsemblePlacementPolicyTest extends BookKeeperClusterTestCas
         }
     }
 
-    @MethodSource("getDiskWeightBasedPlacementEnabled")
-    @ParameterizedTest
-    public void replaceBookie(boolean diskWeightBasedPlacementEnabled) throws Exception {
+    @Test
+    public void testReplaceBookie() throws Exception {
         numBookies = 3;
         startBKCluster(zkUtil.getMetadataServiceUri());
         try {
