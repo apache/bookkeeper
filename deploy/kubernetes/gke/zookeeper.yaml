@@ -86,6 +86,8 @@ spec:
     spec:
       affinity:
         podAntiAffinity:
+          # Each ZooKeeper server runs on its own node, so the cluster needs at least
+          # as many schedulable nodes as replicas (3); extra replicas stay Pending.
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
                 matchExpressions:
