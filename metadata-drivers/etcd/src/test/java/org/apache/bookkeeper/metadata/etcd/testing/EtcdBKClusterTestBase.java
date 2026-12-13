@@ -82,12 +82,11 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
     }
 
     @BeforeAll
-    public static void setupCluster() throws Exception {
-        setupCluster(NUM_BOOKIES);
+    public static void setupBKCluster() throws Exception {
+        setupBKCluster(NUM_BOOKIES);
     }
-    protected static void setupCluster(int numBookies) throws Exception {
-        EtcdTestBase.setupCluster();
 
+    protected static void setupBKCluster(int numBookies) throws Exception {
         MetadataDrivers.registerBookieDriver(
             "etcd", EtcdMetadataBookieDriver.class
         );
@@ -133,12 +132,9 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
     }
 
     @AfterAll
-    public static void teardownCluster() throws Exception {
+    public static void teardownBKCluster() throws Exception {
         // stop bookies
         stopBookies();
-        // stop metadata store
-        EtcdTestBase.teardownCluster();
-        log.info("Stopped the metadata store.");
         // clean up temp dirs
         for (File f : TMP_DIRS) {
             FileUtils.deleteDirectory(f);
