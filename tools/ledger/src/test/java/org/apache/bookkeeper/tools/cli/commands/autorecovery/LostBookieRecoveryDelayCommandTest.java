@@ -34,9 +34,9 @@ import org.junit.Test;
 /**
  * Unit test for {@link LostBookieRecoveryDelayCommand}.
  */
-public class LostBookieRecoveryDelayCommandTets extends BookieCommandTestBase {
+public class LostBookieRecoveryDelayCommandTest extends BookieCommandTestBase {
 
-    public LostBookieRecoveryDelayCommandTets() {
+    public LostBookieRecoveryDelayCommandTest() {
         super(3, 0);
     }
 
