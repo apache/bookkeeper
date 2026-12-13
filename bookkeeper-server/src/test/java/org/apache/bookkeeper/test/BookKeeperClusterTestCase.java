@@ -244,6 +244,7 @@ public abstract class BookKeeperClusterTestCase {
     }
 
     @After
+    @AfterEach
     public void clearMetricsThreadRegistry() throws Exception {
         ThreadRegistry.clear();
     }
