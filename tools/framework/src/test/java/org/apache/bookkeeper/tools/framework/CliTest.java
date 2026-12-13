@@ -19,8 +19,8 @@
 package org.apache.bookkeeper.tools.framework;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.io.ByteArrayOutputStream;
@@ -28,9 +28,8 @@ import java.io.PrintStream;
 import java.util.concurrent.CompletableFuture;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.tools.framework.TestCli.TestNestedFlags;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Testing the Cli framework using {@link TestCli}.
@@ -40,7 +39,7 @@ public class CliTest {
     private ByteArrayOutputStream consoleBuffer;
     private PrintStream console;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         this.consoleBuffer = new ByteArrayOutputStream();
         this.console = new PrintStream(consoleBuffer, true, UTF_8.name());
@@ -252,12 +251,12 @@ public class CliTest {
         TestNestedFlags flags = FutureUtils.result(flagsFuture);
         assertEquals("string", flags.stringFlag);
         assertEquals(1234, flags.intFlag);
-        Assert.assertEquals(
+        assertEquals(
             Lists.newArrayList("str1", "str2", "str3"),
             flags.listFlag
         );
         assertEquals(1, flags.arguments.size());
-        Assert.assertEquals(Lists.newArrayList("additional-args"), flags.arguments);
+        assertEquals(Lists.newArrayList("additional-args"), flags.arguments);
     }
 
     //
