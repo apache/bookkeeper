@@ -14,7 +14,7 @@
 
 package org.apache.bookkeeper.metadata.etcd.testing;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBufAllocator;
 import java.io.File;
@@ -39,10 +39,10 @@ import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.bookkeeper.util.PortManager;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * A test base that run an Etcd based bookkeeper cluster.
@@ -81,7 +81,7 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
         return conf;
     }
 
-    @BeforeClass
+    @BeforeAll
     public static void setupCluster() throws Exception {
         setupCluster(NUM_BOOKIES);
     }
@@ -132,7 +132,7 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
         return server;
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardownCluster() throws Exception {
         // stop bookies
         stopBookies();
@@ -156,14 +156,16 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
     protected ClientConfiguration conf;
     protected BookKeeper bk;
 
-    @Before
+    @BeforeEach
+    @Override
     public void setUp() throws Exception {
         conf = new ClientConfiguration()
             .setMetadataServiceUri(etcdContainer.getExternalServiceUri());
         bk = BookKeeper.newBuilder(conf).build();
     }
 
-    @After
+    @AfterEach
+    @Override
     public void tearDown() throws Exception {
         if (null != bk) {
             bk.close();
