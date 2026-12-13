@@ -30,7 +30,9 @@ import static org.junit.Assert.assertFalse;
 import com.google.common.base.Stopwatch;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedList;
@@ -85,8 +87,13 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.ExtensionContext;
+import org.junit.jupiter.api.extension.InvocationInterceptor;
+import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
 import org.junit.rules.TestName;
 import org.junit.rules.Timeout;
 import org.slf4j.Logger;
@@ -95,6 +102,7 @@ import org.slf4j.LoggerFactory;
 /**
  * A class runs several bookie servers for testing.
  */
+@ExtendWith(BookKeeperClusterTestCase.TestTimeoutExtension.class)
 public abstract class BookKeeperClusterTestCase {
 
     static final Logger LOG = LoggerFactory.getLogger(BookKeeperClusterTestCase.class);
@@ -104,6 +112,8 @@ public abstract class BookKeeperClusterTestCase {
 
     @Rule
     public final Timeout globalTimeout;
+
+    private final int testTimeoutSecs;
 
     protected String testName;
 
@@ -151,6 +161,7 @@ public abstract class BookKeeperClusterTestCase {
 
     public BookKeeperClusterTestCase(int numBookies, int numOfZKNodes, int testTimeoutSecs) {
         this.numBookies = numBookies;
+        this.testTimeoutSecs = testTimeoutSecs;
         this.globalTimeout = Timeout.seconds(testTimeoutSecs);
         if (numOfZKNodes == 1) {
             zkUtil = new ZooKeeperUtil();
@@ -246,6 +257,35 @@ public abstract class BookKeeperClusterTestCase {
     @After
     public void clearMetricsThreadRegistry() throws Exception {
         ThreadRegistry.clear();
+    }
+
+    /**
+     * Applies the per-test timeout given by the {@code testTimeoutSecs} constructor argument to tests
+     * running on the JUnit 5 engine, which ignores the JUnit 4 {@link Timeout} rule.
+     */
+    static final class TestTimeoutExtension implements InvocationInterceptor {
+
+        @Override
+        public void interceptTestMethod(Invocation<Void> invocation,
+                                        ReflectiveInvocationContext<Method> invocationContext,
+                                        ExtensionContext extensionContext) throws Throwable {
+            proceedWithTimeout(invocation, extensionContext);
+        }
+
+        @Override
+        public void interceptTestTemplateMethod(Invocation<Void> invocation,
+                                                ReflectiveInvocationContext<Method> invocationContext,
+                                                ExtensionContext extensionContext) throws Throwable {
+            proceedWithTimeout(invocation, extensionContext);
+        }
+
+        private static void proceedWithTimeout(Invocation<Void> invocation, ExtensionContext extensionContext) {
+            BookKeeperClusterTestCase testCase =
+                    (BookKeeperClusterTestCase) extensionContext.getRequiredTestInstance();
+            Assertions.assertTimeoutPreemptively(Duration.ofSeconds(testCase.testTimeoutSecs), () -> {
+                invocation.proceed();
+            });
+        }
     }
 
     /**
