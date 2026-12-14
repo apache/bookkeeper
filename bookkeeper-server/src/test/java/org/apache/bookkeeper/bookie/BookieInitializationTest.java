@@ -1108,7 +1108,13 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // kill bookie abruptly to simulate the scenario where bookie is killed
         // without execution of shutdownhook (and corresponding shutdown logic).
         // Since there is no easy way to simulate abrupt kill of Bookie we are
-        // injecting noop Bookie Shutdown
+        // injecting noop Bookie Shutdown. Both entry points must bypass cleanup:
+        // the public method otherwise waits for the cleanup completion signal.
+        @Override
+        public int shutdown() {
+            return ExitCode.OK;
+        }
+
         @Override
         synchronized int shutdown(int exitCode) {
             return exitCode;

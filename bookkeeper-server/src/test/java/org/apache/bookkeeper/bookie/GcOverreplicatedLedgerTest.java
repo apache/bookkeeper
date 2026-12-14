@@ -21,6 +21,8 @@
 
 package org.apache.bookkeeper.bookie;
 
+import static org.awaitility.Awaitility.await;
+
 import com.google.common.collect.Lists;
 import java.io.IOException;
 import java.net.URI;
@@ -28,13 +30,20 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.SortedMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.GarbageCollector.GarbageCleaner;
 import org.apache.bookkeeper.client.BookKeeper.DigestType;
 import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.client.api.LedgerMetadata;
 import org.apache.bookkeeper.conf.ServerConfiguration;
+import org.apache.bookkeeper.meta.CleanupLedgerManager;
 import org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory;
 import org.apache.bookkeeper.meta.LedgerManagerFactory;
 import org.apache.bookkeeper.meta.LedgerManagerTestCase;
@@ -47,6 +56,7 @@ import org.apache.bookkeeper.meta.zk.ZKMetadataDriverBase;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.SnapshotMap;
+import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.configuration2.ex.ConfigurationException;
 import org.apache.zookeeper.ZooDefs;
 import org.junit.Assert;
@@ -171,6 +181,55 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
         });
 
         Assert.assertTrue(activeLedgers.containsKey(lh.getId()));
+    }
+
+    @Test
+    public void testInterruptedGcReleasesZooKeeperSessionLock() throws Exception {
+        LedgerHandle ledger = bkc.createLedger(2, 2, DigestType.MAC, new byte[0]);
+        activeLedgers.put(ledger.getId(), true);
+        ledger.close();
+        Versioned<LedgerMetadata> metadata = ledgerManager.readLedgerMetadata(ledger.getId()).get();
+        ServerConfiguration bkConf = getBkConf(getBookieNotInEnsemble(metadata.getValue()));
+        bkConf.setGcOverreplicatedLedgerWaitTime(1, TimeUnit.MILLISECONDS);
+        bkConf.setZkTimeout(4000);
+        CompletableFuture<Versioned<LedgerMetadata>> pendingCheck = new CompletableFuture<>();
+        CountDownLatch lockAcquired = new CountDownLatch(1);
+        AtomicBoolean prechecked = new AtomicBoolean();
+        CleanupLedgerManager blockingManager = new CleanupLedgerManager(ledgerManager) {
+            @Override
+            public CompletableFuture<Versioned<LedgerMetadata>> readLedgerMetadata(long ledgerId) {
+                if (!prechecked.getAndSet(true)) {
+                    return CompletableFuture.completedFuture(metadata);
+                }
+                lockAcquired.countDown();
+                return pendingCheck;
+            }
+        };
+
+        @Cleanup
+        MetadataBookieDriver observer = instantiateMetadataDriver(bkConf);
+        @Cleanup
+        LedgerUnderreplicationManager observerLocks = observer.getLedgerManagerFactory()
+                .newLedgerUnderreplicationManager();
+        ScanAndCompareGarbageCollector gc = new ScanAndCompareGarbageCollector(
+                blockingManager, new MockLedgerStorage(), bkConf, NullStatsLogger.INSTANCE);
+        Thread.sleep(bkConf.getGcOverreplicatedLedgerWaitTimeMillis() + 1);
+
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> run = worker.submit(() -> gc.gc(activeLedgers::remove));
+            Assert.assertTrue(lockAcquired.await(10, TimeUnit.SECONDS));
+            Assert.assertTrue(observerLocks.isLedgerBeingReplicated(ledger.getId()));
+            worker.shutdownNow();
+            run.get(10, TimeUnit.SECONDS);
+            Assert.assertTrue(pendingCheck.complete(metadata));
+            Assert.assertTrue(activeLedgers.containsKey(ledger.getId()));
+            await().atMost(15, TimeUnit.SECONDS)
+                    .until(() -> !observerLocks.isLedgerBeingReplicated(ledger.getId()));
+        } finally {
+            pendingCheck.completeExceptionally(new IOException("test finished"));
+            worker.shutdownNow();
+        }
     }
 
     @Test

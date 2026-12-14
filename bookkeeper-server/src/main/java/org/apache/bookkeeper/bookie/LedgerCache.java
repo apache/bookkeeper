@@ -47,6 +47,14 @@ public interface LedgerCache extends Closeable {
     long getEntryOffset(long ledger, long entry) throws IOException;
 
     void flushLedger(boolean doAll) throws IOException;
+
+    /**
+     * Persist the index of one ledger. Caches without per-ledger flushing may flush all indexes.
+     */
+    default void flushLedger(long ledgerId) throws IOException {
+        flushLedger(true);
+    }
+
     long getLastEntry(long ledgerId) throws IOException;
 
     Long getLastAddConfirmed(long ledgerId) throws IOException;

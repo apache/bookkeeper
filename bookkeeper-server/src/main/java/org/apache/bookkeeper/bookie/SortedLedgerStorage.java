@@ -26,10 +26,13 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.PrimitiveIterator;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +62,10 @@ public class SortedLedgerStorage
     private ServerConfiguration conf;
     private StatsLogger statsLogger;
     private final InterleavedLedgerStorage interleavedLedgerStorage;
+    // Keep memtable draining and entry-log rotation atomic with respect to checkpoints.
+    private final Object flushLock = new Object();
+    private boolean memTableClosed;
+    private boolean shutdownComplete;
 
     public SortedLedgerStorage() {
         this(new InterleavedLedgerStorage());
@@ -131,6 +138,9 @@ public class SortedLedgerStorage
     public void start() {
         try {
             flush();
+        } catch (EntryLogWriteException e) {
+            fatalEntryLogWriteFailure(e);
+            return;
         } catch (IOException e) {
             log.error().exception(e).log("Exception thrown while flushing ledger cache.");
         }
@@ -138,18 +148,64 @@ public class SortedLedgerStorage
     }
 
     @Override
-    public void shutdown() throws InterruptedException {
+    public synchronized void shutdown() throws InterruptedException {
+        if (shutdownComplete) {
+            return;
+        }
         // Wait for any jobs currently scheduled to be completed and then shut down.
         scheduler.shutdown();
         if (!scheduler.awaitTermination(3, TimeUnit.SECONDS)) {
             scheduler.shutdownNow();
+            while (!scheduler.awaitTermination(3, TimeUnit.SECONDS)) {
+                log.info("Waiting for sorted ledger storage scheduler to terminate");
+            }
         }
-        try {
-            memTable.close();
-        } catch (Exception e) {
-            log.error().exception(e).log("Error while closing the memtable");
+        if (!memTableClosed) {
+            try {
+                memTable.close();
+                memTableClosed = true;
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException("Error while closing the memtable", e);
+            }
         }
-        interleavedLedgerStorage.shutdown();
+        if (memTable.hasFatalEntryLogWriteFailure()
+                && conf.isEntryLogPerLedgerEnabled()
+                && !conf.getJournalWriteData()) {
+            interleavedLedgerStorage.shutdown(this::appendPendingEntriesForShutdown);
+        } else {
+            interleavedLedgerStorage.shutdown();
+        }
+        shutdownComplete = true;
+    }
+
+    private List<EntryLocation> appendPendingEntriesForShutdown() {
+        List<EntryLocation> pendingEntries = new ArrayList<>();
+        Set<Long> failedLedgers = new HashSet<>();
+        memTable.forEachPendingEntry(entry -> {
+            long ledgerId = entry.getLedgerId();
+            if (failedLedgers.contains(ledgerId)) {
+                return;
+            }
+            ByteBuf buffer = entry.getValueAsByteBuffer();
+            try {
+                if (!interleavedLedgerStorage.ledgerExists(ledgerId)) {
+                    failedLedgers.add(ledgerId);
+                    return;
+                }
+                long location = getEntryLogger().addEntry(ledgerId, buffer, false);
+                // The index will be updated only after this log has been forced successfully.
+                pendingEntries.add(new EntryLocation(ledgerId, entry.getEntryId(), location));
+            } catch (IOException e) {
+                failedLedgers.add(ledgerId);
+                log.error().exception(e).attr("ledgerId", ledgerId).attr("entryId", entry.getEntryId())
+                        .log("Failed to append pending entry during shutdown");
+            } finally {
+                buffer.release();
+            }
+        });
+        return pendingEntries;
     }
 
     @Override
@@ -260,9 +316,17 @@ public class SortedLedgerStorage
 
     @Override
     public void checkpoint(final Checkpoint checkpoint) throws IOException {
-        long numBytesFlushed = memTable.flush(this, checkpoint);
-        interleavedLedgerStorage.getEntryLogger().prepareSortedLedgerStorageCheckpoint(numBytesFlushed);
-        interleavedLedgerStorage.checkpoint(checkpoint);
+        synchronized (flushLock) {
+            memTable.checkForFatalEntryLogWriteFailure();
+            try {
+                long numBytesFlushed = memTable.flush(this, checkpoint);
+                interleavedLedgerStorage.getEntryLogger().prepareSortedLedgerStorageCheckpoint(numBytesFlushed);
+                interleavedLedgerStorage.checkpoint(checkpoint);
+            } catch (EntryLogWriteException e) {
+                memTable.recordFatalEntryLogWriteFailure(e);
+                throw e;
+            }
+        }
     }
 
     @Override
@@ -293,8 +357,16 @@ public class SortedLedgerStorage
 
     @Override
     public void flush() throws IOException {
-        memTable.flush(this, Checkpoint.MAX);
-        interleavedLedgerStorage.flush();
+        synchronized (flushLock) {
+            memTable.checkForFatalEntryLogWriteFailure();
+            try {
+                memTable.flush(this, Checkpoint.MAX);
+                interleavedLedgerStorage.flush();
+            } catch (EntryLogWriteException e) {
+                memTable.recordFatalEntryLogWriteFailure(e);
+                throw e;
+            }
+        }
     }
 
     // CacheCallback functions.
@@ -315,12 +387,25 @@ public class SortedLedgerStorage
             @Override
             public void run() {
                 try {
-                    log.info("Started flushing mem table.");
-                    interleavedLedgerStorage.getEntryLogger().prepareEntryMemTableFlush();
-                    memTable.flush(SortedLedgerStorage.this);
-                    if (interleavedLedgerStorage.getEntryLogger().commitEntryMemTableFlush()) {
+                    boolean checkpointNeeded;
+                    synchronized (flushLock) {
+                        memTable.checkForFatalEntryLogWriteFailure();
+                        try {
+                            log.info("Started flushing mem table.");
+                            interleavedLedgerStorage.getEntryLogger().prepareEntryMemTableFlush();
+                            memTable.flush(SortedLedgerStorage.this);
+                            checkpointNeeded = interleavedLedgerStorage.getEntryLogger().commitEntryMemTableFlush();
+                        } catch (EntryLogWriteException e) {
+                            // Publish the failure before a waiting checkpoint can inspect an empty memtable.
+                            memTable.recordFatalEntryLogWriteFailure(e);
+                            throw e;
+                        }
+                    }
+                    if (checkpointNeeded) {
                         interleavedLedgerStorage.checkpointer.startCheckpoint(cp);
                     }
+                } catch (EntryLogWriteException e) {
+                    fatalEntryLogWriteFailure(e);
                 } catch (Exception e) {
                     stateManager.transitionToReadOnlyMode();
                     log.error().exception(e).log("Exception thrown while flushing skip list cache.");
@@ -335,6 +420,18 @@ public class SortedLedgerStorage
         // we don't trigger any checkpoint logic when an entry log file is rotated, because entry log file rotation
         // can happen because compaction. in a sorted ledger storage, checkpoint should happen after the data is
         // flushed to the entry log file.
+    }
+
+    private void fatalEntryLogWriteFailure(EntryLogWriteException e) {
+        log.error().exception(e).log("Fatal entry log write failure in sorted ledger storage");
+        if (stateManager instanceof BookieStateManager) {
+            StateManager.ShutdownHandler shutdownHandler = ((BookieStateManager) stateManager).getShutdownHandler();
+            if (shutdownHandler != null) {
+                shutdownHandler.shutdown(ExitCode.BOOKIE_EXCEPTION);
+                return;
+            }
+        }
+        stateManager.transitionToReadOnlyMode();
     }
 
     BookieStateManager getStateManager(){

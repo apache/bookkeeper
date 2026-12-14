@@ -27,17 +27,20 @@ import com.google.common.collect.Sets;
 import com.google.common.util.concurrent.RateLimiter;
 import java.io.IOException;
 import java.net.URI;
+import java.util.HashSet;
 import java.util.List;
 import java.util.NavigableSet;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeSet;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import lombok.Cleanup;
 import lombok.CustomLog;
 import org.apache.bookkeeper.client.BKException;
 import org.apache.bookkeeper.client.api.LedgerMetadata;
@@ -49,8 +52,11 @@ import org.apache.bookkeeper.meta.LedgerManagerFactory;
 import org.apache.bookkeeper.meta.LedgerUnderreplicationManager;
 import org.apache.bookkeeper.meta.MetadataBookieDriver;
 import org.apache.bookkeeper.meta.MetadataDrivers;
+import org.apache.bookkeeper.meta.ZkLedgerUnderreplicationManager;
 import org.apache.bookkeeper.meta.exceptions.MetadataException;
+import org.apache.bookkeeper.meta.zk.ZKMetadataBookieDriver;
 import org.apache.bookkeeper.net.BookieId;
+import org.apache.bookkeeper.replication.ReplicationException;
 import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.configuration2.ex.ConfigurationException;
@@ -124,6 +130,7 @@ public class ScanAndCompareGarbageCollector implements GarbageCollector {
         }
 
         try {
+            checkInterrupted();
             // Get a set of all ledgers on the bookie
             NavigableSet<Long> bkActiveLedgers = Sets.newTreeSet(ledgerStorage.getActiveLedgersInRange(0,
                     Long.MAX_VALUE));
@@ -138,7 +145,7 @@ public class ScanAndCompareGarbageCollector implements GarbageCollector {
                         .log("Start removing over-replicated ledgers. activeLedgerCounter=");
 
                 // remove all the overreplicated ledgers from the local bookie
-                Set<Long> overReplicatedLedgers = removeOverReplicatedledgers(bkActiveLedgers, garbageCleaner);
+                Set<Long> overReplicatedLedgers = removeOverReplicatedLedgers(bkActiveLedgers, garbageCleaner);
                 if (overReplicatedLedgers.isEmpty()) {
                     log.info("No over-replicated ledgers found.");
                 } else {
@@ -150,7 +157,8 @@ public class ScanAndCompareGarbageCollector implements GarbageCollector {
             }
 
             // Iterate over all the ledger on the metadata store
-            long zkOpTimeoutMs = this.conf.getZkTimeout() * 2;
+            checkInterrupted();
+            long zkOpTimeoutMs = this.conf.getZkTimeout() * 2L;
             LedgerRangeIterator ledgerRangeIterator = ledgerManager
                     .getLedgerRanges(zkOpTimeoutMs);
             Set<Long> ledgersInMetadata = null;
@@ -162,6 +170,7 @@ public class ScanAndCompareGarbageCollector implements GarbageCollector {
             while (!done) {
                 start = end + 1;
                 gcMetadataOpRateLimiter.acquire();
+                checkInterrupted();
                 if (ledgerRangeIterator.hasNext()) {
                     LedgerRange lRange = ledgerRangeIterator.next();
                     ledgersInMetadata = lRange.getLedgers();
@@ -178,6 +187,7 @@ public class ScanAndCompareGarbageCollector implements GarbageCollector {
                         .attr("subBkActiveLedgers", subBkActiveLedgers)
                         .log("Active ledgers in metadata and bookie");
                 for (Long bkLid : subBkActiveLedgers) {
+                    checkInterrupted();
                     if (!ledgersInMetadata.contains(bkLid)) {
                         if (verifyMetadataOnGc) {
                             isBookieInEnsembles.set(false);
@@ -185,6 +195,7 @@ public class ScanAndCompareGarbageCollector implements GarbageCollector {
                             int rc = BKException.Code.OK;
                             try {
                                 gcMetadataOpRateLimiter.acquire();
+                                checkInterrupted();
                                 metadata = result(ledgerManager.readLedgerMetadata(bkLid), zkOpTimeoutMs,
                                         TimeUnit.MILLISECONDS);
                             } catch (BKException | TimeoutException e) {
@@ -224,117 +235,186 @@ public class ScanAndCompareGarbageCollector implements GarbageCollector {
                     }
                 }
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         } catch (Throwable t) {
             // ignore exception, collecting garbage next time
             log.warn().exception(t).log("Exception when iterating over the metadata");
         }
     }
 
-    private Set<Long> removeOverReplicatedledgers(Set<Long> bkActiveledgers, final GarbageCleaner garbageCleaner)
+    private record LedgerMetadataResult(long ledgerId, Versioned<LedgerMetadata> metadata, Throwable error) { }
+
+    private Set<Long> removeOverReplicatedLedgers(Set<Long> bkActiveLedgers, GarbageCleaner garbageCleaner)
             throws Exception {
-        final Set<Long> overReplicatedLedgers = Sets.newHashSet();
-        final Semaphore semaphore = new Semaphore(this.maxConcurrentRequests);
-        final CountDownLatch latch = new CountDownLatch(bkActiveledgers.size());
-        // instantiate zookeeper client to initialize ledger manager
-
-        @Cleanup
-        MetadataBookieDriver metadataDriver = instantiateMetadataDriver(conf, statsLogger);
-
-        @Cleanup
-        LedgerManagerFactory lmf = metadataDriver.getLedgerManagerFactory();
-
-        @Cleanup
-        LedgerUnderreplicationManager lum = lmf.newLedgerUnderreplicationManager();
-
-        for (final Long ledgerId : bkActiveledgers) {
+        Set<Long> overReplicatedLedgers = new HashSet<>();
+        long metadataTimeoutMs = conf.getZkTimeout() * 2L;
+        try (MetadataBookieDriver driver = newMetadataDriver()) {
+            boolean ownsZkSession = driver.getClass() == ZKMetadataBookieDriver.class;
             try {
-                // check ledger ensembles before creating lock nodes.
-                // this is to reduce the number of lock node creations and deletions in ZK.
-                // the ensemble check is done again after the lock node is created.
-                gcMetadataOpRateLimiter.acquire();
-                Versioned<LedgerMetadata> preCheckMetadata = ledgerManager.readLedgerMetadata(ledgerId).get();
-                if (!isNotBookieIncludedInLedgerEnsembles(preCheckMetadata)) {
-                    latch.countDown();
-                    continue;
-                }
-            } catch (Throwable t) {
-                if (!(t.getCause() instanceof BKException.BKNoSuchLedgerExistsOnMetadataServerException)) {
-                    log.warn()
-                            .attr("ledgerId", ledgerId)
-                            .attr("exceptionType", t.getClass().getName())
-                            .exceptionMessage(t)
-                            .log("Failed to get metadata for ledger");
-                }
-                latch.countDown();
-                continue;
-            }
-
-            try {
-                // check if the ledger is being replicated already by the replication worker
-                if (lum.isLedgerBeingReplicated(ledgerId)) {
-                    latch.countDown();
-                    continue;
-                }
-                // we try to acquire the underreplicated ledger lock to not let the bookie replicate the ledger that is
-                // already being checked for deletion, since that might change the ledger ensemble to include the
-                // current bookie again and, in that case, we cannot remove the ledger from local storage
-                lum.acquireUnderreplicatedLedger(ledgerId);
-                semaphore.acquire();
-                gcMetadataOpRateLimiter.acquire();
-                ledgerManager.readLedgerMetadata(ledgerId)
-                    .whenComplete((metadata, exception) -> {
-                            try {
-                                if (exception == null) {
-                                    if (isNotBookieIncludedInLedgerEnsembles(metadata)) {
-                                        // this bookie is not supposed to have this ledger,
-                                        // thus we can delete this ledger now
-                                        overReplicatedLedgers.add(ledgerId);
-                                        garbageCleaner.clean(ledgerId);
-                                    }
-                                } else if (!(exception
-                                        instanceof BKException.BKNoSuchLedgerExistsOnMetadataServerException)) {
-                                    log.warn()
-                                            .attr("ledgerId", ledgerId)
-                                            .attr("exceptionType", exception.getClass().getName())
-                                            .exceptionMessage(exception)
-                                            .log("Failed to get metadata for ledger");
-                                }
-                            } finally {
-                                semaphore.release();
-                                latch.countDown();
-                                try {
-                                    lum.releaseUnderreplicatedLedger(ledgerId);
-                                } catch (Throwable t) {
-                                    log.error()
-                                            .exception(t)
-                                            .attr("ledgerId", ledgerId)
-                                            .log("Exception when removing underreplicated lock for ledger");
-                                }
+                driver.initialize(conf, statsLogger);
+                try (LedgerManagerFactory factory = driver.getLedgerManagerFactory()) {
+                    LedgerUnderreplicationManager lum = factory.newLedgerUnderreplicationManager();
+                    boolean useZkSessionForCancellation = ownsZkSession
+                            && lum.getClass() == ZkLedgerUnderreplicationManager.class;
+                    try (AutoCloseable lockManagerCleanup = () -> {
+                        // Closing the dedicated session releases its ephemeral locks. During cancellation,
+                        // avoid retrying one delete per lock against a disconnected metadata store.
+                        if (!useZkSessionForCancellation || !Thread.currentThread().isInterrupted()) {
+                            lum.close();
+                        }
+                    }) {
+                        try {
+                            scanOverReplicatedLedgers(bkActiveLedgers, garbageCleaner, lum, metadataTimeoutMs,
+                                    overReplicatedLedgers);
+                        } catch (InterruptedException e) {
+                            if (useZkSessionForCancellation) {
+                                Thread.currentThread().interrupt();
                             }
-                        });
-            } catch (Throwable t) {
-                log.error()
-                        .exception(t)
-                        .log("Exception when iterating through the ledgers to check for over-replication");
-                latch.countDown();
+                            throw e;
+                        }
+                    }
+                }
+            } catch (InterruptedException e) {
+                if (ownsZkSession) {
+                    Thread.currentThread().interrupt();
+                }
+                throw e;
             }
+        } catch (MetadataException e) {
+            throw new BookieException.MetadataStoreException("Failed to initialize metadata bookie driver", e);
         }
-        latch.await();
-        bkActiveledgers.removeAll(overReplicatedLedgers);
+        bkActiveLedgers.removeAll(overReplicatedLedgers);
         return overReplicatedLedgers;
     }
 
-    private static MetadataBookieDriver instantiateMetadataDriver(ServerConfiguration conf, StatsLogger statsLogger)
-            throws BookieException {
+    private void scanOverReplicatedLedgers(Set<Long> bkActiveLedgers, GarbageCleaner garbageCleaner,
+                                           LedgerUnderreplicationManager lum, long metadataTimeoutMs,
+                                           Set<Long> overReplicatedLedgers) throws InterruptedException {
+        BlockingQueue<LedgerMetadataResult> completedReads = new LinkedBlockingQueue<>();
+        int pendingReads = 0;
+        for (long ledgerId : bkActiveLedgers) {
+            LedgerMetadataResult result;
+            while ((result = completedReads.poll()) != null) {
+                finishOverReplicatedCheck(result, garbageCleaner, lum, overReplicatedLedgers);
+                pendingReads--;
+            }
+            // The precheck avoids acquiring a replication lock when the ledger cannot be deleted.
+            if (isOverReplicated(ledgerId, metadataTimeoutMs)) {
+                if (pendingReads > 0 && pendingReads >= maxConcurrentRequests) {
+                    finishOverReplicatedCheck(completedReads.take(), garbageCleaner, lum, overReplicatedLedgers);
+                    pendingReads--;
+                }
+                if (startOverReplicatedCheck(ledgerId, lum, completedReads)) {
+                    pendingReads++;
+                }
+            }
+        }
+        while (pendingReads > 0) {
+            finishOverReplicatedCheck(completedReads.take(), garbageCleaner, lum, overReplicatedLedgers);
+            pendingReads--;
+        }
+        checkInterrupted();
+    }
+
+    private boolean isOverReplicated(long ledgerId, long metadataTimeoutMs) throws InterruptedException {
+        gcMetadataOpRateLimiter.acquire();
+        checkInterrupted();
         try {
-            String metadataServiceUriStr = conf.getMetadataServiceUri();
-            MetadataBookieDriver driver = MetadataDrivers.getBookieDriver(URI.create(metadataServiceUriStr));
-            driver.initialize(
-                    conf,
-                    statsLogger);
-            return driver;
-        } catch (MetadataException me) {
-            throw new BookieException.MetadataStoreException("Failed to initialize metadata bookie driver", me);
+            Versioned<LedgerMetadata> metadata = ledgerManager.readLedgerMetadata(ledgerId)
+                    .get(metadataTimeoutMs, TimeUnit.MILLISECONDS);
+            return isNotBookieIncludedInLedgerEnsembles(metadata);
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            logMetadataFailure(ledgerId, e);
+            return false;
+        }
+    }
+
+    private boolean startOverReplicatedCheck(long ledgerId, LedgerUnderreplicationManager lum,
+                                             BlockingQueue<LedgerMetadataResult> completedReads)
+            throws InterruptedException {
+        boolean lockAcquired = false;
+        try {
+            checkInterrupted();
+            if (lum.isLedgerBeingReplicated(ledgerId)) {
+                return false;
+            }
+            checkInterrupted();
+            // Keep the ensemble from changing while it is being checked for deletion.
+            lum.acquireUnderreplicatedLedger(ledgerId);
+            lockAcquired = true;
+            gcMetadataOpRateLimiter.acquire();
+            checkInterrupted();
+            // Metadata threads only publish results. The GC worker owns the lock and storage access.
+            ledgerManager.readLedgerMetadata(ledgerId).whenComplete((metadata, error) ->
+                    completedReads.add(new LedgerMetadataResult(ledgerId, metadata, error)));
+            return true;
+        } catch (ReplicationException | RuntimeException e) {
+            checkMetadataInterrupted(e);
+            if (lockAcquired) {
+                releaseLedgerLock(lum, ledgerId);
+            }
+            log.error().exception(e).attr("ledgerId", ledgerId).log("Failed to check ledger for over-replication");
+            return false;
+        }
+    }
+
+    private void finishOverReplicatedCheck(LedgerMetadataResult result, GarbageCleaner garbageCleaner,
+                                           LedgerUnderreplicationManager lum, Set<Long> overReplicatedLedgers)
+            throws InterruptedException {
+        checkInterrupted();
+        long ledgerId = result.ledgerId();
+        try {
+            if (result.error() != null) {
+                logMetadataFailure(ledgerId, result.error());
+            } else if (isNotBookieIncludedInLedgerEnsembles(result.metadata())) {
+                overReplicatedLedgers.add(ledgerId);
+                garbageCleaner.clean(ledgerId);
+            }
+        } catch (RuntimeException e) {
+            log.error().exception(e).attr("ledgerId", ledgerId).log("Failed to check ledger for over-replication");
+        } finally {
+            releaseLedgerLock(lum, ledgerId);
+        }
+    }
+
+    private static void checkInterrupted() throws InterruptedException {
+        if (Thread.interrupted()) {
+            throw new InterruptedException();
+        }
+    }
+
+    private static void checkMetadataInterrupted(Exception e) throws InterruptedException {
+        checkInterrupted();
+        if (e.getCause() instanceof InterruptedException interrupted) {
+            throw interrupted;
+        }
+    }
+
+    private static void releaseLedgerLock(LedgerUnderreplicationManager lum, long ledgerId)
+            throws InterruptedException {
+        checkInterrupted();
+        try {
+            lum.releaseUnderreplicatedLedger(ledgerId);
+        } catch (ReplicationException | RuntimeException e) {
+            checkMetadataInterrupted(e);
+            log.error().exception(e).attr("ledgerId", ledgerId).log("Failed to release underreplicated ledger lock");
+        }
+    }
+
+    private static void logMetadataFailure(long ledgerId, Throwable error) {
+        if ((error instanceof CompletionException || error instanceof ExecutionException) && error.getCause() != null) {
+            error = error.getCause();
+        }
+        if (!(error instanceof BKException.BKNoSuchLedgerExistsOnMetadataServerException)
+                && !(error instanceof CancellationException)) {
+            log.warn().exception(error).attr("ledgerId", ledgerId).log("Failed to get metadata for ledger");
+        }
+    }
+
+    private MetadataBookieDriver newMetadataDriver() throws BookieException {
+        try {
+            return MetadataDrivers.getBookieDriver(URI.create(conf.getMetadataServiceUri()));
         } catch (ConfigurationException e) {
             throw new BookieException.BookieIllegalOpException(e);
         }
