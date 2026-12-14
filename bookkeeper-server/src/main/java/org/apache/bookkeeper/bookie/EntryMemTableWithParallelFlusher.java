@@ -59,14 +59,14 @@ class EntryMemTableWithParallelFlusher extends EntryMemTable {
     @Override
     long flushSnapshot(final SkipListFlusher flusher, Checkpoint checkpoint) throws IOException {
         AtomicLong flushedSize = new AtomicLong();
-        if (this.snapshot.compareTo(checkpoint) < 0) {
+        if (this.snapshot.requiresFlush(checkpoint)) {
             synchronized (this) {
                 EntrySkipList keyValues = this.snapshot;
 
                 Phaser pendingNumOfLedgerFlushes = new Phaser(1);
                 AtomicReference<Exception> exceptionWhileFlushingParallelly = new AtomicReference<Exception>();
 
-                if (keyValues.compareTo(checkpoint) < 0) {
+                if (keyValues.requiresFlush(checkpoint)) {
 
                     Map.Entry<EntryKey, EntryKeyValue> thisLedgerFirstMapEntry = keyValues.firstEntry();
                     EntryKeyValue thisLedgerFirstEntry;
