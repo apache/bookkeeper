@@ -225,7 +225,7 @@ public class ServiceURI {
                 throw new IllegalArgumentException("Invalid hostname : " + hostname);
             }
             return hostname;
-        } else if (parts.length == 1 && serviceName.toLowerCase().equals(SERVICE_BK)) {
+        } else if (parts.length == 1 && SERVICE_BK.equalsIgnoreCase(serviceName)) {
             return hostname + ":" + SERVICE_BK_PORT;
         } else {
             return hostname;
