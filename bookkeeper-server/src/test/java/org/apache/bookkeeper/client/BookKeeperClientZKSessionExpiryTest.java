@@ -31,10 +31,10 @@ import org.slf4j.LoggerFactory;
 /**
  * Test the bookkeeper client while losing a ZK session.
  */
-public class BookKeeperClientZKSessionExpiry extends BookKeeperClusterTestCase {
-    private static final Logger LOG = LoggerFactory.getLogger(BookKeeperClientZKSessionExpiry.class);
+public class BookKeeperClientZKSessionExpiryTest extends BookKeeperClusterTestCase {
+    private static final Logger LOG = LoggerFactory.getLogger(BookKeeperClientZKSessionExpiryTest.class);
 
-    public BookKeeperClientZKSessionExpiry() {
+    public BookKeeperClientZKSessionExpiryTest() {
         super(4);
     }
 
