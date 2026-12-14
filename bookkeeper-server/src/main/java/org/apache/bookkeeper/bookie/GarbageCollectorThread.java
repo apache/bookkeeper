@@ -176,138 +176,147 @@ public class GarbageCollectorThread implements Runnable {
         this.ledgerDirsManager = ledgerDirsManager;
         this.entryLogger = entryLogger;
         this.entryLogMetaMap = createEntryLogMetadataMap();
-        this.ledgerStorage = ledgerStorage;
-        this.gcWaitTime = conf.getGcWaitTime();
+        try {
+            this.ledgerStorage = ledgerStorage;
+            this.gcWaitTime = conf.getGcWaitTime();
 
-        this.numActiveEntryLogs = 0;
-        this.activeEntryLogSize = 0L;
-        this.totalEntryLogSize = 0L;
-        this.entryLogCompactRatio = 0.0;
-        this.currentEntryLogUsageBuckets = new int[ENTRY_LOG_USAGE_SEGMENT_COUNT];
-        this.garbageCollector = new ScanAndCompareGarbageCollector(ledgerManager, ledgerStorage, conf, statsLogger);
-        this.gcStats = new GarbageCollectorStats(
-            statsLogger,
-            () -> numActiveEntryLogs,
-            () -> activeEntryLogSize,
-            () -> totalEntryLogSize,
-            () -> garbageCollector.getNumActiveLedgers(),
-            () -> entryLogCompactRatio,
-            () -> currentEntryLogUsageBuckets
-        );
+            this.numActiveEntryLogs = 0;
+            this.activeEntryLogSize = 0L;
+            this.totalEntryLogSize = 0L;
+            this.entryLogCompactRatio = 0.0;
+            this.currentEntryLogUsageBuckets = new int[ENTRY_LOG_USAGE_SEGMENT_COUNT];
+            this.garbageCollector = new ScanAndCompareGarbageCollector(ledgerManager, ledgerStorage, conf, statsLogger);
+            this.gcStats = new GarbageCollectorStats(
+                statsLogger,
+                () -> numActiveEntryLogs,
+                () -> activeEntryLogSize,
+                () -> totalEntryLogSize,
+                () -> garbageCollector.getNumActiveLedgers(),
+                () -> entryLogCompactRatio,
+                () -> currentEntryLogUsageBuckets
+            );
 
-        this.garbageCleaner = ledgerId -> {
-            try {
-                log.debug().attr("ledgerId", ledgerId).log("delete ledger");
-                gcStats.getDeletedLedgerCounter().inc();
-                ledgerStorage.deleteLedger(ledgerId);
-            } catch (IOException e) {
-                log.error().exception(e).log("Exception when deleting the ledger index file on the Bookie");
-            }
-        };
-
-        // compaction parameters
-        minorCompactionThreshold = conf.getMinorCompactionThreshold();
-        minorCompactionInterval = conf.getMinorCompactionInterval() * SECOND;
-        majorCompactionThreshold = conf.getMajorCompactionThreshold();
-        majorCompactionInterval = conf.getMajorCompactionInterval() * SECOND;
-        isForceGCAllowWhenNoSpace = conf.getIsForceGCAllowWhenNoSpace();
-        majorCompactionMaxTimeMillis = conf.getMajorCompactionMaxTimeMillis();
-        minorCompactionMaxTimeMillis = conf.getMinorCompactionMaxTimeMillis();
-        entryLocationCompactionInterval = conf.getEntryLocationCompactionInterval() * SECOND;
-        if (entryLocationCompactionInterval > 0) {
-            randomCompactionDelay = ThreadLocalRandom.current().nextLong(entryLocationCompactionInterval);
-        }
-
-        boolean isForceAllowCompaction = conf.isForceAllowCompaction();
-
-        AbstractLogCompactor.LogRemovalListener remover = new AbstractLogCompactor.LogRemovalListener() {
-            @Override
-            public void removeEntryLog(long logToRemove) {
+            this.garbageCleaner = ledgerId -> {
                 try {
-                    GarbageCollectorThread.this.removeEntryLog(logToRemove);
-                } catch (EntryLogMetadataMapException e) {
-                    // Ignore and continue because ledger will not be cleaned up
-                    // from entry-logger in this pass and will be taken care in
-                    // next schedule task
-                    log.warn()
-                            .exception(e)
-                            .attr("logToRemove", logToRemove)
-                            .log("Failed to remove entry-log metadata");
+                    log.debug().attr("ledgerId", ledgerId).log("delete ledger");
+                    gcStats.getDeletedLedgerCounter().inc();
+                    ledgerStorage.deleteLedger(ledgerId);
+                } catch (IOException e) {
+                    log.error().exception(e).log("Exception when deleting the ledger index file on the Bookie");
+                }
+            };
+
+            // compaction parameters
+            minorCompactionThreshold = conf.getMinorCompactionThreshold();
+            minorCompactionInterval = conf.getMinorCompactionInterval() * SECOND;
+            majorCompactionThreshold = conf.getMajorCompactionThreshold();
+            majorCompactionInterval = conf.getMajorCompactionInterval() * SECOND;
+            isForceGCAllowWhenNoSpace = conf.getIsForceGCAllowWhenNoSpace();
+            majorCompactionMaxTimeMillis = conf.getMajorCompactionMaxTimeMillis();
+            minorCompactionMaxTimeMillis = conf.getMinorCompactionMaxTimeMillis();
+            entryLocationCompactionInterval = conf.getEntryLocationCompactionInterval() * SECOND;
+            if (entryLocationCompactionInterval > 0) {
+                randomCompactionDelay = ThreadLocalRandom.current().nextLong(entryLocationCompactionInterval);
+            }
+
+            boolean isForceAllowCompaction = conf.isForceAllowCompaction();
+
+            AbstractLogCompactor.LogRemovalListener remover = new AbstractLogCompactor.LogRemovalListener() {
+                @Override
+                public void removeEntryLog(long logToRemove) {
+                    try {
+                        GarbageCollectorThread.this.removeEntryLog(logToRemove);
+                    } catch (EntryLogMetadataMapException e) {
+                        // Ignore and continue because ledger will not be cleaned up
+                        // from entry-logger in this pass and will be taken care in
+                        // next schedule task
+                        log.warn()
+                                .exception(e)
+                                .attr("logToRemove", logToRemove)
+                                .log("Failed to remove entry-log metadata");
+                    }
+                }
+            };
+            if (conf.getUseTransactionalCompaction()) {
+                this.compactor = new TransactionalEntryLogCompactor(conf, entryLogger, ledgerStorage, remover);
+            } else {
+                this.compactor = new EntryLogCompactor(conf, entryLogger, ledgerStorage, remover);
+            }
+
+            this.throttler = new AbstractLogCompactor.Throttler(conf);
+            if (minorCompactionInterval > 0 && minorCompactionThreshold > 0) {
+                if (minorCompactionThreshold > 1.0d) {
+                    throw new IOException("Invalid minor compaction threshold "
+                                        + minorCompactionThreshold);
+                }
+                if (minorCompactionInterval < gcWaitTime) {
+                    throw new IOException("Too short minor compaction interval : "
+                                        + minorCompactionInterval);
+                }
+                enableMinorCompaction = true;
+            }
+
+            if (isForceAllowCompaction) {
+                if (minorCompactionThreshold > 0 && minorCompactionThreshold < 1.0d) {
+                    isForceMinorCompactionAllow = true;
+                }
+                if (majorCompactionThreshold > 0 && majorCompactionThreshold < 1.0d) {
+                    isForceMajorCompactionAllow = true;
                 }
             }
-        };
-        if (conf.getUseTransactionalCompaction()) {
-            this.compactor = new TransactionalEntryLogCompactor(conf, entryLogger, ledgerStorage, remover);
-        } else {
-            this.compactor = new EntryLogCompactor(conf, entryLogger, ledgerStorage, remover);
+
+            if (majorCompactionInterval > 0 && majorCompactionThreshold > 0) {
+                if (majorCompactionThreshold > 1.0d) {
+                    throw new IOException("Invalid major compaction threshold "
+                                        + majorCompactionThreshold);
+                }
+                if (majorCompactionInterval < gcWaitTime) {
+                    throw new IOException("Too short major compaction interval : "
+                                        + majorCompactionInterval);
+                }
+                enableMajorCompaction = true;
+            }
+
+            if (enableMinorCompaction && enableMajorCompaction) {
+                if (minorCompactionInterval >= majorCompactionInterval
+                    || minorCompactionThreshold >= majorCompactionThreshold) {
+                    throw new IOException("Invalid minor/major compaction settings : minor ("
+                                        + minorCompactionThreshold + ", " + minorCompactionInterval
+                                        + "), major (" + majorCompactionThreshold + ", "
+                                        + majorCompactionInterval + ")");
+                }
+            }
+
+            if (entryLocationCompactionInterval > 0) {
+                if (entryLocationCompactionInterval < gcWaitTime) {
+                    throw new IOException(
+                            "Too short entry location compaction interval : " + entryLocationCompactionInterval);
+                }
+            }
+
+            log.info()
+                    .attr("enabled", enableMinorCompaction)
+                    .attr("threshold", minorCompactionThreshold)
+                    .attr("interval", minorCompactionInterval).log("Minor Compaction");
+            log.info()
+                    .attr("enabled", enableMajorCompaction)
+                    .attr("threshold", majorCompactionThreshold)
+                    .attr("interval", majorCompactionInterval).log("Major Compaction");
+            log.info()
+                    .attr("interval", entryLocationCompactionInterval)
+                    .attr("randomCompactionDelay", randomCompactionDelay)
+                    .log("Entry Location Compaction");
+
+            lastMinorCompactionTime = lastMajorCompactionTime =
+                lastEntryLocationCompactionTime = System.currentTimeMillis();
+        } catch (IOException | RuntimeException e) {
+            try {
+                entryLogMetaMap.close();
+            } catch (Exception closeException) {
+                e.addSuppressed(closeException);
+            }
+            throw e;
         }
-
-        this.throttler = new AbstractLogCompactor.Throttler(conf);
-        if (minorCompactionInterval > 0 && minorCompactionThreshold > 0) {
-            if (minorCompactionThreshold > 1.0d) {
-                throw new IOException("Invalid minor compaction threshold "
-                                    + minorCompactionThreshold);
-            }
-            if (minorCompactionInterval < gcWaitTime) {
-                throw new IOException("Too short minor compaction interval : "
-                                    + minorCompactionInterval);
-            }
-            enableMinorCompaction = true;
-        }
-
-        if (isForceAllowCompaction) {
-            if (minorCompactionThreshold > 0 && minorCompactionThreshold < 1.0d) {
-                isForceMinorCompactionAllow = true;
-            }
-            if (majorCompactionThreshold > 0 && majorCompactionThreshold < 1.0d) {
-                isForceMajorCompactionAllow = true;
-            }
-        }
-
-        if (majorCompactionInterval > 0 && majorCompactionThreshold > 0) {
-            if (majorCompactionThreshold > 1.0d) {
-                throw new IOException("Invalid major compaction threshold "
-                                    + majorCompactionThreshold);
-            }
-            if (majorCompactionInterval < gcWaitTime) {
-                throw new IOException("Too short major compaction interval : "
-                                    + majorCompactionInterval);
-            }
-            enableMajorCompaction = true;
-        }
-
-        if (enableMinorCompaction && enableMajorCompaction) {
-            if (minorCompactionInterval >= majorCompactionInterval
-                || minorCompactionThreshold >= majorCompactionThreshold) {
-                throw new IOException("Invalid minor/major compaction settings : minor ("
-                                    + minorCompactionThreshold + ", " + minorCompactionInterval
-                                    + "), major (" + majorCompactionThreshold + ", "
-                                    + majorCompactionInterval + ")");
-            }
-        }
-
-        if (entryLocationCompactionInterval > 0) {
-            if (entryLocationCompactionInterval < gcWaitTime) {
-                throw new IOException(
-                        "Too short entry location compaction interval : " + entryLocationCompactionInterval);
-            }
-        }
-
-        log.info()
-                .attr("enabled", enableMinorCompaction)
-                .attr("threshold", minorCompactionThreshold)
-                .attr("interval", minorCompactionInterval).log("Minor Compaction");
-        log.info()
-                .attr("enabled", enableMajorCompaction)
-                .attr("threshold", majorCompactionThreshold)
-                .attr("interval", majorCompactionInterval).log("Major Compaction");
-        log.info()
-                .attr("interval", entryLocationCompactionInterval)
-                .attr("randomCompactionDelay", randomCompactionDelay)
-                .log("Entry Location Compaction");
-
-        lastMinorCompactionTime = lastMajorCompactionTime =
-            lastEntryLocationCompactionTime = System.currentTimeMillis();
     }
 
     private EntryLogMetadataMap createEntryLogMetadataMap() throws IOException {
