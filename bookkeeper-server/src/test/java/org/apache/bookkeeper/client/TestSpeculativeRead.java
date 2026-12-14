@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.bookie.LocalBookieEnsemblePlacementPolicy;
 import org.apache.bookkeeper.client.AsyncCallback.ReadCallback;
 import org.apache.bookkeeper.client.BookKeeper.DigestType;
+import org.apache.bookkeeper.common.util.OrderedScheduler;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
@@ -315,7 +316,59 @@ public class TestSpeculativeRead extends BookKeeperClusterTestCase {
             op.initiate();
             op.future().get();
         } finally {
-            assertNull("Speculative Read tasks must be null", op.getSpeculativeTask());
+            // each entry keeps its own speculative read task
+            for (PendingReadOp.SingleLedgerEntryRequest entry : op.seq) {
+                assertNull("Speculative Read tasks must be null", entry.speculativeTask);
+            }
+        }
+    }
+
+    /**
+     * Test that a read of several entries cancels the speculative read tasks
+     * of all of them when it completes.
+     */
+    @Test
+    public void testSpeculativeReadTasksCancelledOnCompletion() throws Exception {
+        long id = getLedgerToRead(3, 2);
+        // longer than the wait for the scheduler to terminate below
+        try (BookKeeperTestClient bkspec = createClient(60000)) {
+            LedgerHandle l = bkspec.openLedger(id, digestType, passwd);
+            l.read(0, 9).close();
+
+            // the scheduler still runs the delayed tasks that weren't cancelled before its shutdown
+            OrderedScheduler scheduler = bkspec.getClientCtx().getScheduler();
+            scheduler.shutdown();
+            assertTrue("Speculative read tasks of the completed read are still scheduled",
+                    scheduler.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    /**
+     * Test that a listener based read, the kind ledger recovery runs, cancels the speculative
+     * read task of each entry it hands to the listener.
+     */
+    @Test
+    public void testListenerReadCancelsAllSpeculativeTasks() throws Exception {
+        long id = getLedgerToRead(3, 2);
+        // longer than the wait for the scheduler to terminate below
+        try (BookKeeperTestClient bkspec = createClient(60000)) {
+            LedgerHandle l = bkspec.openLedger(id, digestType, passwd);
+            CountDownLatch read = new CountDownLatch(10);
+            // initiate() on the ledger's thread, like ledger recovery: the read callbacks run there
+            // and remove the entries that initiate() iterates
+            new ListenerBasedPendingReadOp(l, bkspec.getClientCtx(), 0, 9, (rc, lh, entry, ctx) -> {
+                if (rc == BKException.Code.OK) {
+                    entry.getEntry(); // releases the entry's buffer
+                    read.countDown();
+                }
+            }, null, false).submit();
+            assertTrue("The listener based read didn't complete", read.await(10, TimeUnit.SECONDS));
+
+            // the scheduler still runs the delayed tasks that weren't cancelled before its shutdown
+            OrderedScheduler scheduler = bkspec.getClientCtx().getScheduler();
+            scheduler.shutdown();
+            assertTrue("Speculative read tasks of the listener based read are still scheduled",
+                    scheduler.awaitTermination(10, TimeUnit.SECONDS));
         }
     }
 
