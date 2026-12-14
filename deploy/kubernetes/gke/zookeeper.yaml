@@ -58,7 +58,8 @@ metadata:
 spec:
   selector:
     matchLabels:
-      app: zk
+      app: bookkeeper
+      component: zookeeper
   minAvailable: 2
 ---
 apiVersion: apps/v1beta1
@@ -85,10 +86,12 @@ spec:
     spec:
       affinity:
         podAntiAffinity:
+          # Each ZooKeeper server runs on its own node, so the cluster needs at least
+          # as many schedulable nodes as replicas (3); extra replicas stay Pending.
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
                 matchExpressions:
-                  - key: "app"
+                  - key: "component"
                     operator: In
                     values: 
                       - zookeeper
