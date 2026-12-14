@@ -17,18 +17,22 @@
  */
 package org.apache.bookkeeper.tests.integration.utils;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import com.google.common.collect.Lists;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link MavenClassLoader}.
  */
 public class MavenClassLoaderTest {
-    @Test(expected = ClassNotFoundException.class)
-    public void testLog4JReplacement() throws Exception {
-        MavenClassLoader.forBookKeeperVersion("4.0.0")
-            .newInstance("org.apache.log4j.Logger");
+    @Test
+    public void testLog4JReplacement() {
+        assertThrows(ClassNotFoundException.class,
+            () -> MavenClassLoader.forBookKeeperVersion("4.0.0")
+                .newInstance("org.apache.log4j.Logger"));
     }
 
     @Test
@@ -36,15 +40,15 @@ public class MavenClassLoaderTest {
         // Use KeeperException, because ZooKeeper needs a watcher which would be a pain to construct
         Object o = MavenClassLoader.forBookKeeperVersion("4.0.0")
             .newInstance("org.apache.zookeeper.KeeperException$NoNodeException");
-        Assert.assertFalse(o.getClass().equals(
-                                   org.apache.zookeeper.KeeperException.NoNodeException.class));
+        assertFalse(o.getClass().equals(
+                org.apache.zookeeper.KeeperException.NoNodeException.class));
     }
 
     @Test
     public void testStaticMethod() throws Exception {
         Object o = MavenClassLoader.forBookKeeperVersion("4.6.0").callStaticMethod(
                 "org.apache.bookkeeper.client.BKException", "create", Lists.newArrayList(-101));
-        Assert.assertEquals(o.getClass().getName(),
-                            "org.apache.bookkeeper.client.BKException$BKLedgerFencedException");
+        assertEquals("org.apache.bookkeeper.client.BKException$BKLedgerFencedException",
+                o.getClass().getName());
     }
 }
