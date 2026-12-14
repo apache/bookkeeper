@@ -29,6 +29,8 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.util.AbstractMap.SimpleEntry;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -285,32 +287,35 @@ public class LedgerMetadataIndex implements Closeable {
     /**
      * Flushes all pending changes.
      */
-    public void flush() throws IOException {
+    public synchronized void flush() throws IOException {
         if (pendingLedgersUpdates.isEmpty()) {
             return;
         }
 
         LongWrapper key = LongWrapper.get();
+        // Track exact queue entries so concurrent updates with equal values remain pending.
+        Set<Entry<Long, LedgerData>> flushedUpdates = Collections.newSetFromMap(new IdentityHashMap<>());
 
         try {
-            int updatedLedgers = 0;
-            Entry<Long, LedgerData> entry;
-            while ((entry = pendingLedgersUpdates.poll()) != null) {
+            for (Entry<Long, LedgerData> entry : pendingLedgersUpdates) {
                 key.set(entry.getKey());
                 byte[] value = entry.getValue().toByteArray();
                 ledgersDb.put(key.array, value);
-                ++updatedLedgers;
+                flushedUpdates.add(entry);
             }
 
-            log.debug().attr("updatedLedgers", updatedLedgers).log("Persisting updates to ledgers");
+            log.debug().attr("updatedLedgers", flushedUpdates.size()).log("Persisting updates to ledgers");
 
+            // Retain the updates in their original order until the writes have been synced.
             ledgersDb.sync();
+            pendingLedgersUpdates.removeIf(flushedUpdates::contains);
         } finally {
             key.recycle();
         }
     }
 
-    public void removeDeletedLedgers() throws IOException {
+    // Serialize database deletes with flushes so an in-flight update cannot restore a deleted ledger.
+    public synchronized void removeDeletedLedgers() throws IOException {
         if (pendingDeletedLedgers.isEmpty()) {
             return;
         }
