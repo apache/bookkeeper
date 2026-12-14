@@ -106,15 +106,10 @@ public class AuditorLedgerCheckerTest extends BookKeeperClusterTestCase {
     private List<Long> ledgerList;
 
     public AuditorLedgerCheckerTest()
-        throws IOException, KeeperException, InterruptedException,
-        CompatibilityException {
-        this("org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory");
-    }
-
-    AuditorLedgerCheckerTest(String ledgerManagerFactoryClass)
             throws IOException, KeeperException, InterruptedException,
             CompatibilityException {
         super(3);
+        String ledgerManagerFactoryClass = "org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory";
         LOG.info("Running test case using ledger manager : "
                 + ledgerManagerFactoryClass);
         this.digestType = DigestType.CRC32;

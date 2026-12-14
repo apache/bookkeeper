@@ -46,11 +46,8 @@ public class LedgerDeleteTest extends BookKeeperClusterTestCase {
     DigestType digestType;
 
     public LedgerDeleteTest() {
-        this("org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory");
-    }
-
-    LedgerDeleteTest(String ledgerManagerFactory) {
         super(1);
+        String ledgerManagerFactory = "org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory";
         LOG.info("Running test case using ledger manager : " + ledgerManagerFactory);
         this.digestType = DigestType.CRC32;
         // set ledger manager name

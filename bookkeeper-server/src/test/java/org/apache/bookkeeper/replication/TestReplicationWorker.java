@@ -129,11 +129,8 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
     private String zkLedgersRootPath;
 
     public TestReplicationWorker() {
-        this("org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory");
-    }
-
-    TestReplicationWorker(String ledgerManagerFactory) {
         super(3, 300);
+        String ledgerManagerFactory = "org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory";
         LOG.info("Running test case using ledger manager : "
                 + ledgerManagerFactory);
         // set ledger manager name

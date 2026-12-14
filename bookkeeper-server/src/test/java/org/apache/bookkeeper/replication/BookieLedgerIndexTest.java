@@ -67,13 +67,9 @@ public class BookieLedgerIndexTest extends BookKeeperClusterTestCase {
     private LedgerManager ledgerManager;
 
     public BookieLedgerIndexTest()
-        throws IOException, KeeperException, InterruptedException {
-        this("org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory");
-    }
-
-    BookieLedgerIndexTest(String ledgerManagerFactory)
             throws IOException, KeeperException, InterruptedException {
         super(3);
+        String ledgerManagerFactory = "org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory";
         LOG.info("Running test case using ledger manager : "
                 + ledgerManagerFactory);
         // set ledger manager name
