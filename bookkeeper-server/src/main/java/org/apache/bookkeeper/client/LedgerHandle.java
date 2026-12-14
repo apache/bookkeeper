@@ -800,16 +800,17 @@ public class LedgerHandle implements WriteHandle {
      */
     public void asyncBatchReadEntries(long startEntry, int maxCount, long maxSize, ReadCallback cb, Object ctx) {
         // Little sanity check
-        if (startEntry < 0 || startEntry > lastAddConfirmed) {
+        if (startEntry < 0 || startEntry > lastAddConfirmed || maxCount < 0) {
             log.error()
                     .attr("startEntry", startEntry)
+                    .attr("maxCount", maxCount)
                     .attr("lastAddConfirmed", lastAddConfirmed)
                     .log("IncorrectParameterException");
             cb.readComplete(BKException.Code.IncorrectParameterException, this, null, ctx);
             return;
         }
         if (notSupportBatchRead()) {
-            long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
+            long lastEntry = resolveBatchReadLastEntry(startEntry, maxCount);
             asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
         } else {
             asyncBatchReadEntriesInternal(startEntry, maxCount, maxSize, new ReadCallback() {
@@ -819,7 +820,7 @@ public class LedgerHandle implements WriteHandle {
                     // connection, then get the BookieHandleNotAvailableException.
                     if (rc == Code.BookieHandleNotAvailableException) {
                         notSupportBatch = true;
-                        long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
+                        long lastEntry = resolveBatchReadLastEntry(startEntry, maxCount);
                         asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
                     } else {
                         cb.readComplete(rc, lh, seq, ctx);
@@ -959,9 +960,10 @@ public class LedgerHandle implements WriteHandle {
     @Override
     public CompletableFuture<LedgerEntries> batchReadAsync(long startEntry, int maxCount, long maxSize) {
         // Little sanity check
-        if (startEntry < 0) {
+        if (startEntry < 0 || maxCount < 0) {
             log.error()
                     .attr("startEntry", startEntry)
+                    .attr("maxCount", maxCount)
                     .log("IncorrectParameterException");
             return FutureUtils.exception(new BKIncorrectParameterException());
         }
@@ -973,7 +975,7 @@ public class LedgerHandle implements WriteHandle {
             return FutureUtils.exception(new BKReadException());
         }
         if (notSupportBatchRead()) {
-            long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
+            long lastEntry = resolveBatchReadLastEntry(startEntry, maxCount);
             return readEntriesInternalAsync(startEntry, lastEntry, false);
         }
         CompletableFuture<LedgerEntries> future = new CompletableFuture<>();
@@ -984,7 +986,7 @@ public class LedgerHandle implements WriteHandle {
                         // connection, then get the BookieHandleNotAvailableException.
                         if (ex instanceof BKException.BKBookieHandleNotAvailableException) {
                             notSupportBatch = true;
-                            long lastEntry = Math.min(startEntry + maxCount - 1, lastAddConfirmed);
+                            long lastEntry = resolveBatchReadLastEntry(startEntry, maxCount);
                             readEntriesInternalAsync(startEntry, lastEntry, false).whenComplete((entries1, ex1) -> {
                                 if (ex1 != null) {
                                     future.completeExceptionally(ex1);
@@ -1062,6 +1064,14 @@ public class LedgerHandle implements WriteHandle {
             return;
         }
         future.completeExceptionally(BKException.create(Code.UnexpectedConditionException));
+    }
+
+    private long resolveBatchReadLastEntry(long startEntry, int maxCount) {
+        long lac = lastAddConfirmed;
+        if (maxCount == 0 || (long) maxCount - 1 >= lac - startEntry) {
+            return lac;
+        }
+        return startEntry + maxCount - 1;
     }
 
     private boolean notSupportBatchRead() {
