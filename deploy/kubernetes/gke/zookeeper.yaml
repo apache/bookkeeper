@@ -51,7 +51,7 @@ data:
   snap.retain: "3"
   purge.interval: "0"
 ---
-apiVersion: policy/v1beta1
+apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: zk-pdb
@@ -62,7 +62,7 @@ spec:
       component: zookeeper
   minAvailable: 2
 ---
-apiVersion: apps/v1beta1
+apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: zk
@@ -70,6 +70,11 @@ metadata:
     app: bookkeeper
     component: zookeeper
 spec:
+  selector:
+    matchLabels:
+      app: bookkeeper
+      component: zookeeper
+      cluster: bookkeeper-gke
   serviceName: zookeeper
   replicas: 3
   template:
