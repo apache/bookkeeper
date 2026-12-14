@@ -5,7 +5,7 @@ title: Deploying Apache BookKeeper on Kubernetes
 
 Apache BookKeeper can be easily deployed in [Kubernetes](https://kubernetes.io/) clusters. The managed clusters on [Google Container Engine](https://cloud.google.com/compute/) is the most convenient way.
 
-The deployment method shown in this guide relies on [YAML](http://yaml.org/) definitions for Kubernetes [resources](https://kubernetes.io/docs/resources-reference/v1.6/). The [`kubernetes`]({{site.github_master}}/deploy/kubernetes) subdirectory holds resource definitions for:
+The deployment method shown in this guide relies on [YAML](http://yaml.org/) definitions for Kubernetes [resources](https://kubernetes.io/docs/reference/kubernetes-api/). The [`kubernetes`]({{site.github_master}}/deploy/kubernetes) subdirectory holds resource definitions for:
 
 * A three-node ZooKeeper cluster
 * A BookKeeper cluster with a bookie runs on each node.
@@ -30,7 +30,7 @@ To get started, you'll need:
 
 You can create a new GKE cluster using the [`container clusters create`](https://cloud.google.com/sdk/gcloud/reference/container/clusters/create) command for `gcloud`. This command enables you to specify the number of nodes in the cluster, the machine types of those nodes, and more.
 
-As an example, we'll create a new GKE cluster for Kubernetes version [1.6.4](https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG.md#v164) in the [us-central1-a](https://cloud.google.com/compute/docs/regions-zones/regions-zones#available) zone. The cluster will be named `bookkeeper-gke-cluster` and will consist of three VMs, each using two locally attached SSDs and running on [n1-standard-8](https://cloud.google.com/compute/docs/machine-types) machines. These SSDs will be used by Bookie instances, one for the BookKeeper journal and the other for storing the actual data.
+As an example, we'll create a new GKE cluster in the [us-central1-a](https://cloud.google.com/compute/docs/regions-zones/regions-zones#available) zone. The cluster will be named `bookkeeper-gke-cluster` and will consist of three VMs, each using two locally attached SSDs and running on [n1-standard-8](https://cloud.google.com/compute/docs/machine-types) machines. These SSDs will be used by Bookie instances, one for the BookKeeper journal and the other for storing the actual data.
 
 ```bash
 $ gcloud config set compute/zone us-central1-a
@@ -38,8 +38,7 @@ $ gcloud config set project your-project-name
 $ gcloud container clusters create bookkeeper-gke-cluster \
   --machine-type=n1-standard-8 \
   --num-nodes=3 \
-  --local-ssd-count=2 \
-  --enable-kubernetes-alpha
+  --local-ssd-count=2
 ```
 
 By default, bookies will run on all the machines that have locally attached SSD disks. In this example, all of those machines will have two SSDs, but you can add different types of machines to the cluster later. You can control which machines host bookie servers using [labels](https://kubernetes.io/docs/concepts/overview/working-with-objects/labels).
@@ -117,7 +116,7 @@ Once ZooKeeper cluster is Running, you can then deploy the bookies. You can depl
 $ kubectl apply -f bookkeeper.yaml
 
 # deploy bookies in a stateful set
-$ kubectl apply -f bookkeeper.stateful.yaml
+$ kubectl apply -f bookkeeper.statefulset.yml
 ```
 
 You can check on the status of the Bookie pods for these components either in the Kubernetes Dashboard or using `kubectl`:
