@@ -21,8 +21,8 @@ package org.apache.bookkeeper.common.util;
 import static org.apache.bookkeeper.common.util.Backoff.Jitter.Type.DECORRELATED;
 import static org.apache.bookkeeper.common.util.Backoff.Jitter.Type.EQUAL;
 import static org.apache.bookkeeper.common.util.Backoff.Jitter.Type.EXPONENTIAL;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Iterator;
 import java.util.concurrent.ThreadLocalRandom;
@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link Backoff}.
@@ -42,8 +42,8 @@ public class TestBackoff {
         while (iter1.hasNext() && iter2.hasNext()) {
             T expectedValue = iter1.next();
             T actualValue = iter2.next();
-            assertEquals("Expected = " + expectedValue + ", Actual = " + actualValue,
-                expectedValue, actualValue);
+            assertEquals(expectedValue, actualValue,
+                "Expected = " + expectedValue + ", Actual = " + actualValue);
         }
         assertTrue(!iter1.hasNext() && !iter2.hasNext());
     }
@@ -201,8 +201,8 @@ public class TestBackoff {
                 .mapToLong(Long::longValue)
                 .max()
                 .getAsLong();
-        assertTrue("decorrelated jitter never grew past 2 * startMs (max observed = " + maxObserved + ")",
-                maxObserved >= 2 * startMs);
+        assertTrue(maxObserved >= 2 * startMs,
+                "decorrelated jitter never grew past 2 * startMs (max observed = " + maxObserved + ")");
     }
 
 }
