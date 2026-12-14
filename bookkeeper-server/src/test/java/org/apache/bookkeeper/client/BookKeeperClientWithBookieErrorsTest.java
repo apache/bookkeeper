@@ -43,8 +43,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Test the bookkeeper client with errors from Bookies.
  */
-public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTestCase {
-    private static final Logger LOG = LoggerFactory.getLogger(BookKeeperClientTestsWithBookieErrors.class);
+public class BookKeeperClientWithBookieErrorsTest extends BookKeeperClusterTestCase {
+    private static final Logger LOG = LoggerFactory.getLogger(BookKeeperClientWithBookieErrorsTest.class);
     private static final int NUM_BOOKIES = 3;
     // The amount of sleeptime to sleep in injectSleepWhileRead fault injection
     private final long sleepTime;
@@ -71,7 +71,7 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
     // Lock object for synchronizing injectCorruptData and faultInjections
     private static final Object lock = new Object();
 
-    public BookKeeperClientTestsWithBookieErrors() {
+    public BookKeeperClientWithBookieErrorsTest() {
         super(NUM_BOOKIES);
         baseConf.setLedgerStorageClass(MockSortedLedgerStorage.class.getName());
 
