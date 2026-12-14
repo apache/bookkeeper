@@ -19,15 +19,17 @@
  */
 package org.apache.bookkeeper.benchmark;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.client.BookKeeper;
 import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.net.BookieSocketAddress;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,7 +43,8 @@ public class TestBenchmark extends BookKeeperClusterTestCase {
         super(5);
     }
 
-    @Before
+    @BeforeEach
+    @Override
     public void setUp() throws Exception {
         baseConf.setLedgerManagerFactoryClassName("org.apache.bookkeeper.meta.FlatLedgerManagerFactory");
         baseClientConf.setLedgerManagerFactoryClassName("org.apache.bookkeeper.meta.FlatLedgerManagerFactory");
@@ -102,7 +105,7 @@ public class TestBenchmark extends BookKeeperClusterTestCase {
         Arrays.fill(data, (byte) 'x');
 
         long lastLedgerId = 0;
-        Assert.assertTrue("Thread should be running", t.isAlive());
+        assertTrue(t.isAlive(), "Thread should be running");
         for (int i = 0; i < 10; i++) {
             BookKeeper bk = new BookKeeper(zkUtil.getZooKeeperConnectString());
             LedgerHandle lh = bk.createLedger(BookKeeper.DigestType.CRC32, "benchPasswd".getBytes());
@@ -123,7 +126,7 @@ public class TestBenchmark extends BookKeeperClusterTestCase {
             Thread.sleep(100);
         }
 
-        Assert.assertFalse("Thread should be finished", t.isAlive());
+        assertFalse(t.isAlive(), "Thread should be finished");
 
         BenchReadThroughputLatency.main(new String[] {
                 "--zookeeper", zkUtil.getZooKeeperConnectString(),

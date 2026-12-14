@@ -17,10 +17,10 @@
  */
 package org.apache.bookkeeper.common.allocator.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -38,7 +38,7 @@ import org.apache.bookkeeper.common.allocator.ByteBufAllocatorWithOomHandler;
 import org.apache.bookkeeper.common.allocator.OutOfMemoryPolicy;
 import org.apache.bookkeeper.common.allocator.PoolingPolicy;
 import org.apache.bookkeeper.common.util.ShutdownUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -92,7 +92,7 @@ public class ByteBufAllocatorBuilderTest {
         assertEquals(outOfDirectMemException, receivedException.get());
     }
 
-    @Test()
+    @Test
     public void testOomExit() {
         ByteBufAllocator baseAlloc = mock(ByteBufAllocator.class);
         when(baseAlloc.directBuffer(anyInt(), anyInt())).thenThrow(outOfDirectMemException);
