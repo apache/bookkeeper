@@ -1592,6 +1592,15 @@ public class BookKeeper implements org.apache.bookkeeper.client.api.BookKeeper {
         if (metadataDriver != null) {
             this.metadataDriver.close();
         }
+        // Uninitialize the placement policy last, once the metadata driver no longer notifies it of bookie changes,
+        // so that it can release what it allocated in initialize(), as the EnsemblePlacementPolicy contract says.
+        if (placementPolicy != null) {
+            try {
+                placementPolicy.uninitalize();
+            } catch (RuntimeException e) {
+                log.warn().exception(e).log("Failed to uninitialize the ensemble placement policy");
+            }
+        }
     }
 
     @Override
