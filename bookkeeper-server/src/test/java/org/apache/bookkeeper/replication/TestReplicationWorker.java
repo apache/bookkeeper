@@ -22,13 +22,13 @@ package org.apache.bookkeeper.replication;
 import static org.apache.bookkeeper.replication.ReplicationStats.AUDITOR_SCOPE;
 import static org.apache.bookkeeper.replication.ReplicationStats.NUM_ENTRIES_UNABLE_TO_READ_FOR_REPLICATION;
 import static org.apache.bookkeeper.replication.ReplicationStats.REPLICATION_SCOPE;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.util.HashedWheelTimer;
 import java.io.IOException;
@@ -103,7 +103,9 @@ import org.apache.zookeeper.ZooKeeper;
 import org.apache.zookeeper.ZooKeeper.States;
 import org.apache.zookeeper.data.Stat;
 import org.awaitility.Awaitility;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -143,6 +145,7 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
         baseConf.setZkRetryBackoffStartMs(10);
     }
 
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -171,6 +174,7 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
         underReplicationManager = mFactory.newLedgerUnderreplicationManager();
     }
 
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         super.tearDown();
@@ -259,9 +263,9 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                     replicaToKill.toString());
             int counter = 30;
             while (counter-- > 0) {
-                assertTrue("Expecting that replication should not complete",
-                        ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh
-                                .getId(), basePath));
+                assertTrue(ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh
+                                .getId(), basePath),
+                        "Expecting that replication should not complete");
                 Thread.sleep(100);
             }
             // restart killed bookie
@@ -313,9 +317,9 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                     replicaToKill.toString());
             int counter = 10;
             while (counter-- > 0) {
-                assertTrue("Expecting that replication should not complete",
-                        ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh
-                                .getId(), basePath));
+                assertTrue(ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh
+                                .getId(), basePath),
+                        "Expecting that replication should not complete");
                 Thread.sleep(100);
             }
             // restart killed bookie
@@ -547,8 +551,9 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             verifyRecoveredLedgers(lh, 0, 9);
             lh = bkc.openLedgerNoRecovery(lh.getId(),
                     BookKeeper.DigestType.CRC32, TESTPASSWD);
-            assertFalse("Ledger must have been closed by RW", ClientUtil
-                    .isLedgerOpen(lh));
+            assertFalse(ClientUtil
+                    .isLedgerOpen(lh),
+                    "Ledger must have been closed by RW");
         } finally {
             rw.shutdown();
             underReplicationManager.close();
@@ -634,22 +639,22 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                  * since all the bookies containing the ledger entries are down
                  * replication wouldnt have succeeded.
                  */
-                assertTrue("Ledger: " + lh.getId() + " should be underreplicated",
-                        ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath));
+                assertTrue(ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath),
+                        "Ledger: " + lh.getId() + " should be underreplicated");
 
                 // the number of failed attempts should have increased.
                 int rw1CurFailedAttemptsCount = rw1.replicationFailedLedgers.get(lh.getId()).get();
                 assertTrue(
+                        rw1CurFailedAttemptsCount >= rw1PrevFailedAttemptsCount,
                         "The current number of failed attempts: " + rw1CurFailedAttemptsCount
-                                + " should be greater than or equal to previous value: " + rw1PrevFailedAttemptsCount,
-                        rw1CurFailedAttemptsCount >= rw1PrevFailedAttemptsCount);
+                                + " should be greater than or equal to previous value: " + rw1PrevFailedAttemptsCount);
                 rw1PrevFailedAttemptsCount = rw1CurFailedAttemptsCount;
 
                 int rw2CurFailedAttemptsCount = rw2.replicationFailedLedgers.get(lh.getId()).get();
                 assertTrue(
+                        rw2CurFailedAttemptsCount >= rw2PrevFailedAttemptsCount,
                         "The current number of failed attempts: " + rw2CurFailedAttemptsCount
-                                + " should be greater than or equal to previous value: " + rw2PrevFailedAttemptsCount,
-                        rw2CurFailedAttemptsCount >= rw2PrevFailedAttemptsCount);
+                                + " should be greater than or equal to previous value: " + rw2PrevFailedAttemptsCount);
                 rw2PrevFailedAttemptsCount = rw2CurFailedAttemptsCount;
 
                 Thread.sleep(50);
@@ -675,10 +680,12 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             Thread.sleep(2000);
             // now since the ledger is replicated, number of failed attempts
             // counter shouldn't be increased even after sleeping for sometime.
-            assertEquals("rw1 failedattempts", rw1PrevFailedAttemptsCount,
-                    rw1.replicationFailedLedgers.get(lh.getId()).get());
-            assertEquals("rw2 failed attempts ", rw2PrevFailedAttemptsCount,
-                    rw2.replicationFailedLedgers.get(lh.getId()).get());
+            assertEquals(rw1PrevFailedAttemptsCount,
+                    rw1.replicationFailedLedgers.get(lh.getId()).get(),
+                    "rw1 failedattempts");
+            assertEquals(rw2PrevFailedAttemptsCount,
+                    rw2.replicationFailedLedgers.get(lh.getId()).get(),
+                    "rw2 failed attempts ");
 
             /*
              * Since these entries are eventually available, and replication has
@@ -688,11 +695,11 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             int rw1UnableToReadEntriesForReplication = rw1.unableToReadEntriesForReplication.get(lh.getId()).size();
             int rw2UnableToReadEntriesForReplication = rw2.unableToReadEntriesForReplication.get(lh.getId()).size();
             assertTrue(
+                    (rw1UnableToReadEntriesForReplication == 0)
+                            || (rw2UnableToReadEntriesForReplication == 0),
                     "unableToReadEntriesForReplication in RW1: " + rw1UnableToReadEntriesForReplication
                             + " in RW2: "
-                            + rw2UnableToReadEntriesForReplication,
-                    (rw1UnableToReadEntriesForReplication == 0)
-                            || (rw2UnableToReadEntriesForReplication == 0));
+                            + rw2UnableToReadEntriesForReplication);
         } finally {
             rw1.shutdown();
             rw2.shutdown();
@@ -793,8 +800,8 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
              * since all the bookies containing the ledger entries are down
              * replication wouldn't have succeeded.
              */
-            assertTrue("Ledger: " + lh.getId() + " should be underreplicated",
-                    ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath));
+            assertTrue(ReplicationTestUtil.isLedgerInUnderReplication(zkc, lh.getId(), basePath),
+                    "Ledger: " + lh.getId() + " should be underreplicated");
 
             /*
              * since RW failed 'numOfAttemptsToWaitFor' number of times, we
@@ -806,8 +813,8 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             for (int i = 0; i < ((numOfAttemptsToWaitFor - 1)); i++) {
                 long expectedDelayValue = Math.min(lockReleaseOfFailedLedgerGracePeriod,
                         baseBackoffForLockReleaseOfFailedLedger * (1 << i));
-                assertEquals("RW1 delayperiod", (Long) expectedDelayValue, rw1DelayReplicationPeriods.get(i));
-                assertEquals("RW2 delayperiod", (Long) expectedDelayValue, rw2DelayReplicationPeriods.get(i));
+                assertEquals((Long) expectedDelayValue, rw1DelayReplicationPeriods.get(i), "RW1 delayperiod");
+                assertEquals((Long) expectedDelayValue, rw2DelayReplicationPeriods.get(i), "RW2 delayperiod");
             }
 
             /*
@@ -817,19 +824,23 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
              * should be just 'numOfEntries', though RW failed to replicate
              * multiple times.
              */
-            assertEquals("numEntriesUnableToReadForReplication for RW1", Long.valueOf((long) numOfEntries),
-                    numEntriesUnableToReadForReplication1.get());
-            assertEquals("numEntriesUnableToReadForReplication for RW2", Long.valueOf((long) numOfEntries),
-                    numEntriesUnableToReadForReplication2.get());
+            assertEquals(Long.valueOf((long) numOfEntries),
+                    numEntriesUnableToReadForReplication1.get(),
+                    "numEntriesUnableToReadForReplication for RW1");
+            assertEquals(Long.valueOf((long) numOfEntries),
+                    numEntriesUnableToReadForReplication2.get(),
+                    "numEntriesUnableToReadForReplication for RW2");
 
             /*
              * Since these entries are unavailable,
              * unableToReadEntriesForReplication should be of size numOfEntries.
              */
-            assertEquals("RW1 unabletoreadentries", numOfEntries,
-                    rw1.unableToReadEntriesForReplication.get(lh.getId()).size());
-            assertEquals("RW2 unabletoreadentries", numOfEntries,
-                    rw2.unableToReadEntriesForReplication.get(lh.getId()).size());
+            assertEquals(numOfEntries,
+                    rw1.unableToReadEntriesForReplication.get(lh.getId()).size(),
+                    "RW1 unabletoreadentries");
+            assertEquals(numOfEntries,
+                    rw2.unableToReadEntriesForReplication.get(lh.getId()).size(),
+                    "RW2 unabletoreadentries");
         } finally {
             rw1.shutdown();
             rw2.shutdown();
@@ -896,8 +907,9 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                     BookKeeper.DigestType.CRC32, TESTPASSWD);
 
             // Ledger should be still in open state
-            assertTrue("Ledger must have been closed by RW", ClientUtil
-                    .isLedgerOpen(lh));
+            assertTrue(ClientUtil
+                    .isLedgerOpen(lh),
+                    "Ledger must have been closed by RW");
         } finally {
             rw.shutdown();
             underReplicationManager.close();
@@ -923,14 +935,14 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                 }
                 Thread.sleep(1000);
             }
-            assertTrue("Replication worker should be running", rw.isRunning());
+            assertTrue(rw.isRunning(), "Replication worker should be running");
 
             stopZKCluster();
             // ZK is down for shorter period than reconnect timeout
             Thread.sleep(1000);
             startZKCluster();
 
-            assertTrue("Replication worker should not shutdown", rw.isRunning());
+            assertTrue(rw.isRunning(), "Replication worker should not shutdown");
         }
     }
 
@@ -981,8 +993,8 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             }
             Thread.sleep(1000);
         }
-        assertFalse("Replication worker should NOT be running", rw.isRunning());
-        assertFalse("Auditor should NOT be running", auditor.isRunning());
+        assertFalse(rw.isRunning(), "Replication worker should NOT be running");
+        assertFalse(auditor.isRunning(), "Auditor should NOT be running");
     }
 
     private void killAllBookies(LedgerHandle lh, BookieId excludeBK)
@@ -1006,7 +1018,7 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                 BookKeeper.DigestType.CRC32, TESTPASSWD);
         Enumeration<LedgerEntry> entries = lhs.readEntries(startEntryId,
                 endEntryId);
-        assertTrue("Should have the elements", entries.hasMoreElements());
+        assertTrue(entries.hasMoreElements(), "Should have the elements");
         while (entries.hasMoreElements()) {
             LedgerEntry entry = entries.nextElement();
             assertEquals("TestReplicationWorker", new String(entry.getEntry()));
@@ -1108,8 +1120,9 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
         MockZooKeeperClient zkFaultInjectionWrapper = new MockZooKeeperClient(zkUtil.getZooKeeperConnectString(),
                 zkSessionTimeOut, zooKeeperWatcherBase);
         zkFaultInjectionWrapper.waitForConnection();
-        assertEquals("zkFaultInjectionWrapper should be in connected state", States.CONNECTED,
-                zkFaultInjectionWrapper.getState());
+        assertEquals(States.CONNECTED,
+                zkFaultInjectionWrapper.getState(),
+                "zkFaultInjectionWrapper should be in connected state");
         long oldZkInstanceSessionId = zkFaultInjectionWrapper.getSessionId();
 
         /*
@@ -1138,10 +1151,12 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             }
             Thread.sleep(200);
         }
-        assertEquals("zkFaultInjectionWrapper should be in connected state", States.CONNECTED,
-                zkFaultInjectionWrapper.getState());
-        assertNotEquals("Session Id of old and new ZK instance should be different", oldZkInstanceSessionId,
-                zkFaultInjectionWrapper.getSessionId());
+        assertEquals(States.CONNECTED,
+                zkFaultInjectionWrapper.getState(),
+                "zkFaultInjectionWrapper should be in connected state");
+        assertNotEquals(oldZkInstanceSessionId,
+                zkFaultInjectionWrapper.getSessionId(),
+                "Session Id of old and new ZK instance should be different");
 
         /*
          * Kill a Bookie, so that ledger becomes underreplicated. Since totally
@@ -1165,7 +1180,7 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                 LOG.info("Waiting for the RW to start...");
                 Thread.sleep(500);
             }
-            assertTrue("RW should be running", rw.isRunning());
+            assertTrue(rw.isRunning(), "RW should be running");
 
             /*
              * Since Auditor is not running, ledger needs to be marked
@@ -1209,11 +1224,13 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
              * as described earlier, numOfTimes setDataFailed should be 1 and
              * numOfTimes deleteFailed should be 2
              */
-            assertEquals("NumOfTimesSetDataFailed", 1,
-                    zkFaultInjectionWrapper.getNumOfTimesSetDataFailed());
-            assertEquals("NumOfTimesDeleteFailed", 2,
-                    zkFaultInjectionWrapper.getNumOfTimesDeleteFailed());
-            assertFalse("RW should be shutdown", rw.isRunning());
+            assertEquals(1,
+                    zkFaultInjectionWrapper.getNumOfTimesSetDataFailed(),
+                    "NumOfTimesSetDataFailed");
+            assertEquals(2,
+                    zkFaultInjectionWrapper.getNumOfTimesDeleteFailed(),
+                    "NumOfTimesDeleteFailed");
+            assertFalse(rw.isRunning(), "RW should be shutdown");
         } finally {
             rw.shutdown();
             zkFaultInjectionWrapper.close();
@@ -1271,22 +1288,27 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                 final Counter numNotAdheringPlacementLedgersCounter = statsLogger
                         .getCounter(ReplicationStats.NUM_NOT_ADHERING_PLACEMENT_LEDGERS_REPLICATED);
 
-                assertEquals("NUM_DEFER_LEDGER_LOCK_RELEASE_OF_FAILED_LEDGER",
-                        1, numDeferLedgerLockReleaseOfFailedLedgerCounter.get().longValue());
+                assertEquals(1,
+                        numDeferLedgerLockReleaseOfFailedLedgerCounter.get().longValue(),
+                        "NUM_DEFER_LEDGER_LOCK_RELEASE_OF_FAILED_LEDGER");
 
                 if (first) {
                     assertFalse((boolean) result);
-                    assertEquals("NUM_FULL_OR_PARTIAL_LEDGERS_REPLICATED",
-                            0, numLedgersReplicatedCounter.get().longValue());
-                    assertEquals("NUM_NOT_ADHERING_PLACEMENT_LEDGERS_REPLICATED",
-                            0, numNotAdheringPlacementLedgersCounter.get().longValue());
+                    assertEquals(0,
+                            numLedgersReplicatedCounter.get().longValue(),
+                            "NUM_FULL_OR_PARTIAL_LEDGERS_REPLICATED");
+                    assertEquals(0,
+                            numNotAdheringPlacementLedgersCounter.get().longValue(),
+                            "NUM_NOT_ADHERING_PLACEMENT_LEDGERS_REPLICATED");
 
                 } else {
                     assertTrue((boolean) result);
-                    assertEquals("NUM_FULL_OR_PARTIAL_LEDGERS_REPLICATED",
-                            1, numLedgersReplicatedCounter.get().longValue());
-                    assertEquals("NUM_NOT_ADHERING_PLACEMENT_LEDGERS_REPLICATED",
-                            1, numNotAdheringPlacementLedgersCounter.get().longValue());
+                    assertEquals(1,
+                            numLedgersReplicatedCounter.get().longValue(),
+                            "NUM_FULL_OR_PARTIAL_LEDGERS_REPLICATED");
+                    assertEquals(1,
+                            numNotAdheringPlacementLedgersCounter.get().longValue(),
+                            "NUM_NOT_ADHERING_PLACEMENT_LEDGERS_REPLICATED");
                 }
             } catch (Exception e) {
                 throw new RuntimeException(e);
@@ -1349,12 +1371,14 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
             TestStatsLogger statsLogger = startAuditorAndWaitForPlacementPolicyCheck(servConf, auditorRef);
             Gauge<? extends Number> ledgersNotAdheringToPlacementPolicyGuage = statsLogger
                     .getGauge(ReplicationStats.NUM_LEDGERS_NOT_ADHERING_TO_PLACEMENT_POLICY);
-            assertEquals("NUM_LEDGERS_NOT_ADHERING_TO_PLACEMENT_POLICY guage value",
-                    1, ledgersNotAdheringToPlacementPolicyGuage.getSample());
+            assertEquals(1,
+                    ledgersNotAdheringToPlacementPolicyGuage.getSample(),
+                    "NUM_LEDGERS_NOT_ADHERING_TO_PLACEMENT_POLICY guage value");
             Gauge<? extends Number> ledgersSoftlyAdheringToPlacementPolicyGuage = statsLogger
                     .getGauge(ReplicationStats.NUM_LEDGERS_SOFTLY_ADHERING_TO_PLACEMENT_POLICY);
-            assertEquals("NUM_LEDGERS_SOFTLY_ADHERING_TO_PLACEMENT_POLICY guage value",
-                    0, ledgersSoftlyAdheringToPlacementPolicyGuage.getSample());
+            assertEquals(0,
+                    ledgersSoftlyAdheringToPlacementPolicyGuage.getSample(),
+                    "NUM_LEDGERS_SOFTLY_ADHERING_TO_PLACEMENT_POLICY guage value");
         } finally {
             Auditor auditor = auditorRef.getValue();
             if (auditor != null) {
@@ -1470,23 +1494,25 @@ public class TestReplicationWorker extends BookKeeperClusterTestCase {
                 BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false, statsLogger, null);
         auditorRef.setValue(auditor);
         CountDownLatch latch = auditor.getLatch();
-        assertEquals("PLACEMENT_POLICY_CHECK_TIME SuccessCount", 0,
-                placementPolicyCheckStatsLogger.getSuccessCount());
+        assertEquals(0,
+                placementPolicyCheckStatsLogger.getSuccessCount(),
+                "PLACEMENT_POLICY_CHECK_TIME SuccessCount");
         urm.setPlacementPolicyCheckCTime(-1);
         auditor.start();
         /*
          * since placementPolicyCheckCTime is set to -1, placementPolicyCheck should be
          * scheduled to run with no initialdelay
          */
-        assertTrue("placementPolicyCheck should have executed", latch.await(20, TimeUnit.SECONDS));
+        assertTrue(latch.await(20, TimeUnit.SECONDS), "placementPolicyCheck should have executed");
         for (int i = 0; i < 20; i++) {
             Thread.sleep(100);
             if (placementPolicyCheckStatsLogger.getSuccessCount() >= 1) {
                 break;
             }
         }
-        assertEquals("PLACEMENT_POLICY_CHECK_TIME SuccessCount", 1,
-                placementPolicyCheckStatsLogger.getSuccessCount());
+        assertEquals(1,
+                placementPolicyCheckStatsLogger.getSuccessCount(),
+                "PLACEMENT_POLICY_CHECK_TIME SuccessCount");
         return statsLogger;
     }
 }
