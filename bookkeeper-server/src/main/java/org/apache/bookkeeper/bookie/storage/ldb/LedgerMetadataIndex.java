@@ -136,7 +136,7 @@ public class LedgerMetadataIndex implements Closeable {
         }
     }
 
-    public void delete(long ledgerId) throws IOException {
+    public synchronized void delete(long ledgerId) throws IOException {
         ReentrantLock lock = lockForLedger(ledgerId);
         lock.lock();
         try {
@@ -285,7 +285,7 @@ public class LedgerMetadataIndex implements Closeable {
     /**
      * Flushes all pending changes.
      */
-    public void flush() throws IOException {
+    public synchronized void flush() throws IOException {
         if (pendingLedgersUpdates.isEmpty()) {
             return;
         }
@@ -294,10 +294,13 @@ public class LedgerMetadataIndex implements Closeable {
 
         try {
             int updatedLedgers = 0;
-            Entry<Long, LedgerData> entry;
-            while ((entry = pendingLedgersUpdates.poll()) != null) {
+            // Only flush and delete remove updates, both under this monitor. Writers
+            // can still append while we persist the current queue prefix.
+            for (Entry<Long, LedgerData> entry : pendingLedgersUpdates) {
                 key.set(entry.getKey());
-                byte[] value = entry.getValue().toByteArray();
+                // Some LightProto versions advance the reader indices of bytes fields
+                // during serialization. Keep the original intact for the next attempt.
+                byte[] value = new LedgerData().copyFrom(entry.getValue()).toByteArray();
                 ledgersDb.put(key.array, value);
                 ++updatedLedgers;
             }
@@ -305,12 +308,17 @@ public class LedgerMetadataIndex implements Closeable {
             log.debug().attr("updatedLedgers", updatedLedgers).log("Persisting updates to ledgers");
 
             ledgersDb.sync();
+
+            // Leave the entire prefix in order for retry if either put or sync fails.
+            for (int i = 0; i < updatedLedgers; i++) {
+                pendingLedgersUpdates.remove();
+            }
         } finally {
             key.recycle();
         }
     }
 
-    public void removeDeletedLedgers() throws IOException {
+    public synchronized void removeDeletedLedgers() throws IOException {
         if (pendingDeletedLedgers.isEmpty()) {
             return;
         }
