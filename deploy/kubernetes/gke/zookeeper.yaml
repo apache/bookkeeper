@@ -130,7 +130,7 @@ spec:
           valueFrom:
             configMapKeyRef:
                 name: zk-cm
-                key: tick
+                key: sync
         - name : ZK_MAX_CLIENT_CNXNS
           valueFrom:
             configMapKeyRef:
