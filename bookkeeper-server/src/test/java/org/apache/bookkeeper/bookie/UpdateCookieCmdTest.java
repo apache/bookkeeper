@@ -37,8 +37,10 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.zookeeper.KeeperException;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,6 +60,7 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
         useUUIDasBookieId = false;
     }
 
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -73,6 +76,7 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
         validation.checkCookies(Main.storageDirectoriesFromConf(conf));
     }
 
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         super.tearDown();
@@ -168,11 +172,11 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
         conf.setUseHostNameAsBookieID(true); // sets to hostname
         bkShell.setConf(conf);
         String[] argv = new String[] { "updatecookie", "-b", "hostname" };
-        Assert.assertEquals("Failed to return the error code!", 0, bkShell.run(argv));
+        Assertions.assertEquals(0, bkShell.run(argv), "Failed to return the error code!");
 
         conf.setUseHostNameAsBookieID(true);
         cookie = Cookie.readFromRegistrationManager(rm, conf).getValue();
-        Assert.assertFalse("Cookie has created with IP!", cookie.isBookieHostCreatedFromIp());
+        Assertions.assertFalse(cookie.isBookieHostCreatedFromIp(), "Cookie has created with IP!");
         // ensure the old cookie is deleted
         verifyCookieInZooKeeper(conf, 1);
     }
@@ -192,15 +196,15 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
     public void testWhenNoCookieExists() throws Exception {
         String zkCookiePath = ZKMetadataDriverBase.resolveZkLedgersRootPath(conf)
             + "/" + COOKIE_NODE + "/" + BookieImpl.getBookieAddress(conf);
-        Assert.assertNotNull("Cookie path doesn't still exists!", zkc.exists(zkCookiePath, false));
+        Assertions.assertNotNull(zkc.exists(zkCookiePath, false), "Cookie path doesn't still exists!");
         zkc.delete(zkCookiePath, -1);
-        Assert.assertNull("Cookie path still exists!", zkc.exists(zkCookiePath, false));
+        Assertions.assertNull(zkc.exists(zkCookiePath, false), "Cookie path still exists!");
 
         BookieShell bkShell = new BookieShell();
         conf.setUseHostNameAsBookieID(true);
         bkShell.setConf(conf);
         String[] argv = new String[] { "updatecookie", "-b", "hostname" };
-        Assert.assertEquals("Failed to return the error code!", -1, bkShell.run(argv));
+        Assertions.assertEquals(-1, bkShell.run(argv), "Failed to return the error code!");
     }
 
     private void verifyCookieInZooKeeper(ServerConfiguration conf, int expectedCount) throws KeeperException,
@@ -208,7 +212,7 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
         List<String> cookies;
         String bookieCookiePath1 = ZKMetadataDriverBase.resolveZkLedgersRootPath(conf) + "/" + COOKIE_NODE;
         cookies = zkc.getChildren(bookieCookiePath1, false);
-        Assert.assertEquals("Wrongly updated the cookie!", expectedCount, cookies.size());
+        Assertions.assertEquals(expectedCount, cookies.size(), "Wrongly updated the cookie!");
     }
 
     private void updateCookie(String option, String optionVal, boolean useHostNameAsBookieID) throws Exception {
@@ -220,7 +224,7 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
         conf.setUseHostNameAsBookieID(!useHostNameAsBookieID);
         Cookie cookie = Cookie.readFromRegistrationManager(rm, conf).getValue();
         final boolean previousBookieID = cookie.isBookieHostCreatedFromIp();
-        Assert.assertEquals("Wrong cookie!", useHostNameAsBookieID, previousBookieID);
+        Assertions.assertEquals(useHostNameAsBookieID, previousBookieID, "Wrong cookie!");
 
         LOG.info("Perform updatecookie command");
         ServerConfiguration newconf = new ServerConfiguration(conf);
@@ -229,13 +233,13 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
         BookieShell bkShell = new BookieShell();
         bkShell.setConf(newconf);
         String[] argv = new String[] { "updatecookie", option, optionVal };
-        Assert.assertEquals("Failed to return exit code!", 0, bkShell.run(argv));
+        Assertions.assertEquals(0, bkShell.run(argv), "Failed to return exit code!");
 
         newconf.setUseHostNameAsBookieID(useHostNameAsBookieID);
         newconf.setUseShortHostName(useShortHostName);
         cookie = Cookie.readFromRegistrationManager(rm, newconf).getValue();
-        Assert.assertEquals("Wrongly updated cookie!", previousBookieID, !cookie.isBookieHostCreatedFromIp());
-        Assert.assertEquals("Wrongly updated cookie!", useHostNameAsBookieID, !cookie.isBookieHostCreatedFromIp());
+        Assertions.assertEquals(previousBookieID, !cookie.isBookieHostCreatedFromIp(), "Wrongly updated cookie!");
+        Assertions.assertEquals(useHostNameAsBookieID, !cookie.isBookieHostCreatedFromIp(), "Wrongly updated cookie!");
         verifyCookieInZooKeeper(newconf, 1);
 
         for (File journalDir : conf.getJournalDirs()) {
@@ -256,6 +260,6 @@ public class UpdateCookieCmdTest extends BookKeeperClusterTestCase {
         BookieShell bkShell = new BookieShell();
         bkShell.setConf(conf);
 
-        Assert.assertEquals("Failed to return exit code!", exitCode, bkShell.run(argv));
+        Assertions.assertEquals(exitCode, bkShell.run(argv), "Failed to return exit code!");
     }
 }
