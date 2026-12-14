@@ -342,25 +342,43 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
     @Override
     public void shutdown() throws InterruptedException {
+        boolean interrupted = false;
+
         try {
             flush();
-
-            gcThread.shutdown();
-            entryLogger.close();
-
-            cleanupExecutor.shutdown();
-            cleanupExecutor.awaitTermination(1, TimeUnit.SECONDS);
-
-            ledgerIndex.close();
-            entryLocationIndex.close();
-
-            writeCache.close();
-            writeCacheBeingFlushed.close();
-            readCache.close();
-            executor.shutdown();
-
         } catch (IOException e) {
-            log.error().exception(e).log("Error closing db storage");
+            log.error().exception(e).log("Error flushing db storage on shutdown");
+        }
+
+        gcThread.shutdown();
+        closeQuietly("entryLogger", entryLogger);
+
+        cleanupExecutor.shutdown();
+        try {
+            if (!cleanupExecutor.awaitTermination(1, TimeUnit.SECONDS)) {
+                log.warn().log("Cleanup executor did not terminate within 1s, closing resources anyway");
+            }
+        } catch (InterruptedException ie) {
+            interrupted = true;
+        }
+
+        closeQuietly("ledgerIndex", ledgerIndex);
+        closeQuietly("entryLocationIndex", entryLocationIndex);
+        closeQuietly("writeCache", writeCache);
+        closeQuietly("writeCacheBeingFlushed", writeCacheBeingFlushed);
+        closeQuietly("readCache", readCache);
+        executor.shutdown();
+
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void closeQuietly(String what, AutoCloseable resource) {
+        try {
+            resource.close();
+        } catch (Exception e) {
+            log.warn().exception(e).attr("resource", what).log("Failed to close resource on shutdown");
         }
     }
 
