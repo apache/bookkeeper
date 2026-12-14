@@ -165,10 +165,10 @@ spec:
                 requiredDuringSchedulingIgnoredDuringExecution:
                   - labelSelector:
                       matchExpressions:
-                        - key: "app"
+                        - key: "component"
                           operator: In
                           values: 
-                            - bookkeeper
+                            - bookkeeper-replication
                     topologyKey: "kubernetes.io/hostname"
             containers:
               - name: replication-worker
