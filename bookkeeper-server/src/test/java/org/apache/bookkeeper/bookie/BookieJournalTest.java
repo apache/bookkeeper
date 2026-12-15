@@ -41,12 +41,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.Journal.LastLogMark;
 import org.apache.bookkeeper.client.ClientUtil;
 import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
+import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.io.FileUtils;
 import org.junit.After;
@@ -962,6 +964,93 @@ public class BookieJournalTest {
         b.shutdown();
     }
 
+    /**
+     * Journal#shutdown() joins the force write thread. If the shutdown thread is
+     * interrupted during that join, the remaining release steps (running = false,
+     * interruptThread(), joinThread()) must still run and the interrupt flag must
+     * be restored at the end, instead of being skipped and leaving the journal
+     * half shut down.
+     */
+    @Test
+    public void testShutdownStillReleasesWhenInterruptedDuringForceWriteThreadWait()
+            throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        File ledgerDir = createTempDir("bookie", "ledger");
+
+        ServerConfiguration conf = new ServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath());
+        conf.setLedgerDirNames(new String[] { ledgerDir.getPath() });
+
+        DiskChecker diskChecker = new DiskChecker(conf.getDiskUsageThreshold(),
+                conf.getDiskUsageWarnThreshold());
+        LedgerDirsManager ledgerDirsManager = new LedgerDirsManager(conf, conf.getLedgerDirs(),
+                diskChecker);
+
+        RecordingJournal journal = new RecordingJournal(0, journalDir, conf, ledgerDirsManager);
+        journal.start();
+
+        // Wait until the force write thread is running, so that the join inside
+        // shutdown() waits for a started thread and the interrupt hits it.
+        Thread forceWriteThread = journal.forceWriteThread;
+        long deadline = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(30);
+        while (!forceWriteThread.isAlive()) {
+            if (System.currentTimeMillis() > deadline) {
+                fail("The force write thread did not start in time");
+            }
+            Thread.sleep(10);
+        }
+
+        // Interrupt the thread that runs shutdown(), like an external interrupt of
+        // the bookie shutdown thread would do. forceWriteThread.shutdown() joins
+        // the force write thread, so the join throws InterruptedException.
+        Thread.currentThread().interrupt();
+        journal.shutdown();
+
+        // Read and clear the interrupt flag, so that the waits below are not
+        // interrupted.
+        boolean interruptFlagRestored = Thread.interrupted();
+
+        assertFalse("Journal#shutdown() must set running to false even when "
+                        + "forceWriteThread.shutdown() was interrupted",
+                journal.running);
+        assertTrue("Journal#shutdown() must still call joinThread() when "
+                        + "forceWriteThread.shutdown() was interrupted",
+                journal.joinCalled);
+        assertTrue("Journal#shutdown() must restore the interrupt flag",
+                interruptFlagRestored);
+
+        // The journal thread must be released too: shutdown() interrupts it
+        // (interruptThread()) and waits for it (joinThread()).
+        Thread journalThreadWaiter = new Thread(() -> {
+            try {
+                journal.joinThread();
+            } catch (InterruptedException e) {
+                // The journal thread did not exit; the assertion below reports it.
+            }
+        }, "journal-thread-waiter");
+        journalThreadWaiter.setDaemon(true);
+        journalThreadWaiter.start();
+        journalThreadWaiter.join(TimeUnit.SECONDS.toMillis(30));
+        assertFalse("The journal thread is still running after Journal#shutdown() "
+                        + "returned",
+                journalThreadWaiter.isAlive());
+    }
+
+    static class RecordingJournal extends Journal {
+
+        volatile boolean joinCalled;
+
+        RecordingJournal(int journalIndex, File journalDirectory, ServerConfiguration conf,
+                LedgerDirsManager ledgerDirsManager) {
+            super(journalIndex, journalDirectory, conf, ledgerDirsManager);
+        }
+
+        @Override
+        public void joinThread() throws InterruptedException {
+            joinCalled = true;
+            super.joinThread();
+        }
+    }
 
     static class DummyJournalScan implements Journal.JournalScanner {
 

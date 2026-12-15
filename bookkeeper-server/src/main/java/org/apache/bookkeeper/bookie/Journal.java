@@ -1286,12 +1286,24 @@ public class Journal implements CheckpointSource {
                 fileChannelProvider.close();
             }
 
-            forceWriteThread.shutdown();
+            // An interrupt while waiting for the force write thread must not skip the release of the
+            // journal thread: remember it, run the remaining steps and restore the interrupt flag
+            // at the end.
+            boolean interrupted = false;
+            try {
+                forceWriteThread.shutdown();
+            } catch (InterruptedException ie) {
+                interrupted = true;
+                log.warn().exception(ie).log("Interrupted while shutting down the force write thread");
+            }
 
             running = false;
             this.interruptThread();
             this.joinThread();
             log.info("Finished Shutting down Journal thread");
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         } catch (IOException | InterruptedException ie) {
             Thread.currentThread().interrupt();
             log.warn().exception(ie).log("Interrupted during shutting down journal");
