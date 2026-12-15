@@ -326,7 +326,9 @@ public class DLFileSystem extends FileSystem {
         try (DistributedLogManager dlm = namespace.openLog(logName)) {
             endPos = dlm.getLastTxId();
         } catch (LogNotFoundException e) {
-            throw new FileNotFoundException(path.toString());
+            FileNotFoundException fnfe = new FileNotFoundException(path.toString());
+            fnfe.initCause(e);
+            throw fnfe;
         } catch (LogEmptyException e) {
             endPos = 0L;
         }

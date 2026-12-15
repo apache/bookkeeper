@@ -150,6 +150,29 @@ public class TestDLFileSystem extends TestDLFSBase {
     }
 
     @Test
+    public void testGetFileStatusLogNotFoundPreservesCauseAndCloseFailure() throws Exception {
+        Namespace namespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        LogNotFoundException notFound = new LogNotFoundException("log not found");
+        IOException closeError = new IOException("close failed");
+        when(namespace.logExists("gone-log")).thenReturn(true);
+        when(namespace.openLog("gone-log")).thenReturn(dlm);
+        when(dlm.getLastTxId()).thenThrow(notFound);
+        doThrow(closeError).when(dlm).close();
+
+        try {
+            fileSystemWithNamespace(namespace).getFileStatus(new Path("/gone-log"));
+            fail("expected FileNotFoundException");
+        } catch (FileNotFoundException expected) {
+            assertEquals("/gone-log", expected.getMessage());
+            assertSame(notFound, expected.getCause());
+            assertEquals(1, expected.getCause().getSuppressed().length);
+            assertSame(closeError, expected.getCause().getSuppressed()[0]);
+        }
+        verify(dlm).close();
+    }
+
+    @Test
     public void testBasicIO() throws Exception {
         Path path = new Path("/path/to/" + runtime.getMethodName());
 
