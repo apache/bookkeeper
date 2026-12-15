@@ -1973,4 +1973,40 @@ public class DefaultEntryLogTest {
         }
     }
 
+    /**
+     * maxSaneEntrySize is only an estimate of the largest entry, so an entry slightly above it
+     * (but not above the netty frame size, which bounds what the write path accepts) must still
+     * be readable, while a size above the frame size must be rejected before any allocation.
+     */
+    @Test
+    public void testReadEntryAboveMaxSaneEntrySizeButWithinFrameSize() throws Exception {
+        int frameSize = conf.getNettyMaxFrameSizeBytes();
+        int length = frameSize - 500 + 1;
+        ByteBuf entry = generateEntry(1, 1, length);
+        long location = entryLogger.addEntry(1L, entry.nioBuffer());
+        entryLogger.flush();
+
+        ByteBuf read = entryLogger.readEntry(1L, 1L, location);
+        try {
+            assertEquals(entry, read);
+        } finally {
+            read.release();
+        }
+
+        long entryLogId = DefaultEntryLogger.logIdForOffset(location);
+        long pos = DefaultEntryLogger.posForOffset(location);
+        File logFile = new File(curDir, Long.toHexString(entryLogId) + ".log");
+        try (RandomAccessFile raf = new RandomAccessFile(logFile, "rw")) {
+            raf.seek(pos - 4);
+            raf.writeInt(frameSize + 1);
+        }
+        try {
+            entryLogger.readEntry(1L, 1L, location).release();
+            fail("readEntry accepted an entry size above the netty frame size");
+        } catch (IOException e) {
+            assertInstanceOf(DefaultEntryLogger.EntryLookupException.InvalidEntryLengthException.class,
+                    e.getCause());
+        }
+    }
+
 }
