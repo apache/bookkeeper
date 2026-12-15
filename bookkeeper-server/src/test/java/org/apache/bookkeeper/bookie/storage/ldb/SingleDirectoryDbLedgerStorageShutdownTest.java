@@ -23,6 +23,7 @@ package org.apache.bookkeeper.bookie.storage.ldb;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -198,6 +199,28 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
         verify(ledgerIndex, never()).close();
         verify(entryLocationIndex, never()).close();
         verify(cleanupExecutor).shutdown();
+        verify(writeCache).close();
+        verify(writeCacheBeingFlushed).close();
+        verify(readCache).close();
+        verify(executor).shutdown();
+    }
+
+    @Test
+    public void testInterruptedCloseRestoresFlag() throws Exception {
+        // EntryLogger.close() only declares IOException, so throw the interrupt from an answer
+        doAnswer(invocation -> {
+            throw new InterruptedException("interrupted");
+        }).when(entryLogger).close();
+
+        try {
+            storage.shutdown();
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+
+        verify(ledgerIndex).close();
+        verify(entryLocationIndex).close();
         verify(writeCache).close();
         verify(writeCacheBeingFlushed).close();
         verify(readCache).close();
