@@ -811,12 +811,15 @@ public class DefaultEntryLogger implements EntryLogger {
         int entrySize = sizeBuff.readInt();
 
         // entrySize does not include the ledgerId
+        // Reject an oversized entry here, before the caller allocates a buffer of entrySize.
         if (entrySize > maxSaneEntrySize) {
-            log.warn()
+            log.error()
                     .attr("entrySize", entrySize)
+                    .attr("maxSaneEntrySize", maxSaneEntrySize)
                     .attr("position", pos)
                     .attr("entryLogId", entryLogId)
                     .log("Sanity check failed for entry size");
+            throw new EntryLookupException.InvalidEntryLengthException(ledgerId, entryId, entryLogId, pos);
         }
         if (entrySize < MIN_SANE_ENTRY_SIZE) {
             log.error().attr("entrySize", entrySize).log("Read invalid entry length");

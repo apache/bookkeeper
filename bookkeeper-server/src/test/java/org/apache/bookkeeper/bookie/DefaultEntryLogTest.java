@@ -1937,4 +1937,40 @@ public class DefaultEntryLogTest {
         }
     }
 
+    /**
+     * A corrupted entry size field (e.g. 0x7fffffff from bit rot or a torn write) must be
+     * rejected by the read path instead of being used to allocate a buffer of that size.
+     */
+    @Test
+    public void testReadEntryRejectsCorruptedOversizedEntrySize() throws Exception {
+        long location = entryLogger.addEntry(1L, generateEntry(1, 1).nioBuffer());
+        entryLogger.flush();
+
+        // Corrupt the 4-byte size field that precedes the entry data, as a torn write
+        // or bit rot would.
+        long entryLogId = DefaultEntryLogger.logIdForOffset(location);
+        long pos = DefaultEntryLogger.posForOffset(location);
+        File logFile = new File(curDir, Long.toHexString(entryLogId) + ".log");
+        try (RandomAccessFile raf = new RandomAccessFile(logFile, "rw")) {
+            raf.seek(pos - 4);
+            raf.writeInt(Integer.MAX_VALUE);
+        }
+
+        // The read must reject the corrupted size with InvalidEntryLengthException.
+        // Buggy behaviour: validateEntry only warns, then internalReadEntry asks the
+        // allocator for a buffer of the corrupted size, which fails with an
+        // OutOfMemoryError on the default pooled direct allocator.
+        try {
+            ByteBuf buf = entryLogger.readEntry(1L, 1L, location);
+            buf.release();
+            fail("readEntry accepted an entry whose size field was corrupted to "
+                    + Integer.MAX_VALUE);
+        } catch (IOException e) {
+            assertInstanceOf(DefaultEntryLogger.EntryLookupException.InvalidEntryLengthException.class,
+                    e.getCause());
+        } catch (OutOfMemoryError e) {
+            fail("readEntry allocated the corrupted entry size instead of rejecting it: " + e);
+        }
+    }
+
 }
