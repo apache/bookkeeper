@@ -38,6 +38,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.google.common.collect.Sets;
+import io.netty.buffer.AbstractByteBufAllocator;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
@@ -70,6 +71,7 @@ import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirExcepti
 import org.apache.bookkeeper.common.testing.annotations.FlakyTest;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
+import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.IOUtils;
@@ -2038,7 +2040,31 @@ public class DefaultEntryLogTest {
             raf.write(new byte[16]);
         }
 
-        DefaultEntryLogger reopened = new DefaultEntryLogger(conf, dirsMgr);
+        // direct buffers of this allocator cannot grow beyond 16MB, whatever the JVM direct memory limit is,
+        // so trusting the bogus entry size fails deterministically instead of depending on the heap size
+        AbstractByteBufAllocator cappedAllocator = new AbstractByteBufAllocator(true) {
+            @Override
+            public ByteBuf directBuffer(int initialCapacity) {
+                return directBuffer(initialCapacity, 16 * 1024 * 1024);
+            }
+
+            @Override
+            protected ByteBuf newHeapBuffer(int initialCapacity, int maxCapacity) {
+                return UnpooledByteBufAllocator.DEFAULT.heapBuffer(initialCapacity, maxCapacity);
+            }
+
+            @Override
+            protected ByteBuf newDirectBuffer(int initialCapacity, int maxCapacity) {
+                return UnpooledByteBufAllocator.DEFAULT.directBuffer(initialCapacity, maxCapacity);
+            }
+
+            @Override
+            public boolean isDirectBufferPooled() {
+                return false;
+            }
+        };
+        DefaultEntryLogger reopened = new DefaultEntryLogger(conf, dirsMgr, null, NullStatsLogger.INSTANCE,
+                cappedAllocator);
         try {
             Set<Long> scanned = new TreeSet<>();
             EntryLogMetadata meta = reopened.getEntryLogMetadata(0L, null);
