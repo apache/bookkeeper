@@ -144,6 +144,26 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
     }
 
     @Test
+    public void testFlushFailureDoesNotSkipLaterReleases() throws Exception {
+        when(writeCache.isEmpty()).thenReturn(false);
+        KeyValueStorage.Batch batch = mock(KeyValueStorage.Batch.class);
+        when(entryLocationIndex.newBatch()).thenReturn(batch);
+        doThrow(new IOException("flush failed")).when(entryLogger).flush();
+
+        storage.shutdown();
+
+        verify(gcThread).shutdown();
+        verify(entryLogger).close();
+        verify(cleanupExecutor).shutdown();
+        verify(ledgerIndex).close();
+        verify(entryLocationIndex).close();
+        verify(writeCache).close();
+        verify(writeCacheBeingFlushed).close();
+        verify(readCache).close();
+        verify(executor).shutdown();
+    }
+
+    @Test
     public void testInterruptedAwaitTerminationStillReleasesRemainingResources() throws Exception {
         when(cleanupExecutor.awaitTermination(anyLong(), any(TimeUnit.class)))
                 .thenThrow(new InterruptedException("interrupted"));

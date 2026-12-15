@@ -24,9 +24,13 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Field;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.client.BKException;
 import org.apache.bookkeeper.client.BookKeeper;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
@@ -94,6 +98,31 @@ public class AuditorShutdownTest {
         auditor.shutdown();
 
         assertTrue(Thread.currentThread().isInterrupted());
+        verify(bkc).close();
+        verify(ledgerManager).close();
+        verify(ledgerUnderreplicationManager).close();
+    }
+
+    @Test
+    public void testInterruptedAwaitTerminationStillClosesRemainingResourcesAndRestoresFlag() throws Exception {
+        ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
+        when(executor.awaitTermination(30, TimeUnit.SECONDS))
+                .thenThrow(new InterruptedException("interrupted"));
+
+        Field executorField = Auditor.class.getDeclaredField("executor");
+        executorField.setAccessible(true);
+        Object originalExecutor = executorField.get(auditor);
+        executorField.set(auditor, executor);
+        try {
+            auditor.shutdown();
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+            executorField.set(auditor, originalExecutor);
+        }
+
+        verify(executor, times(2)).shutdownNow();
+        verify(admin).close();
         verify(bkc).close();
         verify(ledgerManager).close();
         verify(ledgerUnderreplicationManager).close();
