@@ -20,6 +20,7 @@ package org.apache.distributedlog.io;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
@@ -58,6 +59,34 @@ public class TestCompressionCodec {
     @Test(timeout = 10000)
     public void testLZ4CompressionCodec2() throws Exception {
         testCompressionCodec2(CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4));
+    }
+
+    @Test(timeout = 10000)
+    public void testLZ4DecompressRejectsImpossibleDecompressedSize() throws Exception {
+        CompressionCodec codec = CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4);
+        ByteBuf compressed = Unpooled.wrappedBuffer(new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
+        try {
+            assertThrows(IllegalArgumentException.class, () -> codec.decompress(compressed, Integer.MAX_VALUE));
+        } finally {
+            ReferenceCountUtil.release(compressed);
+        }
+    }
+
+    @Test(timeout = 10000)
+    public void testLZ4DecompressHighlyCompressibleData() throws Exception {
+        CompressionCodec codec = CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4);
+        // zeros give the highest expansion ratio lz4 produces
+        byte[] data = new byte[4 * 1024 * 1024];
+        ByteBuf buf = Unpooled.wrappedBuffer(data);
+        ByteBuf compressedBuf = codec.compress(buf, 0);
+        ByteBuf decompressedBuf = codec.decompress(compressedBuf, data.length);
+        try {
+            assertEquals(data.length, decompressedBuf.readableBytes());
+        } finally {
+            ReferenceCountUtil.release(buf);
+            ReferenceCountUtil.release(compressedBuf);
+            ReferenceCountUtil.release(decompressedBuf);
+        }
     }
 
     private void testCompressionCodec(CompressionCodec codec) throws Exception {
