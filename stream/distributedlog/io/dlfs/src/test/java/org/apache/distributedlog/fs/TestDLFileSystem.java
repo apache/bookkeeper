@@ -22,8 +22,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,14 +34,18 @@ import static org.mockito.Mockito.when;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.util.Optional;
 import lombok.CustomLog;
+import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.distributedlog.DLSN;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.exceptions.LogEmptyException;
+import org.apache.distributedlog.exceptions.LogNotFoundException;
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileStatus;
@@ -89,6 +96,46 @@ public class TestDLFileSystem extends TestDLFSBase {
     }
 
     @Test
+    public void testAppendWriterOpenFailureClosesManager() throws Exception {
+        Namespace namespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        when(namespace.openLog(eq("append-fail-log"), eq(Optional.empty()),
+                eq(Optional.empty()), eq(Optional.empty()))).thenReturn(dlm);
+        when(dlm.openAsyncLogWriter()).thenReturn(FutureUtils.exception(new IOException("writer open failed")));
+
+        try {
+            fileSystemWithNamespace(namespace).append(new Path("/append-fail-log"), 1024);
+            fail("expected IOException");
+        } catch (IOException expected) {
+            assertEquals("writer open failed", expected.getMessage());
+        }
+        verify(dlm).close();
+    }
+
+    @Test
+    public void testAppendWriterLogNotFoundPreservesCauseAndCloseFailure() throws Exception {
+        Namespace namespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        LogNotFoundException notFound = new LogNotFoundException("log not found");
+        IOException closeError = new IOException("close failed");
+        when(namespace.openLog(eq("append-fail-log"), eq(Optional.empty()),
+                eq(Optional.empty()), eq(Optional.empty()))).thenReturn(dlm);
+        when(dlm.openAsyncLogWriter()).thenReturn(FutureUtils.exception(notFound));
+        doThrow(closeError).when(dlm).close();
+
+        try {
+            fileSystemWithNamespace(namespace).append(new Path("/append-fail-log"), 1024);
+            fail("expected FileNotFoundException");
+        } catch (FileNotFoundException expected) {
+            assertEquals("/append-fail-log", expected.getMessage());
+            assertSame(notFound, expected.getCause());
+            assertEquals(1, expected.getCause().getSuppressed().length);
+            assertSame(closeError, expected.getCause().getSuppressed()[0]);
+        }
+        verify(dlm).close();
+    }
+
+    @Test
     public void testGetFileStatusEmptyLogClosesManager() throws Exception {
         Namespace namespace = mock(Namespace.class);
         DistributedLogManager dlm = mock(DistributedLogManager.class);
@@ -99,6 +146,29 @@ public class TestDLFileSystem extends TestDLFSBase {
         FileStatus status = fileSystemWithNamespace(namespace).getFileStatus(new Path("/empty-log"));
 
         assertEquals(0L, status.getLen());
+        verify(dlm).close();
+    }
+
+    @Test
+    public void testGetFileStatusLogNotFoundPreservesCauseAndCloseFailure() throws Exception {
+        Namespace namespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        LogNotFoundException notFound = new LogNotFoundException("log not found");
+        IOException closeError = new IOException("close failed");
+        when(namespace.logExists("gone-log")).thenReturn(true);
+        when(namespace.openLog("gone-log")).thenReturn(dlm);
+        when(dlm.getLastTxId()).thenThrow(notFound);
+        doThrow(closeError).when(dlm).close();
+
+        try {
+            fileSystemWithNamespace(namespace).getFileStatus(new Path("/gone-log"));
+            fail("expected FileNotFoundException");
+        } catch (FileNotFoundException expected) {
+            assertEquals("/gone-log", expected.getMessage());
+            assertSame(notFound, expected.getCause());
+            assertEquals(1, expected.getCause().getSuppressed().length);
+            assertSame(closeError, expected.getCause().getSuppressed()[0]);
+        }
         verify(dlm).close();
     }
 

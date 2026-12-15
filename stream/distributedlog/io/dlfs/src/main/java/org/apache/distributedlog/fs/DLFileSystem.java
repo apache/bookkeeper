@@ -243,7 +243,17 @@ public class DLFileSystem extends FileSystem {
                 confLocal,
                 Optional.empty(),
                 Optional.empty());
-            AsyncLogWriter writer = Utils.ioResult(dlm.openAsyncLogWriter());
+            AsyncLogWriter writer;
+            try {
+                writer = Utils.ioResult(dlm.openAsyncLogWriter());
+            } catch (IOException | RuntimeException e) {
+                try {
+                    dlm.close();
+                } catch (IOException | RuntimeException closeError) {
+                    e.addSuppressed(closeError);
+                }
+                throw e;
+            }
             return new FSDataOutputStream(
                 new BufferedOutputStream(
                     new DLOutputStream(dlm, writer), bufferSize
@@ -251,7 +261,9 @@ public class DLFileSystem extends FileSystem {
                 statistics,
                 writer.getLastTxId() < 0L ? 0L : writer.getLastTxId());
         } catch (LogNotFoundException le) {
-            throw new FileNotFoundException(path.toString());
+            FileNotFoundException fnfe = new FileNotFoundException(path.toString());
+            fnfe.initCause(le);
+            throw fnfe;
         }
     }
 
@@ -314,7 +326,9 @@ public class DLFileSystem extends FileSystem {
         try (DistributedLogManager dlm = namespace.openLog(logName)) {
             endPos = dlm.getLastTxId();
         } catch (LogNotFoundException e) {
-            throw new FileNotFoundException(path.toString());
+            FileNotFoundException fnfe = new FileNotFoundException(path.toString());
+            fnfe.initCause(e);
+            throw fnfe;
         } catch (LogEmptyException e) {
             endPos = 0L;
         }
