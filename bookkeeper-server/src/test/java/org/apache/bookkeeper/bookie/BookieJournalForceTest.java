@@ -67,6 +67,8 @@ public class BookieJournalForceTest {
 
     private static final ByteBuf DATA = Unpooled.wrappedBuffer(new byte[]{});
 
+    private final CountDownLatch forceWriteQueued = new CountDownLatch(1);
+
     @Rule
     public TemporaryFolder tempDir = new TemporaryFolder();
 
@@ -92,45 +94,44 @@ public class BookieJournalForceTest {
         doReturn(jc).when(journal).newLogFile(anyLong(), nullable(Long.class));
 
         journal.start();
+        try {
+            LogMark lastLogMarkBeforeWrite = journal.getLastLogMark().markLog().getCurMark();
+            CountDownLatch latch = new CountDownLatch(1);
+            long ledgerId = 1;
+            long entryId = 0;
+            journal.logAddEntry(ledgerId, entryId, DATA, false /* ackBeforeSync */, new WriteCallback() {
+                @Override
+                public void writeComplete(int rc, long ledgerId, long entryId, BookieId addr, Object ctx) {
+                    latch.countDown();
+                }
+            }, null);
 
-        LogMark lastLogMarkBeforeWrite = journal.getLastLogMark().markLog().getCurMark();
-        CountDownLatch latch = new CountDownLatch(1);
-        long ledgerId = 1;
-        long entryId = 0;
-        journal.logAddEntry(ledgerId, entryId, DATA, false /* ackBeforeSync */, new WriteCallback() {
-            @Override
-            public void writeComplete(int rc, long ledgerId, long entryId, BookieId addr, Object ctx) {
-                latch.countDown();
-            }
-        }, null);
+            // Check the callback while the request is queued and the writer is still suspended.
+            assertTrue("Timed out waiting for a force write request to be queued",
+                    forceWriteQueued.await(20, TimeUnit.SECONDS));
+            assertEquals(1, latch.getCount());
+            assertEquals(1, supportQueue.size());
 
-        // logAddEntry should not complete even if ForceWriteThread is suspended
-        // wait that an entry is written to the ForceWriteThread queue
-        while (supportQueue.isEmpty()) {
-            Thread.sleep(100);
+            // in constructor of JournalChannel we are calling forceWrite(true) but it is not tracked by PowerMock
+            // because the 'spy' is applied only on return from the constructor
+            verify(jc, times(0)).forceWrite(true);
+
+            // let ForceWriteThread work
+            forceWriteThreadSuspendedLatch.countDown();
+
+            // callback should complete now
+            assertTrue(latch.await(20, TimeUnit.SECONDS));
+
+            verify(jc, atLeast(1)).forceWrite(false);
+
+            assertEquals(0, supportQueue.size());
+
+            // verify that log marker advanced
+            LastLogMark lastLogMarkAfterForceWrite = journal.getLastLogMark();
+            assertTrue(lastLogMarkAfterForceWrite.getCurMark().compare(lastLogMarkBeforeWrite) > 0);
+        } finally {
+            journal.shutdown();
         }
-        assertEquals(1, latch.getCount());
-        assertEquals(1, supportQueue.size());
-
-        // in constructor of JournalChannel we are calling forceWrite(true) but it is not tracked by PowerMock
-        // because the 'spy' is applied only on return from the constructor
-        verify(jc, times(0)).forceWrite(true);
-
-        // let ForceWriteThread work
-        forceWriteThreadSuspendedLatch.countDown();
-
-        // callback should complete now
-        assertTrue(latch.await(20, TimeUnit.SECONDS));
-
-        verify(jc, atLeast(1)).forceWrite(false);
-
-        assertEquals(0, supportQueue.size());
-
-        // verify that log marker advanced
-        LastLogMark lastLogMarkAfterForceWrite = journal.getLastLogMark();
-        assertTrue(lastLogMarkAfterForceWrite.getCurMark().compare(lastLogMarkBeforeWrite) > 0);
-
-        journal.shutdown();
     }
 
     @Test
@@ -309,6 +310,7 @@ public class BookieJournalForceTest {
         BatchedArrayBlockingQueue<ForceWriteRequest> forceWriteRequests = mock(BatchedArrayBlockingQueue.class);
         doAnswer((Answer) (InvocationOnMock iom) -> {
             supportQueue.put(iom.getArgument(0));
+            forceWriteQueued.countDown();
             return null;
         }).when(forceWriteRequests).put(any(ForceWriteRequest.class));
         doAnswer((Answer) (InvocationOnMock iom) -> {
@@ -341,44 +343,43 @@ public class BookieJournalForceTest {
         doReturn(jc).when(journal).newLogFile(anyLong(), nullable(Long.class));
 
         journal.start();
+        try {
+            LogMark lastLogMarkBeforeWrite = journal.getLastLogMark().markLog().getCurMark();
+            CountDownLatch latch = new CountDownLatch(1);
+            long ledgerId = 1;
+            journal.forceLedger(ledgerId, new WriteCallback() {
+                @Override
+                public void writeComplete(int rc, long ledgerId, long entryId, BookieId addr, Object ctx) {
+                    latch.countDown();
+                }
+            }, null);
 
-        LogMark lastLogMarkBeforeWrite = journal.getLastLogMark().markLog().getCurMark();
-        CountDownLatch latch = new CountDownLatch(1);
-        long ledgerId = 1;
-        journal.forceLedger(ledgerId, new WriteCallback() {
-            @Override
-            public void writeComplete(int rc, long ledgerId, long entryId, BookieId addr, Object ctx) {
-                latch.countDown();
-            }
-        }, null);
+            // Check the callback while the request is queued and the writer is still suspended.
+            assertTrue("Timed out waiting for a force write request to be queued",
+                    forceWriteQueued.await(20, TimeUnit.SECONDS));
+            assertEquals(1, latch.getCount());
+            assertEquals(1, supportQueue.size());
 
-        // forceLedger should not complete even if ForceWriteThread is suspended
-        // wait that an entry is written to the ForceWriteThread queue
-        while (supportQueue.isEmpty()) {
-            Thread.sleep(100);
+            // in constructor of JournalChannel we are calling forceWrite(true) but it is not tracked by PowerMock
+            // because the 'spy' is applied only on return from the constructor
+            verify(jc, times(0)).forceWrite(true);
+
+            // let ForceWriteThread work
+            forceWriteThreadSuspendedLatch.countDown();
+
+            // callback should complete now
+            assertTrue(latch.await(20, TimeUnit.SECONDS));
+
+            verify(jc, atLeast(1)).forceWrite(false);
+
+            assertEquals(0, supportQueue.size());
+
+            // verify that log marker advanced
+            LastLogMark lastLogMarkAfterForceWrite = journal.getLastLogMark();
+            assertTrue(lastLogMarkAfterForceWrite.getCurMark().compare(lastLogMarkBeforeWrite) > 0);
+        } finally {
+            journal.shutdown();
         }
-        assertEquals(1, latch.getCount());
-        assertEquals(1, supportQueue.size());
-
-        // in constructor of JournalChannel we are calling forceWrite(true) but it is not tracked by PowerMock
-        // because the 'spy' is applied only on return from the constructor
-        verify(jc, times(0)).forceWrite(true);
-
-        // let ForceWriteThread work
-        forceWriteThreadSuspendedLatch.countDown();
-
-        // callback should complete now
-        assertTrue(latch.await(20, TimeUnit.SECONDS));
-
-        verify(jc, atLeast(1)).forceWrite(false);
-
-        assertEquals(0, supportQueue.size());
-
-        // verify that log marker advanced
-        LastLogMark lastLogMarkAfterForceWrite = journal.getLastLogMark();
-        assertTrue(lastLogMarkAfterForceWrite.getCurMark().compare(lastLogMarkBeforeWrite) > 0);
-
-        journal.shutdown();
     }
 
     @Test
