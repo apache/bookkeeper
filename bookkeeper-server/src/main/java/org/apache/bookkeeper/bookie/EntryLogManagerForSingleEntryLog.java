@@ -212,8 +212,9 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
     }
 
     @Override
-    public void close() throws IOException {
+    public synchronized void close() throws IOException {
         if (activeLogChannel != null) {
+            appendLedgersMapOnClose(activeLogChannel);
             activeLogChannel.close();
         }
     }
