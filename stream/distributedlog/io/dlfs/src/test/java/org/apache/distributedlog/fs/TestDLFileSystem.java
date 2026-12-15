@@ -22,9 +22,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,6 +45,7 @@ import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.exceptions.LogEmptyException;
+import org.apache.distributedlog.exceptions.LogNotFoundException;
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileStatus;
@@ -105,6 +108,29 @@ public class TestDLFileSystem extends TestDLFSBase {
             fail("expected IOException");
         } catch (IOException expected) {
             assertEquals("writer open failed", expected.getMessage());
+        }
+        verify(dlm).close();
+    }
+
+    @Test
+    public void testAppendWriterLogNotFoundPreservesCauseAndCloseFailure() throws Exception {
+        Namespace namespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        LogNotFoundException notFound = new LogNotFoundException("log not found");
+        IOException closeError = new IOException("close failed");
+        when(namespace.openLog(eq("append-fail-log"), eq(Optional.empty()),
+                eq(Optional.empty()), eq(Optional.empty()))).thenReturn(dlm);
+        when(dlm.openAsyncLogWriter()).thenReturn(FutureUtils.exception(notFound));
+        doThrow(closeError).when(dlm).close();
+
+        try {
+            fileSystemWithNamespace(namespace).append(new Path("/append-fail-log"), 1024);
+            fail("expected FileNotFoundException");
+        } catch (FileNotFoundException expected) {
+            assertEquals("/append-fail-log", expected.getMessage());
+            assertSame(notFound, expected.getCause());
+            assertEquals(1, expected.getCause().getSuppressed().length);
+            assertSame(closeError, expected.getCause().getSuppressed()[0]);
         }
         verify(dlm).close();
     }

@@ -261,7 +261,9 @@ public class DLFileSystem extends FileSystem {
                 statistics,
                 writer.getLastTxId() < 0L ? 0L : writer.getLastTxId());
         } catch (LogNotFoundException le) {
-            throw new FileNotFoundException(path.toString());
+            FileNotFoundException fnfe = new FileNotFoundException(path.toString());
+            fnfe.initCause(le);
+            throw fnfe;
         }
     }
 
