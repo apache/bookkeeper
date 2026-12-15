@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -64,8 +65,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.apache.bookkeeper.bookie.BookieException.DiskPartitionDuplicationException;
 import org.apache.bookkeeper.bookie.BookieException.MetadataStoreException;
@@ -91,6 +95,8 @@ import org.apache.bookkeeper.http.HttpServer;
 import org.apache.bookkeeper.http.HttpServerLoader;
 import org.apache.bookkeeper.http.service.HttpServiceRequest;
 import org.apache.bookkeeper.http.service.HttpServiceResponse;
+import org.apache.bookkeeper.meta.LedgerManager;
+import org.apache.bookkeeper.meta.LedgerManagerFactory;
 import org.apache.bookkeeper.meta.MetadataBookieDriver;
 import org.apache.bookkeeper.meta.exceptions.MetadataException;
 import org.apache.bookkeeper.meta.zk.ZKMetadataBookieDriver;
@@ -418,6 +424,101 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 .isFalse();
         } finally {
             server.shutdown();
+        }
+    }
+
+    /**
+     * Verify that a shutdown triggered while the bookie is still starting is not
+     * undone by the rest of the startup. A ZooKeeper session expiry during journal
+     * replay shuts the bookie down before initState() marks it as running; start()
+     * then resumes, marks it as running and fails to register because the state
+     * manager is already stopped. That second shutdown must still release the
+     * bookie instead of being ignored as a repeated one, otherwise the server
+     * starts serving with a bookie that can never be shut down again.
+     */
+    @Test
+    public void testShutdownTriggeredDuringStartupStillStopsBookie() throws Exception {
+        final ServerConfiguration conf = newServerConfiguration();
+
+        MetadataBookieDriver metadataDriver =
+                BookieResources.createMetadataDriver(conf, NullStatsLogger.INSTANCE);
+        try {
+            // every registration fails, as it would while the metadata store is unavailable
+            RegistrationManager rm = spy(metadataDriver.createRegistrationManager());
+            doThrow(new MetadataStoreException("mocked exception"))
+                .when(rm).registerBookie(any(BookieId.class), anyBoolean(), any(BookieServiceInfo.class));
+            AtomicReference<RegistrationManager.RegistrationListener> registrationListener = new AtomicReference<>();
+            doAnswer(invocation -> {
+                registrationListener.set(invocation.getArgument(0));
+                return null;
+            }).when(rm).addRegistrationListener(any());
+
+            LedgerManagerFactory lmFactory = metadataDriver.getLedgerManagerFactory();
+            LedgerManager ledgerManager = lmFactory.newLedgerManager();
+            DiskChecker diskChecker = BookieResources.createDiskChecker(conf);
+            LedgerDirsManager ledgerDirsManager =
+                    BookieResources.createLedgerDirsManager(conf, diskChecker, NullStatsLogger.INSTANCE);
+            LedgerDirsManager indexDirsManager = BookieResources.createIndexDirsManager(
+                    conf, diskChecker, NullStatsLogger.INSTANCE, ledgerDirsManager);
+            LedgerStorage storage = BookieResources.createLedgerStorage(
+                    conf, ledgerManager, ledgerDirsManager, indexDirsManager,
+                    NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT);
+
+            // LedgerStorage#start is the last step of Bookie#start before initState():
+            // hold the starting thread there, so that the shutdown trigger below
+            // arrives before the bookie is marked as running.
+            CountDownLatch startReachedStorage = new CountDownLatch(1);
+            CountDownLatch resumeStorage = new CountDownLatch(1);
+            LedgerStorage blockingStorage = mock(LedgerStorage.class, delegatesTo(storage));
+            doAnswer(invocation -> {
+                startReachedStorage.countDown();
+                resumeStorage.await();
+                storage.start();
+                return null;
+            }).when(blockingStorage).start();
+
+            BookieServer server = new BookieServer(conf,
+                    new TestBookieImpl(new TestBookieImpl.Resources(conf, metadataDriver, rm, lmFactory,
+                            ledgerManager, blockingStorage, diskChecker, ledgerDirsManager, indexDirsManager)),
+                    NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
+                    new MockUncleanShutdownDetection());
+            Bookie bookie = server.getBookie();
+
+            AtomicReference<Throwable> startFailure = new AtomicReference<>();
+            Thread starter = new Thread(() -> {
+                try {
+                    server.start();
+                } catch (Throwable t) {
+                    startFailure.set(t);
+                }
+            }, "bookie-starter-during-shutdown");
+            starter.start();
+            try {
+                assertThat(startReachedStorage.await(30, TimeUnit.SECONDS)).isTrue();
+
+                // the session expiry is signaled while the bookie is still starting:
+                // re-registering fails and triggers the bookie shutdown
+                registrationListener.get().onRegistrationExpired();
+                Awaitility.await().atMost(30, TimeUnit.SECONDS)
+                        .untilAsserted(() -> assertThat(bookie.getExitCode()).isEqualTo(ExitCode.ZK_REG_FAIL));
+            } finally {
+                // let start() resume: it marks the bookie as running and fails to register
+                resumeStorage.countDown();
+                try {
+                    starter.join(TimeUnit.MINUTES.toMillis(1));
+                } finally {
+                    server.shutdown();
+                }
+            }
+
+            assertThat(startFailure.get())
+                    .as("the bookie must not finish starting after a shutdown was triggered")
+                    .isInstanceOf(IOException.class);
+            assertThat(bookie.isRunning()).isFalse();
+            assertThat(server.isRunning()).isFalse();
+            assertThat(server.getExitCode()).isEqualTo(ExitCode.ZK_REG_FAIL);
+        } finally {
+            metadataDriver.close();
         }
     }
 
