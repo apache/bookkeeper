@@ -247,8 +247,8 @@ public class AuditorCheckAllLedgersTask extends AuditorTask {
             }
         } finally {
             // Close the check's own client on another thread, and wait for it: Auditor.shutdown() interrupts
-            // a running check, also while it closes the client, and an interrupted BookKeeper.close() stops at
-            // the wait it is in, leaving the client's threads and ZooKeeper session behind for good
+            // a running check, also while it closes the client. BookKeeper.close() releases all its resources
+            // even when interrupted, but closing on a separate thread keeps the interrupt away from it
             Thread closer = new Thread(() -> {
                 try {
                     localAdmin.close();
