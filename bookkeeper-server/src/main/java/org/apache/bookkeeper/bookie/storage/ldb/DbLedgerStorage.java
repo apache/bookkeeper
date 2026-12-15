@@ -315,6 +315,7 @@ public class DbLedgerStorage implements LedgerStorage {
             } catch (InterruptedException e) {
                 // Keep releasing the remaining ledger storages and the executors, and restore
                 // the interrupt flag at the end.
+                log.warn().exception(e).log("Interrupted while shutting down a ledger storage");
                 interrupted = true;
             }
         }
