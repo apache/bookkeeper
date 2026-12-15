@@ -308,8 +308,15 @@ public class DbLedgerStorage implements LedgerStorage {
 
     @Override
     public void shutdown() throws InterruptedException {
+        boolean interrupted = false;
         for (LedgerStorage ls : ledgerStorageList) {
-            ls.shutdown();
+            try {
+                ls.shutdown();
+            } catch (InterruptedException e) {
+                // Keep releasing the remaining ledger storages and the executors, and restore
+                // the interrupt flag at the end.
+                interrupted = true;
+            }
         }
 
         if (entryLoggerWriteExecutor != null) {
@@ -317,6 +324,10 @@ public class DbLedgerStorage implements LedgerStorage {
         }
         if (entryLoggerFlushExecutor != null) {
             entryLoggerFlushExecutor.shutdown();
+        }
+
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
