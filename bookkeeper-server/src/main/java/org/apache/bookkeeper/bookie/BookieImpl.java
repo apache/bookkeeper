@@ -915,23 +915,40 @@ public class BookieImpl implements Bookie {
                 log.info("Turning bookie to read only during shut down");
                 stateManager.forceToReadOnly();
 
-                // Shutdown Sync thread
-                syncThread.shutdown();
+                // An interrupt during one of the waiting steps must not skip the release of the
+                // resources that follow it: remember it, run the remaining steps and restore the
+                // interrupt flag at the end.
+                boolean interrupted = false;
+                try {
+                    // Shutdown Sync thread
+                    try {
+                        syncThread.shutdown();
+                    } catch (InterruptedException ie) {
+                        interrupted = true;
+                        log.error().exception(ie).log("Interrupted while shutting down the sync thread");
+                    }
 
-                // Shutdown journals
-                for (Journal journal : journals) {
-                    journal.shutdown();
+                    // Shutdown journals
+                    for (Journal journal : journals) {
+                        journal.shutdown();
+                    }
+
+                    // Shutdown the EntryLogger which has the GarbageCollector Thread running
+                    try {
+                        ledgerStorage.shutdown();
+                    } catch (InterruptedException ie) {
+                        interrupted = true;
+                        log.error().exception(ie).log("Interrupted while shutting down the ledger storage");
+                    }
+
+                    //Shutdown disk checker
+                    dirsMonitor.shutdown();
+                } finally {
+                    if (interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
-
-                // Shutdown the EntryLogger which has the GarbageCollector Thread running
-                ledgerStorage.shutdown();
-
-                //Shutdown disk checker
-                dirsMonitor.shutdown();
             }
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            log.error().exception(ie).log("Interrupted during shutting down bookie");
         } catch (Exception e) {
             log.error().exception(e).log("Got Exception while trying to shutdown Bookie");
             throw e;
