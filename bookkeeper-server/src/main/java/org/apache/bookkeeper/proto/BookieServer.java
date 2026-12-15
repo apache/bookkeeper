@@ -148,6 +148,10 @@ public class BookieServer {
      * which reports {@link #getExitCode()}), and must not assume the bookie is
      * still running.
      *
+     * <p>The network server is not stopped here: it is bound when this server is
+     * created, so {@link #shutdown()} must still be called to release the
+     * listening port and its event loops.
+     *
      * @throws InterruptedException if the network server startup is interrupted
      * @throws IOException if the bookie or the unclean shutdown detection fails
      *                     to start
