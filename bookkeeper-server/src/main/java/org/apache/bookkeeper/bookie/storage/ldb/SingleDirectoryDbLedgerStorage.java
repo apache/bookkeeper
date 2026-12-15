@@ -350,12 +350,19 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
             log.error().exception(e).log("Error flushing db storage on shutdown");
         }
 
+        // On interrupt GC compaction still uses entryLogger, ledgerIndex and entryLocationIndex, so keep them open.
+        boolean gcShutdownInterrupted = false;
         try {
             gcThread.shutdown();
         } catch (InterruptedException ie) {
+            gcShutdownInterrupted = true;
             interrupted = true;
+            log.warn().log("Interrupted while waiting for GC compaction, leaving entry logger and indexes open");
         }
-        closeQuietly("entryLogger", entryLogger);
+
+        if (!gcShutdownInterrupted) {
+            closeQuietly("entryLogger", entryLogger);
+        }
 
         cleanupExecutor.shutdown();
         try {
@@ -366,8 +373,10 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
             interrupted = true;
         }
 
-        closeQuietly("ledgerIndex", ledgerIndex);
-        closeQuietly("entryLocationIndex", entryLocationIndex);
+        if (!gcShutdownInterrupted) {
+            closeQuietly("ledgerIndex", ledgerIndex);
+            closeQuietly("entryLocationIndex", entryLocationIndex);
+        }
         closeQuietly("writeCache", writeCache);
         closeQuietly("writeCacheBeingFlushed", writeCacheBeingFlushed);
         closeQuietly("readCache", readCache);

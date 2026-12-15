@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -193,10 +194,10 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
             Thread.interrupted();
         }
 
-        verify(entryLogger).close();
+        verify(entryLogger, never()).close();
+        verify(ledgerIndex, never()).close();
+        verify(entryLocationIndex, never()).close();
         verify(cleanupExecutor).shutdown();
-        verify(ledgerIndex).close();
-        verify(entryLocationIndex).close();
         verify(writeCache).close();
         verify(writeCacheBeingFlushed).close();
         verify(readCache).close();
