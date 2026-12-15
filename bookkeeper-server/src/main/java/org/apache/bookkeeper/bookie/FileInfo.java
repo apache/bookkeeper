@@ -241,6 +241,9 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
                 if (explicitLacBufLength == 0) {
                     explicitLac = null;
                 } else if (explicitLacBufLength >= DigestManager.LAC_METADATA_LENGTH) {
+                    if (explicitLacBufLength > bb.remaining()) {
+                        throw new BufferUnderflowException();
+                    }
                     if (explicitLac == null) {
                         explicitLac = ByteBuffer.allocate(explicitLacBufLength);
                     }
