@@ -459,8 +459,10 @@ public class GarbageCollectorThreadTest {
         // the BookieImpl#shutdown chain can do while the wait loop is sleeping
         Thread.currentThread().interrupt();
         try {
-            gcThread.shutdown();
-            assertTrue("The interrupt flag must be restored", Thread.currentThread().isInterrupted());
+            assertThrows("The interrupt must be reported to the caller", InterruptedException.class,
+                    gcThread::shutdown);
+            // the caller still has resources to release, so the interrupt must not be left pending
+            assertFalse("The interrupt flag must stay clear for the caller", Thread.currentThread().isInterrupted());
             assertTrue("GC executor must be shut down even when shutdown was interrupted",
                     gcExecutor.isShutdown());
             assertEquals("Entry log metadata map must be closed even when shutdown was interrupted",

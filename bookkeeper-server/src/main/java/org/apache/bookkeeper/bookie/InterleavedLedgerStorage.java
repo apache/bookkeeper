@@ -303,7 +303,14 @@ public class InterleavedLedgerStorage implements CompactableLedgerStorage, Entry
         // also compaction will write entries again to entry log file
         log.info("Shutting down InterleavedLedgerStorage");
         log.info("Shutting down GC thread");
-        gcThread.shutdown();
+        InterruptedException interruption = null;
+        try {
+            gcThread.shutdown();
+        } catch (InterruptedException ie) {
+            // Keep releasing with the interrupt flag clear: closing the entry logger flushes it,
+            // which fails on an interrupted thread.
+            interruption = ie;
+        }
         log.info("Shutting down entry logger");
         entryLogger.close();
         try {
@@ -312,6 +319,9 @@ public class InterleavedLedgerStorage implements CompactableLedgerStorage, Entry
             log.error().exception(e).log("Error while closing the ledger cache");
         }
         log.info("Complete shutting down Ledger Storage");
+        if (interruption != null) {
+            throw interruption;
+        }
     }
 
     @Override
