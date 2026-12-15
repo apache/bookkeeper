@@ -100,8 +100,14 @@ class FileInfoBackingCache {
         lock.writeLock().lock();
         try {
             if (fileInfo.markDead()) {
-                fileInfo.close(true);
-                fileInfos.remove(ledgerId, fileInfo);
+                try {
+                    fileInfo.close(true);
+                } finally {
+                    // The entry is already marked dead and can never be retained again, so it must
+                    // leave the cache even when the close fails. Otherwise every later
+                    // loadFileInfo for this ledger fails with "already marked dead".
+                    fileInfos.remove(ledgerId, fileInfo);
+                }
             }
         } catch (IOException ioe) {
             log.error()
