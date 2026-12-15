@@ -602,6 +602,7 @@ class EntryLogManagerForEntryLogPerLedger extends EntryLogManagerBase {
         Set<BufferedLogChannelWithDirInfo> copyOfCurrentLogsWithDirInfo = getCopyOfCurrentLogs();
         for (BufferedLogChannelWithDirInfo currentLogWithDirInfo : copyOfCurrentLogsWithDirInfo) {
             if (currentLogWithDirInfo.getLogChannel() != null) {
+                appendLedgersMapOnClose(currentLogWithDirInfo.getLogChannel());
                 currentLogWithDirInfo.getLogChannel().close();
             }
         }

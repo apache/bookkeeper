@@ -117,6 +117,26 @@ abstract class EntryLogManagerBase implements EntryLogManager {
         return rotatedLogChannels;
     }
 
+    /**
+     * Finalize a log channel that is still being written to when the entry logger is closed: append its ledgers map
+     * and patch the header, so that the log has an index like a rotated one and GC does not have to scan it.
+     * Failures are logged and ignored, the log then stays unfinalized, which GC handles by scanning it.
+     */
+    void appendLedgersMapOnClose(BufferedLogChannel logChannel) {
+        if (logChannel == null || logChannel.getLedgersMap().isEmpty()) {
+            return;
+        }
+        try {
+            logChannel.flush();
+            logChannel.appendLedgersMap(true);
+        } catch (IOException | RuntimeException e) {
+            log.warn()
+                    .exception(e)
+                    .attr("logId", logChannel.getLogId())
+                    .log("Failed to append ledgers map to the entry log while closing, it will be scanned by GC");
+        }
+    }
+
     @Override
     public void flush() throws IOException {
         flushCurrentLogs();

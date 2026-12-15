@@ -48,11 +48,13 @@ import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -236,11 +238,14 @@ public class DefaultEntryLogTest {
         entryLogger.addEntry(3L, generateEntry(3, 1).nioBuffer());
         entryLogger.addEntry(2L, generateEntry(2, 1).nioBuffer());
         entryLogger.flush();
-        entryLogger.close();
-        // now lets truncate the file to corrupt the last entry, which simulates a partial write
         File f = new File(curDir, "0.log");
+        // the end of the entries, close() appends the ledgers map after it
+        long entriesEnd = f.length();
+        entryLogger.close();
+        // now lets truncate the file to corrupt the last entry, which simulates a partial write.
+        // This also drops the ledgers map, so the log is scanned.
         RandomAccessFile raf = new RandomAccessFile(f, "rw");
-        raf.setLength(raf.length() - 10);
+        raf.setLength(entriesEnd - 10);
         raf.close();
         // now see which ledgers are in the log
         entryLogger = new DefaultEntryLogger(conf, dirsMgr);
@@ -1934,6 +1939,113 @@ public class DefaultEntryLogTest {
                 assertEquals(j, entryId, "EntryId ");
                 assertEquals(expectedValue, new String(data), "Entry Data ");
             }
+        }
+    }
+
+
+    private static byte[] readHeader(File logFile) throws IOException {
+        try (RandomAccessFile raf = new RandomAccessFile(logFile, "r")) {
+            byte[] header = new byte[20];
+            raf.readFully(header);
+            return header;
+        }
+    }
+
+    private Set<Long> ledgersInIndex(DefaultEntryLogger logger, long logId) throws IOException {
+        Set<Long> ledgers = new TreeSet<>();
+        logger.extractEntryLogMetadataFromIndex(logId).getLedgersMap().forEach((l, size) -> ledgers.add(l));
+        return ledgers;
+    }
+
+    /**
+     * A graceful close must finalize the active entry log: write the ledgers map and patch
+     * the header, so the log has an index like a rotated one.
+     */
+    @Test
+    public void testCloseAppendsLedgersMapToActiveLog() throws Exception {
+        for (long ledger = 1; ledger <= 3; ledger++) {
+            for (long entry = 0; entry < 5; entry++) {
+                entryLogger.addEntry(ledger, generateEntry(ledger, entry));
+            }
+        }
+        entryLogger.close();
+        entryLogger = null;
+
+        File logFile = new File(curDir, "0.log");
+        java.nio.ByteBuffer header = java.nio.ByteBuffer.wrap(readHeader(logFile));
+        header.position(DefaultEntryLogger.LEDGERS_MAP_OFFSET_POSITION);
+        long mapOffset = header.getLong();
+        int count = header.getInt();
+        assertTrue(mapOffset > DefaultEntryLogger.LOGFILE_HEADER_SIZE && mapOffset < logFile.length(),
+                "ledgers map offset " + mapOffset + " must point into the file");
+        assertEquals(3, count);
+
+        DefaultEntryLogger reopened = new DefaultEntryLogger(conf, dirsMgr);
+        try {
+            assertEquals(new TreeSet<>(Arrays.asList(1L, 2L, 3L)), ledgersInIndex(reopened, 0L));
+        } finally {
+            reopened.close();
+        }
+    }
+
+    @Test
+    public void testCloseAppendsLedgersMapToEveryActiveLogWithEntryLogPerLedger() throws Exception {
+        entryLogger.close();
+        conf.setEntryLogPerLedgerEnabled(true);
+        entryLogger = new DefaultEntryLogger(conf, dirsMgr);
+        for (long ledger = 1; ledger <= 3; ledger++) {
+            entryLogger.addEntry(ledger, generateEntry(ledger, 0));
+        }
+        entryLogger.close();
+        entryLogger = null;
+
+        Set<Long> ledgersFound = new TreeSet<>();
+        File[] logs = curDir.listFiles((dir, name) -> name.endsWith(".log"));
+        DefaultEntryLogger reopened = new DefaultEntryLogger(conf, dirsMgr);
+        try {
+            for (File log : logs) {
+                if (log.length() > DefaultEntryLogger.LOGFILE_HEADER_SIZE) {
+                    long logId = Long.parseLong(log.getName().replace(".log", ""), 16);
+                    ledgersFound.addAll(ledgersInIndex(reopened, logId));
+                }
+            }
+        } finally {
+            reopened.close();
+        }
+        assertEquals(new TreeSet<>(Arrays.asList(1L, 2L, 3L)), ledgersFound);
+    }
+
+    /**
+     * Scanning a log whose tail is garbage (e.g. an unfinalized log after a crash) must stop at the garbage
+     * instead of trusting its entry size, and must still report the valid entries before it.
+     */
+    @Test
+    public void testScanIgnoresTailWithEntrySizeBeyondFileEnd() throws Exception {
+        for (long ledger = 1; ledger <= 3; ledger++) {
+            entryLogger.addEntry(ledger, generateEntry(ledger, 0));
+        }
+        entryLogger.close();
+        entryLogger = null;
+
+        File logFile = new File(curDir, "0.log");
+        // erase the index written on close so that the log looks unfinalized, then append a bogus entry
+        try (RandomAccessFile raf = new RandomAccessFile(logFile, "rw")) {
+            raf.seek(DefaultEntryLogger.LEDGERS_MAP_OFFSET_POSITION);
+            raf.write(new byte[12]);
+            raf.seek(raf.length());
+            raf.writeInt(Integer.MAX_VALUE);
+            raf.writeLong(99L);
+            raf.write(new byte[16]);
+        }
+
+        DefaultEntryLogger reopened = new DefaultEntryLogger(conf, dirsMgr);
+        try {
+            Set<Long> scanned = new TreeSet<>();
+            EntryLogMetadata meta = reopened.getEntryLogMetadata(0L, null);
+            meta.getLedgersMap().forEach((l, size) -> scanned.add(l));
+            assertEquals(new TreeSet<>(Arrays.asList(1L, 2L, 3L)), scanned);
+        } finally {
+            reopened.close();
         }
     }
 
