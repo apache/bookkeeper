@@ -548,6 +548,10 @@ public class BookieImpl implements Bookie {
                     if (entryId == METAENTRY_ID_LEDGER_KEY) {
                         if (journalVersion >= JournalChannel.V3) {
                             int masterKeyLen = recBuff.getInt();
+                            if (masterKeyLen < 0 || masterKeyLen > recBuff.remaining()) {
+                                throw new IOException("Invalid journal record. Master key length " + masterKeyLen
+                                        + " exceeds the remaining " + recBuff.remaining() + " bytes of the record");
+                            }
                             byte[] masterKey = new byte[masterKeyLen];
 
                             recBuff.get(masterKey);
@@ -576,6 +580,11 @@ public class BookieImpl implements Bookie {
                     } else if (entryId == METAENTRY_ID_LEDGER_EXPLICITLAC) {
                         if (journalVersion >= JournalChannel.V6) {
                             int explicitLacBufLength = recBuff.getInt();
+                            if (explicitLacBufLength < 0 || explicitLacBufLength > recBuff.remaining()) {
+                                throw new IOException("Invalid journal record. Explicit LAC length "
+                                        + explicitLacBufLength + " exceeds the remaining " + recBuff.remaining()
+                                        + " bytes of the record");
+                            }
                             ByteBuf explicitLacBuf = Unpooled.buffer(explicitLacBufLength);
                             byte[] explicitLacBufArray = new byte[explicitLacBufLength];
                             recBuff.get(explicitLacBufArray);

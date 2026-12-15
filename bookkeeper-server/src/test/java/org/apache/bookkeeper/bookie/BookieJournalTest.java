@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.Journal.LastLogMark;
 import org.apache.bookkeeper.client.ClientUtil;
@@ -342,6 +343,96 @@ public class BookieJournalTest {
         updateJournalVersion(jc, JournalChannel.V4);
 
         return jc;
+    }
+
+    private JournalChannel writeV4JournalWithCorruptedRecordLength(File journalDir,
+                                                                   int numEntries, byte[] masterKey) throws Exception {
+        long logId = System.currentTimeMillis();
+        JournalChannel jc = new JournalChannel(journalDir, logId);
+
+        moveToPosition(jc, JournalChannel.VERSION_HEADER_SIZE);
+
+        BufferedChannel bc = jc.getBufferedChannel();
+
+        byte[] data = new byte[1024];
+        Arrays.fill(data, (byte) 'X');
+        long lastConfirmed = LedgerHandle.INVALID_ENTRY_ID;
+        for (int i = 0; i <= numEntries; i++) {
+            ByteBuf packet;
+            if (i == 0) {
+                packet = generateMetaEntry(1, masterKey);
+            } else {
+                packet = ClientUtil.generatePacket(1, i, lastConfirmed, i * data.length, data);
+            }
+            lastConfirmed = i;
+            ByteBuffer lenBuff = ByteBuffer.allocate(4);
+            if (i == numEntries) {
+                // mock storage corruption or bit rot flipping the length bytes of a
+                // record: the record claims to be Integer.MAX_VALUE bytes long, far
+                // more than the rest of the journal file holds
+                lenBuff.putInt(Integer.MAX_VALUE);
+            } else {
+                lenBuff.putInt(packet.readableBytes());
+            }
+            lenBuff.flip();
+            bc.write(Unpooled.wrappedBuffer(lenBuff));
+            bc.write(packet);
+            ReferenceCountUtil.release(packet);
+        }
+        bc.flushAndForceWrite(false);
+        updateJournalVersion(jc, JournalChannel.V4);
+
+        return jc;
+    }
+
+    /**
+     * Write a journal of the given version that holds exactly the given raw bytes (records
+     * with their length prefixes) and no pre-allocated tail, so the file ends where the
+     * records end.
+     */
+    private JournalChannel writeJournalOfRawRecords(File journalDir, int journalVersion,
+                                                    ByteBuf records) throws Exception {
+        JournalChannel jc = new JournalChannel(journalDir, System.currentTimeMillis());
+        if (journalVersion < JournalChannel.V5) {
+            moveToPosition(jc, JournalChannel.VERSION_HEADER_SIZE);
+        }
+        BufferedChannel bc = jc.getBufferedChannel();
+        bc.write(records);
+        ReferenceCountUtil.release(records);
+        bc.flushAndForceWrite(false);
+        jc.fc.truncate(jc.fc.position());
+        updateJournalVersion(jc, journalVersion);
+        return jc;
+    }
+
+    private static ByteBuf withLengthPrefix(ByteBuf record) {
+        ByteBuf framed = Unpooled.buffer();
+        framed.writeInt(record.readableBytes());
+        framed.writeBytes(record);
+        ReferenceCountUtil.release(record);
+        return framed;
+    }
+
+    private static ByteBuf masterKeyRecord(long ledgerId, int declaredMasterKeyLen, byte[] masterKey) {
+        ByteBuf record = Unpooled.buffer();
+        record.writeLong(ledgerId);
+        record.writeLong(BookieImpl.METAENTRY_ID_LEDGER_KEY);
+        record.writeInt(declaredMasterKeyLen);
+        record.writeBytes(masterKey);
+        return record;
+    }
+
+    private static ByteBuf explicitLacRecord(long ledgerId, int declaredLacLen, byte[] lac) {
+        ByteBuf record = Unpooled.buffer();
+        record.writeLong(ledgerId);
+        record.writeLong(BookieImpl.METAENTRY_ID_LEDGER_EXPLICITLAC);
+        record.writeInt(declaredLacLen);
+        record.writeBytes(lac);
+        return record;
+    }
+
+    private static ByteBuf entryRecord(long entryId) throws Exception {
+        return ClientUtil.generatePacket(1, entryId, entryId - 1, 0, new byte[64]);
     }
 
     static JournalChannel writeV5Journal(File journalDir, int numEntries,
@@ -957,6 +1048,170 @@ public class BookieJournalTest {
             } catch (Exception e) {
                 // expected.
             }
+        }
+
+        b.shutdown();
+    }
+
+
+    /**
+     * Test that a record whose length field exceeds the remaining bytes of the
+     * journal file stops the scan before a buffer of that length is allocated.
+     * Corrupted length bytes (storage corruption or bit rot) must not cause an
+     * unbounded allocation and a resulting OutOfMemoryError while scanning or
+     * replaying the journal.
+     */
+    @Test
+    public void testJournalScanStopsAtRecordLengthExceedingFileSize() throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeV4JournalWithCorruptedRecordLength(BookieImpl.getCurrentDirectory(journalDir),
+                2, "testPasswd".getBytes());
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        AtomicInteger scannedRecords = new AtomicInteger();
+        Journal.JournalScanner journalScanner = (journalVersion, offset, entry) -> scannedRecords.incrementAndGet();
+
+        BookieImpl b = new TestBookieImpl(conf);
+
+        for (Journal journal : b.journals) {
+            List<Long> journalIds = Journal.listJournalIds(journal.getJournalDirectory(), null);
+            assertEquals(1, journalIds.size());
+            long scanOffset = journal.scanJournal(journalIds.get(0), 0, journalScanner,
+                    conf.isSkipReplayJournalInvalidRecord());
+            File journalFile = new File(journal.getJournalDirectory(),
+                    Long.toHexString(journalIds.get(0)) + ".txn");
+            // the scan returns the end of the file, not an offset in the middle of the corrupted record
+            assertEquals(journalFile.length(), scanOffset);
+        }
+        // the records before the corrupted one are still scanned
+        assertEquals(2, scannedRecords.get());
+
+        b.shutdown();
+    }
+
+    /**
+     * Test that a record that is torn in a journal file without pre-allocation (its length field
+     * claims more bytes than the file holds) stops the scan at the end of the file, like a partly
+     * written record does, so the returned offset is not left inside the record.
+     */
+    @Test
+    public void testJournalScanStopsAtTornRecordInFileWithoutPreallocation() throws Exception {
+        ByteBuf records = Unpooled.buffer();
+        records.writeBytes(withLengthPrefix(generateMetaEntry(1, "testPasswd".getBytes())));
+        records.writeBytes(withLengthPrefix(entryRecord(1)));
+        // a record that claims 3000 bytes but only 16 bytes of it are in the file
+        records.writeInt(3000);
+        records.writeBytes(new byte[16]);
+
+        assertEquals(2, scanRawRecordsAndAssertReturnsEndOfFile(records));
+    }
+
+    /**
+     * Test that a record whose length is exactly the number of bytes left in the file is still scanned.
+     */
+    @Test
+    public void testJournalScanAcceptsRecordFillingRemainingBytes() throws Exception {
+        ByteBuf records = Unpooled.buffer();
+        records.writeBytes(withLengthPrefix(generateMetaEntry(1, "testPasswd".getBytes())));
+        records.writeBytes(withLengthPrefix(entryRecord(1)));
+
+        assertEquals(2, scanRawRecordsAndAssertReturnsEndOfFile(records));
+    }
+
+    private int scanRawRecordsAndAssertReturnsEndOfFile(ByteBuf records) throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeJournalOfRawRecords(BookieImpl.getCurrentDirectory(journalDir), JournalChannel.V4, records);
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        AtomicInteger scannedRecords = new AtomicInteger();
+        BookieImpl b = new TestBookieImpl(conf);
+        for (Journal journal : b.journals) {
+            List<Long> journalIds = Journal.listJournalIds(journal.getJournalDirectory(), null);
+            assertEquals(1, journalIds.size());
+            long scanOffset = journal.scanJournal(journalIds.get(0), 0,
+                    (journalVersion, offset, entry) -> scannedRecords.incrementAndGet(),
+                    conf.isSkipReplayJournalInvalidRecord());
+            File journalFile = new File(journal.getJournalDirectory(),
+                    Long.toHexString(journalIds.get(0)) + ".txn");
+            // the scan returns the end of the file, not an offset in the middle of a record
+            assertEquals(journalFile.length(), scanOffset);
+        }
+        b.shutdown();
+        return scannedRecords.get();
+    }
+
+    /**
+     * Test that the journal replay rejects a record whose master key length field is negative or
+     * exceeds the record, instead of allocating an array of that length.
+     */
+    @Test
+    public void testReplayRejectsMasterKeyLengthExceedingRecord() throws Exception {
+        assertReplayRejectsRecord(JournalChannel.V4,
+                masterKeyRecord(1, Integer.MAX_VALUE, "testPasswd".getBytes()), "Master key length");
+    }
+
+    @Test
+    public void testReplayRejectsNegativeMasterKeyLength() throws Exception {
+        assertReplayRejectsRecord(JournalChannel.V4,
+                masterKeyRecord(1, -1, "testPasswd".getBytes()), "Master key length");
+    }
+
+    /**
+     * Test that the journal replay rejects a record whose explicit LAC length field is negative or
+     * exceeds the record, instead of allocating buffers of that length.
+     */
+    @Test
+    public void testReplayRejectsExplicitLacLengthExceedingRecord() throws Exception {
+        assertReplayRejectsRecord(JournalChannel.V6,
+                explicitLacRecord(1, Integer.MAX_VALUE, new byte[8]), "Explicit LAC length");
+    }
+
+    @Test
+    public void testReplayRejectsNegativeExplicitLacLength() throws Exception {
+        assertReplayRejectsRecord(JournalChannel.V6,
+                explicitLacRecord(1, -1, new byte[8]), "Explicit LAC length");
+    }
+
+    private void assertReplayRejectsRecord(int journalVersion, ByteBuf record, String expectedMessage)
+            throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        // a complete record whose content is corrupted
+        writeJournalOfRawRecords(BookieImpl.getCurrentDirectory(journalDir), journalVersion,
+                withLengthPrefix(record));
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        BookieImpl b = new TestBookieImpl(conf);
+        try {
+            b.readJournal();
+            fail("Should fail the journal replay because the length field exceeds the record");
+        } catch (IOException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains(expectedMessage));
         }
 
         b.shutdown();
