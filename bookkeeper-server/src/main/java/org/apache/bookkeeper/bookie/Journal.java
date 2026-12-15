@@ -892,12 +892,15 @@ public class Journal implements CheckpointSource {
                 if (len > recLog.fc.size() - recLog.fc.position()) {
                     // The record is longer than what is left of the journal file, so it can never be read
                     // completely. Stop here, as for a record that was only partly written, instead of
-                    // allocating a buffer of a length that may come from corrupted bytes.
+                    // allocating a buffer of a length that may come from corrupted bytes. Like the partly
+                    // written record, it consumes the rest of the file, so the returned offset is the end
+                    // of the file and not the middle of the record.
                     log.warn()
                             .attr("journalId", journalId)
                             .attr("offset", offset)
                             .attr("len", len)
                             .log("Record length exceeds the remaining bytes of the journal file, stop scanning");
+                    recLog.fc.position(recLog.fc.size());
                     break;
                 }
                 recBuff.clear();
