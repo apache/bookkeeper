@@ -234,6 +234,7 @@ public class AuditorElector {
      * Shutting down AuditorElector.
      */
     public void shutdown() throws InterruptedException {
+        boolean interrupted = false;
         synchronized (this) {
             if (executor.isShutdown()) {
                 return;
@@ -250,6 +251,12 @@ public class AuditorElector {
                 log.warn().exception(e).log("Failed to close auditor manager in 10 seconds");
                 executor.shutdownNow();
                 shutdownTask.run();
+            } catch (InterruptedException e) {
+                log.warn().exception(e).log("Interrupted while closing auditor manager");
+                executor.shutdownNow();
+                shutdownTask.run();
+                // Still release the auditor and the client below, and restore the interrupt flag afterwards.
+                interrupted = true;
             }
         }
 
@@ -263,6 +270,9 @@ public class AuditorElector {
             } catch (BKException e) {
                 log.warn().exception(e).log("Failed to close bookkeeper client");
             }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
