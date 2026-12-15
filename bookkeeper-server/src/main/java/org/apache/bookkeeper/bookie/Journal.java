@@ -889,6 +889,17 @@ public class Journal implements CheckpointSource {
                         throw new IOException("Invalid record found with negative length " + len);
                     }
                 }
+                if (len > recLog.fc.size() - recLog.fc.position()) {
+                    // The record is longer than what is left of the journal file, so it can never be read
+                    // completely. Stop here, as for a record that was only partly written, instead of
+                    // allocating a buffer of a length that may come from corrupted bytes.
+                    log.warn()
+                            .attr("journalId", journalId)
+                            .attr("offset", offset)
+                            .attr("len", len)
+                            .log("Record length exceeds the remaining bytes of the journal file, stop scanning");
+                    break;
+                }
                 recBuff.clear();
                 if (recBuff.remaining() < len) {
                     recBuff = ByteBuffer.allocate(len);

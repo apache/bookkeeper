@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.Journal.LastLogMark;
 import org.apache.bookkeeper.client.ClientUtil;
@@ -338,6 +339,73 @@ public class BookieJournalTest {
         //mock
         bc.write(lenBuf);
         bc.write(packet);
+        bc.flushAndForceWrite(false);
+        updateJournalVersion(jc, JournalChannel.V4);
+
+        return jc;
+    }
+
+    private JournalChannel writeV4JournalWithCorruptedRecordLength(File journalDir,
+                                                                   int numEntries, byte[] masterKey) throws Exception {
+        long logId = System.currentTimeMillis();
+        JournalChannel jc = new JournalChannel(journalDir, logId);
+
+        moveToPosition(jc, JournalChannel.VERSION_HEADER_SIZE);
+
+        BufferedChannel bc = jc.getBufferedChannel();
+
+        byte[] data = new byte[1024];
+        Arrays.fill(data, (byte) 'X');
+        long lastConfirmed = LedgerHandle.INVALID_ENTRY_ID;
+        for (int i = 0; i <= numEntries; i++) {
+            ByteBuf packet;
+            if (i == 0) {
+                packet = generateMetaEntry(1, masterKey);
+            } else {
+                packet = ClientUtil.generatePacket(1, i, lastConfirmed, i * data.length, data);
+            }
+            lastConfirmed = i;
+            ByteBuffer lenBuff = ByteBuffer.allocate(4);
+            if (i == numEntries) {
+                // mock storage corruption or bit rot flipping the length bytes of a
+                // record: the record claims to be Integer.MAX_VALUE bytes long, far
+                // more than the rest of the journal file holds
+                lenBuff.putInt(Integer.MAX_VALUE);
+            } else {
+                lenBuff.putInt(packet.readableBytes());
+            }
+            lenBuff.flip();
+            bc.write(Unpooled.wrappedBuffer(lenBuff));
+            bc.write(packet);
+            ReferenceCountUtil.release(packet);
+        }
+        bc.flushAndForceWrite(false);
+        updateJournalVersion(jc, JournalChannel.V4);
+
+        return jc;
+    }
+
+    private JournalChannel writeV4JournalWithCorruptedMasterKeyLength(File journalDir) throws Exception {
+        long logId = System.currentTimeMillis();
+        JournalChannel jc = new JournalChannel(journalDir, logId);
+
+        moveToPosition(jc, JournalChannel.VERSION_HEADER_SIZE);
+
+        BufferedChannel bc = jc.getBufferedChannel();
+
+        // a complete record whose content is corrupted: the master key length claims far more
+        // bytes than the record holds
+        ByteBuf packet = Unpooled.buffer();
+        packet.writeLong(1);
+        packet.writeLong(BookieImpl.METAENTRY_ID_LEDGER_KEY);
+        packet.writeInt(Integer.MAX_VALUE);
+        packet.writeBytes("testPasswd".getBytes());
+        ByteBuffer lenBuff = ByteBuffer.allocate(4);
+        lenBuff.putInt(packet.readableBytes());
+        lenBuff.flip();
+        bc.write(Unpooled.wrappedBuffer(lenBuff));
+        bc.write(packet);
+        ReferenceCountUtil.release(packet);
         bc.flushAndForceWrite(false);
         updateJournalVersion(jc, JournalChannel.V4);
 
@@ -957,6 +1025,76 @@ public class BookieJournalTest {
             } catch (Exception e) {
                 // expected.
             }
+        }
+
+        b.shutdown();
+    }
+
+
+    /**
+     * Test that a record whose length field exceeds the remaining bytes of the
+     * journal file stops the scan before a buffer of that length is allocated.
+     * Corrupted length bytes (storage corruption or bit rot) must not cause an
+     * unbounded allocation and a resulting OutOfMemoryError while scanning or
+     * replaying the journal.
+     */
+    @Test
+    public void testJournalScanStopsAtRecordLengthExceedingFileSize() throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeV4JournalWithCorruptedRecordLength(BookieImpl.getCurrentDirectory(journalDir),
+                2, "testPasswd".getBytes());
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        AtomicInteger scannedRecords = new AtomicInteger();
+        Journal.JournalScanner journalScanner = (journalVersion, offset, entry) -> scannedRecords.incrementAndGet();
+
+        BookieImpl b = new TestBookieImpl(conf);
+
+        for (Journal journal : b.journals) {
+            List<Long> journalIds = Journal.listJournalIds(journal.getJournalDirectory(), null);
+            assertEquals(1, journalIds.size());
+            journal.scanJournal(journalIds.get(0), 0, journalScanner, conf.isSkipReplayJournalInvalidRecord());
+        }
+        // the records before the corrupted one are still scanned
+        assertEquals(2, scannedRecords.get());
+
+        b.shutdown();
+    }
+
+    /**
+     * Test that the journal replay rejects a record whose master key length field exceeds
+     * the record, instead of allocating an array of that length.
+     */
+    @Test
+    public void testReplayRejectsMasterKeyLengthExceedingRecord() throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeV4JournalWithCorruptedMasterKeyLength(BookieImpl.getCurrentDirectory(journalDir));
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        BookieImpl b = new TestBookieImpl(conf);
+        try {
+            b.readJournal();
+            fail("Should fail the journal replay because the master key length exceeds the record");
+        } catch (IOException e) {
+            assertTrue(e.getMessage(), e.getMessage().contains("Master key length"));
         }
 
         b.shutdown();
