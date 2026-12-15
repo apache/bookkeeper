@@ -33,6 +33,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.PrimitiveIterator.OfLong;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.apache.bookkeeper.bookie.CheckpointSource.Checkpoint;
@@ -189,6 +191,71 @@ public class SortedLedgerStorageTest {
             assertTrue("Entries of Ledger", IntStream.range(0, arrayList.size()).allMatch(i -> {
                 return arrayList.get(i) == (i * entriesPerWrite);
             }));
+        }
+    }
+
+    @Test
+    public void testShutdownStillReleasesWhenInterruptedDuringSchedulerWait() throws Exception {
+        // A storage whose InterleavedLedgerStorage records whether shutdown() ran.
+        RecordingInterleavedLedgerStorage interleavedStorage = new RecordingInterleavedLedgerStorage();
+        SortedLedgerStorage storage = new SortedLedgerStorage(interleavedStorage);
+        storage.initialize(conf, null, ledgerDirsManager, ledgerDirsManager,
+                           statsProvider.getStatsLogger(BOOKIE_SCOPE), UnpooledByteBufAllocator.DEFAULT);
+        storage.setCheckpointer(checkpointer);
+        storage.setCheckpointSource(checkpointSource);
+
+        // Replace the memtable with one that records close().
+        AtomicBoolean memTableClosed = new AtomicBoolean();
+        storage.memTable = new EntryMemTable(conf, checkpointSource,
+                statsProvider.getStatsLogger(BOOKIE_SCOPE)) {
+            @Override
+            public void close() throws Exception {
+                memTableClosed.set(true);
+                super.close();
+            }
+        };
+
+        // Keep one task running on the scheduler, so that awaitTermination() inside
+        // shutdown() actually waits instead of returning immediately.
+        CountDownLatch releaseSchedulerTask = new CountDownLatch(1);
+        storage.getScheduler().submit(() -> {
+            try {
+                releaseSchedulerTask.await();
+            } catch (InterruptedException e) {
+                // the placeholder task only keeps the scheduler busy
+            }
+        });
+
+        try {
+            // Interrupt the thread that runs shutdown(), like an external interrupt of
+            // the bookie shutdown thread would do.
+            Thread.currentThread().interrupt();
+            storage.shutdown();
+        } catch (InterruptedException e) {
+            // The current code lets the interrupt escape from here and skips the
+            // releases below. A fix might also rethrow the interrupt after releasing,
+            // so only the releases and the restored flag are asserted.
+        } finally {
+            releaseSchedulerTask.countDown();
+            storage.getScheduler().shutdownNow();
+        }
+
+        assertTrue("memTable.close() must still run when the thread is interrupted while"
+                        + " waiting for the scheduler to terminate",
+                memTableClosed.get());
+        assertTrue("interleavedLedgerStorage.shutdown() must still run when the thread is"
+                        + " interrupted while waiting for the scheduler to terminate",
+                interleavedStorage.shutdownCalled.get());
+        assertTrue("shutdown() must restore the interrupt flag", Thread.interrupted());
+    }
+
+    static class RecordingInterleavedLedgerStorage extends InterleavedLedgerStorage {
+        final AtomicBoolean shutdownCalled = new AtomicBoolean();
+
+        @Override
+        public void shutdown() throws InterruptedException {
+            shutdownCalled.set(true);
+            super.shutdown();
         }
     }
 }
