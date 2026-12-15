@@ -342,25 +342,62 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
 
     @Override
     public void shutdown() throws InterruptedException {
+        boolean interrupted = false;
+
         try {
             flush();
-
-            gcThread.shutdown();
-            entryLogger.close();
-
-            cleanupExecutor.shutdown();
-            cleanupExecutor.awaitTermination(1, TimeUnit.SECONDS);
-
-            ledgerIndex.close();
-            entryLocationIndex.close();
-
-            writeCache.close();
-            writeCacheBeingFlushed.close();
-            readCache.close();
-            executor.shutdown();
-
         } catch (IOException e) {
-            log.error().exception(e).log("Error closing db storage");
+            log.error().exception(e).log("Error flushing db storage on shutdown");
+        }
+
+        // On interrupt GC compaction still uses entryLogger, ledgerIndex and entryLocationIndex, so keep them open.
+        boolean gcShutdownInterrupted = false;
+        try {
+            gcThread.shutdown();
+        } catch (InterruptedException ie) {
+            gcShutdownInterrupted = true;
+            interrupted = true;
+            log.warn().log("Interrupted while waiting for GC compaction, leaving entry logger and indexes open");
+        }
+
+        if (!gcShutdownInterrupted) {
+            interrupted |= closeQuietly("entryLogger", entryLogger);
+        }
+
+        cleanupExecutor.shutdown();
+        try {
+            if (!cleanupExecutor.awaitTermination(1, TimeUnit.SECONDS)) {
+                log.warn().log("Cleanup executor did not terminate within 1s, closing resources anyway");
+            }
+        } catch (InterruptedException ie) {
+            interrupted = true;
+        }
+
+        if (!gcShutdownInterrupted) {
+            interrupted |= closeQuietly("ledgerIndex", ledgerIndex);
+            interrupted |= closeQuietly("entryLocationIndex", entryLocationIndex);
+        }
+        interrupted |= closeQuietly("writeCache", writeCache);
+        interrupted |= closeQuietly("writeCacheBeingFlushed", writeCacheBeingFlushed);
+        interrupted |= closeQuietly("readCache", readCache);
+        executor.shutdown();
+
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private boolean closeQuietly(String what, AutoCloseable resource) {
+        try {
+            resource.close();
+            return false;
+        } catch (InterruptedException ie) {
+            log.warn().exception(ie).attr("resource", what)
+                    .log("Interrupted while closing resource on shutdown");
+            return true;
+        } catch (Exception e) {
+            log.warn().exception(e).attr("resource", what).log("Failed to close resource on shutdown");
+            return false;
         }
     }
 
