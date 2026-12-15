@@ -350,7 +350,11 @@ public class SingleDirectoryDbLedgerStorage implements CompactableLedgerStorage 
             log.error().exception(e).log("Error flushing db storage on shutdown");
         }
 
-        gcThread.shutdown();
+        try {
+            gcThread.shutdown();
+        } catch (InterruptedException ie) {
+            interrupted = true;
+        }
         closeQuietly("entryLogger", entryLogger);
 
         cleanupExecutor.shutdown();

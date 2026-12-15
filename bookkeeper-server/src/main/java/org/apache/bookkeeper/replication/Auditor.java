@@ -640,16 +640,16 @@ public class Auditor implements AutoCloseable {
         allAuditorTasks.clear();
 
         if (ownAdmin) {
-            closeQuietly("bookkeeper admin", admin);
+            interrupted |= closeQuietly("bookkeeper admin", admin);
         }
         if (ownBkc) {
-            closeQuietly("bookkeeper client", bkc);
+            interrupted |= closeQuietly("bookkeeper client", bkc);
         }
         if (ledgerManager != null) {
-            closeQuietly("ledger manager", ledgerManager);
+            interrupted |= closeQuietly("ledger manager", ledgerManager);
         }
         if (ledgerUnderreplicationManager != null) {
-            closeQuietly("ledger underreplication manager", ledgerUnderreplicationManager);
+            interrupted |= closeQuietly("ledger underreplication manager", ledgerUnderreplicationManager);
         }
 
         if (interrupted) {
@@ -657,11 +657,17 @@ public class Auditor implements AutoCloseable {
         }
     }
 
-    private void closeQuietly(String what, AutoCloseable resource) {
+    private boolean closeQuietly(String what, AutoCloseable resource) {
         try {
             resource.close();
+            return false;
+        } catch (InterruptedException ie) {
+            log.warn().exception(ie).attr("resource", what)
+                    .log("Interrupted while closing resource on shutdown");
+            return true;
         } catch (Exception e) {
             log.warn().exception(e).attr("resource", what).log("Failed to close resource on shutdown");
+            return false;
         }
     }
 
