@@ -18,12 +18,13 @@
 
 package org.apache.bookkeeper.common.net;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.net.URI;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ServiceURI}.
@@ -62,19 +63,19 @@ public class ServiceURITest {
         }
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullServiceUriString() {
-        ServiceURI.create((String) null);
+        assertThrows(NullPointerException.class, () -> ServiceURI.create((String) null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullServiceUriInstance() {
-        ServiceURI.create((URI) null);
+        assertThrows(NullPointerException.class, () -> ServiceURI.create((URI) null));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testEmptyServiceUriString() {
-        ServiceURI.create("");
+        assertThrows(IllegalArgumentException.class, () -> ServiceURI.create(""));
     }
 
     private void testInvalidServiceUri(String serviceUri) {

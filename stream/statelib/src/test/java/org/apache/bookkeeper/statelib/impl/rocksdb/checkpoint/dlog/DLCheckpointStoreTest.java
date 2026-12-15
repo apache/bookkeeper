@@ -24,21 +24,33 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.common.collect.Lists;
 import com.google.common.io.ByteStreams;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
 import java.nio.file.FileAlreadyExistsException;
 import java.util.Collections;
 import java.util.List;
+import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.fs.FSCheckpointManager;
 import org.apache.distributedlog.DLMTestUtil;
+import org.apache.distributedlog.DLSN;
 import org.apache.distributedlog.DistributedLogConfiguration;
 import org.apache.distributedlog.TestDistributedLogBase;
+import org.apache.distributedlog.api.DistributedLogManager;
+import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.api.namespace.NamespaceBuilder;
+import org.apache.distributedlog.bk.LedgerMetadata;
+import org.apache.distributedlog.exceptions.LogEmptyException;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -253,4 +265,39 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         assertFalse(store.fileExists(runtime.getMethodName()));
     }
 
+    @Test
+    public void testOpenInputStreamEmptyLog() throws Exception {
+        Namespace emptyNamespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        LogReader reader = mock(LogReader.class);
+        when(emptyNamespace.openLog("empty-log")).thenReturn(dlm);
+        when(dlm.openLogReader(DLSN.InitialDLSN)).thenReturn(reader);
+        when(dlm.getLastTxId()).thenThrow(new LogEmptyException("Log empty-log has no records"));
+
+        try {
+            new DLCheckpointStore(emptyNamespace).openInputStream("empty-log");
+            fail("Should fail to open an empty log");
+        } catch (FileNotFoundException e) {
+            assertTrue(e.getCause() instanceof LogEmptyException);
+        }
+        verify(reader).close();
+        verify(dlm).close();
+    }
+
+    @Test
+    public void testOpenOutputStreamWriterOpenFailureClosesManager() throws Exception {
+        Namespace emptyNamespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        when(emptyNamespace.openLog("writer-fail-log")).thenReturn(dlm);
+        when(dlm.openAsyncLogWriter(any(LedgerMetadata.class)))
+                .thenReturn(FutureUtils.exception(new IOException("writer open failed")));
+
+        try {
+            new DLCheckpointStore(emptyNamespace).openOutputStream("writer-fail-log");
+            fail("Should fail to open the log writer");
+        } catch (IOException expected) {
+            assertEquals("writer open failed", expected.getMessage());
+        }
+        verify(dlm).close();
+    }
 }

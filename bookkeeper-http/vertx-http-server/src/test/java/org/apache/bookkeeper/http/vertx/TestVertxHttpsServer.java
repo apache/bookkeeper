@@ -20,6 +20,8 @@
  */
 package org.apache.bookkeeper.http.vertx;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.io.FileInputStream;
 import java.net.URL;
 import java.security.KeyStore;
@@ -34,7 +36,8 @@ import javax.net.ssl.TrustManagerFactory;
 import org.apache.bookkeeper.http.HttpServerConfiguration;
 import org.apache.bookkeeper.http.HttpServiceProvider;
 import org.apache.bookkeeper.http.NullHttpServiceProvider;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Unit test {@link VertxHttpServer}.
@@ -59,7 +62,8 @@ public class TestVertxHttpsServer {
 
     private static final String SERVER_TRUSTSTORE_PASSWORD = "vertx_server_pwd";
 
-    @Test(timeout = 60_000)
+    @Test
+    @Timeout(60)
     public void testVertxServerTls() throws Exception {
         VertxHttpServer httpServer = new VertxHttpServer();
         HttpServiceProvider httpServiceProvider = NullHttpServiceProvider.getInstance();
@@ -100,7 +104,8 @@ public class TestVertxHttpsServer {
         httpServer.stopServer();
     }
 
-    @Test(timeout = 60_000, expected = SSLHandshakeException.class)
+    @Test
+    @Timeout(60)
     public void testVertxServerTlsFailByCertNotMatch() throws Exception {
         VertxHttpServer httpServer = new VertxHttpServer();
         HttpServerConfiguration httpServerConfiguration = new HttpServerConfiguration();
@@ -135,7 +140,7 @@ public class TestVertxHttpsServer {
         SSLSocketFactory socketFactory = sslContext.getSocketFactory();
         urlConnection.setSSLSocketFactory(socketFactory);
         urlConnection.setRequestMethod("GET");
-        urlConnection.getResponseCode();
+        assertThrows(SSLHandshakeException.class, urlConnection::getResponseCode);
     }
 
 }

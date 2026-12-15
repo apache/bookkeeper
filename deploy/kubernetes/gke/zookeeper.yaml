@@ -51,17 +51,18 @@ data:
   snap.retain: "3"
   purge.interval: "0"
 ---
-apiVersion: policy/v1beta1
+apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
   name: zk-pdb
 spec:
   selector:
     matchLabels:
-      app: zk
+      app: bookkeeper
+      component: zookeeper
   minAvailable: 2
 ---
-apiVersion: apps/v1beta1
+apiVersion: apps/v1
 kind: StatefulSet
 metadata:
   name: zk
@@ -69,6 +70,11 @@ metadata:
     app: bookkeeper
     component: zookeeper
 spec:
+  selector:
+    matchLabels:
+      app: bookkeeper
+      component: zookeeper
+      cluster: bookkeeper-gke
   serviceName: zookeeper
   replicas: 3
   template:
@@ -85,10 +91,12 @@ spec:
     spec:
       affinity:
         podAntiAffinity:
+          # Each ZooKeeper server runs on its own node, so the cluster needs at least
+          # as many schedulable nodes as replicas (3); extra replicas stay Pending.
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
                 matchExpressions:
-                  - key: "app"
+                  - key: "component"
                     operator: In
                     values: 
                       - zookeeper
@@ -130,7 +138,7 @@ spec:
           valueFrom:
             configMapKeyRef:
                 name: zk-cm
-                key: tick
+                key: sync
         - name : ZK_MAX_CLIENT_CNXNS
           valueFrom:
             configMapKeyRef:

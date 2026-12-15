@@ -16,10 +16,12 @@
  */
 package org.apache.bookkeeper.stats.prometheus;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -31,8 +33,7 @@ import lombok.Cleanup;
 import org.apache.bookkeeper.stats.Counter;
 import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.commons.configuration2.PropertiesConfiguration;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link PrometheusMetricsProvider}.
@@ -148,13 +149,13 @@ public class TestPrometheusMetricsProvider {
                 map.put(aux[0], aux[1]);
             }
             String directBytesMax = map.get("jvm_memory_direct_bytes_max{}");
-            Assert.assertNotNull(directBytesMax);
-            Assert.assertNotEquals("Nan", directBytesMax);
-            Assert.assertNotEquals("-1", directBytesMax);
+            assertNotNull(directBytesMax);
+            assertNotEquals("Nan", directBytesMax);
+            assertNotEquals("-1", directBytesMax);
             String directBytesUsed = map.get("jvm_memory_direct_bytes_used{}");
-            Assert.assertNotNull(directBytesUsed);
-            Assert.assertNotEquals("Nan", directBytesUsed);
-            Assert.assertTrue(Double.parseDouble(directBytesUsed) > 25);
+            assertNotNull(directBytesUsed);
+            assertNotEquals("Nan", directBytesUsed);
+            assertTrue(Double.parseDouble(directBytesUsed) > 25);
             // ensure byteBuffer doesn't gc
             byteBuf.release();
         } finally {

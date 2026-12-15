@@ -32,6 +32,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
@@ -42,9 +43,11 @@ import static org.mockito.MockitoAnnotations.openMocks;
 import io.github.merlimat.slog.Event;
 import io.github.merlimat.slog.Logger;
 import java.io.File;
+import java.io.IOException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.bookie.storage.EntryLogger;
+import org.apache.bookkeeper.bookie.storage.ldb.PersistentEntryLogMetadataMap;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.meta.LedgerManager;
@@ -371,6 +374,61 @@ public class GarbageCollectorThreadTest {
         assertTrue(entryLogMetaMap.containsKey(logId2));
 
         assertEquals(0, storage.getUpdatedLocations().size());
+    }
+
+    @Test
+    public void testConstructorValidationFailureDoesNotLeakMetadataMap() throws Exception {
+        File ledgerDir = tmpDirs.createNew("testMetaMapLeakValidation", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+
+        ServerConfiguration badConf = TestBKConfiguration.newServerConfiguration();
+        badConf.setGcEntryLogMetadataCacheEnabled(true);
+        badConf.setMinorCompactionThreshold(2.0);
+        badConf.setMinorCompactionInterval(3600);
+
+        IOException thrown = assertThrows(IOException.class, () -> new GarbageCollectorThread(
+                badConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE));
+        assertTrue(thrown.getMessage().contains("Invalid minor compaction threshold"));
+
+        ServerConfiguration goodConf = TestBKConfiguration.newServerConfiguration();
+        goodConf.setGcEntryLogMetadataCacheEnabled(true);
+
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(
+                goodConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE);
+        try {
+            assertTrue(gcThread.getEntryLogMetaMap() instanceof PersistentEntryLogMetadataMap);
+        } finally {
+            gcThread.shutdown();
+        }
+    }
+
+    @Test
+    public void testConstructorInvalidCompactionRateDoesNotLeakMetadataMap() throws Exception {
+        File ledgerDir = tmpDirs.createNew("testMetaMapLeakRate", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+
+        ServerConfiguration badConf = TestBKConfiguration.newServerConfiguration();
+        badConf.setGcEntryLogMetadataCacheEnabled(true);
+        badConf.setIsThrottleByBytes(false);
+        badConf.setCompactionRateByEntries(0);
+
+        assertThrows(IllegalArgumentException.class, () -> new GarbageCollectorThread(
+                badConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE));
+
+        ServerConfiguration goodConf = TestBKConfiguration.newServerConfiguration();
+        goodConf.setGcEntryLogMetadataCacheEnabled(true);
+
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(
+                goodConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE);
+        try {
+            assertTrue(gcThread.getEntryLogMetaMap() instanceof PersistentEntryLogMetadataMap);
+        } finally {
+            gcThread.shutdown();
+        }
     }
 
 }

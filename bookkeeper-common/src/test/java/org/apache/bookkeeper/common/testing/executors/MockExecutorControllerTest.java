@@ -26,8 +26,8 @@ import static org.mockito.Mockito.verify;
 import java.time.Duration;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test {@link MockExecutorController}.
@@ -39,7 +39,7 @@ public class MockExecutorControllerTest {
     private ScheduledExecutorService executor;
     private MockExecutorController mockExecutorControl;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.executor = mock(ScheduledExecutorService.class);
         this.mockExecutorControl = new MockExecutorController()

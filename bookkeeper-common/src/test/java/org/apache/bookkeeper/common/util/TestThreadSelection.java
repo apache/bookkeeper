@@ -21,12 +21,14 @@
 
 package org.apache.bookkeeper.common.util;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.google.common.primitives.Longs;
 import java.security.SecureRandom;
 import java.util.Random;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test how even is the distribution of ledgers across the threads of OrderedExecutor.
@@ -92,8 +94,8 @@ public class TestThreadSelection {
             for (long key = 0L; key < MAX_KEY; key += 1L) {
                 int threadId = OrderedExecutor.chooseThreadIdx(key, numThreads);
                 for (int i = 0; i < 10; i++) {
-                    Assert.assertEquals("must be assigned to the same thread",
-                            threadId, OrderedExecutor.chooseThreadIdx(key, numThreads));
+                    assertEquals(threadId, OrderedExecutor.chooseThreadIdx(key, numThreads),
+                            "must be assigned to the same thread");
                 }
             }
         }
@@ -118,12 +120,12 @@ public class TestThreadSelection {
         long max = Longs.max(placement);
         log.info("got min={}, max={} (disparity: {}) for {} threads with {} ids",
                 min, max, max - min, numThreads, MAX_KEY);
-        Assert.assertTrue("all threads were used [numThreads: " + numThreads + "]",
-                min > 0);
+        assertTrue(min > 0,
+                "all threads were used [numThreads: " + numThreads + "]");
         log.info("disparity = {}", String.format("%,.2f", (double) max / min));
-        Assert.assertTrue("no large disparity found [numThreads: " + numThreads + "], got "
-                        + (double) max / min,
-                (double) max / min <= MAX_DISPARITY);
+        assertTrue((double) max / min <= MAX_DISPARITY,
+                "no large disparity found [numThreads: " + numThreads + "], got "
+                        + (double) max / min);
     }
 
 }

@@ -16,7 +16,7 @@ package org.apache.bookkeeper.metadata.etcd.integration;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
@@ -27,7 +27,7 @@ import org.apache.bookkeeper.client.api.ReadHandle;
 import org.apache.bookkeeper.client.api.WriteAdvHandle;
 import org.apache.bookkeeper.client.api.WriteHandle;
 import org.apache.bookkeeper.metadata.etcd.testing.EtcdBKClusterTestBase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Smoke testing etcd metadata drives.

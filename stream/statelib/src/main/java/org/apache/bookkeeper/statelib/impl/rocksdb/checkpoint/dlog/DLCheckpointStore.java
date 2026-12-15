@@ -88,22 +88,33 @@ public class DLCheckpointStore implements CheckpointStore {
     public InputStream openInputStream(String filePath) throws IOException {
         try {
             DistributedLogManager dlm = namespace.openLog(filePath);
-            LogReader reader;
+            LogReader reader = null;
             try {
                 reader = dlm.openLogReader(DLSN.InitialDLSN);
-            } catch (IOException e) {
+                return new BufferedInputStream(
+                    new DLInputStream(dlm, reader, 0L), 128 * 1024);
+            } catch (IOException | RuntimeException e) {
+                if (reader != null) {
+                    try {
+                        reader.close();
+                    } catch (IOException | RuntimeException closeError) {
+                        e.addSuppressed(closeError);
+                    }
+                }
                 try {
                     dlm.close();
-                } catch (IOException closeError) {
+                } catch (IOException | RuntimeException closeError) {
                     e.addSuppressed(closeError);
                 }
                 if (e instanceof LogNotFoundException || e instanceof LogEmptyException) {
-                    throw createFileNotFoundException(filePath, e);
+                    FileNotFoundException fnfe = createFileNotFoundException(filePath, e);
+                    for (Throwable suppressed : e.getSuppressed()) {
+                        fnfe.addSuppressed(suppressed);
+                    }
+                    throw fnfe;
                 }
                 throw e;
             }
-            return new BufferedInputStream(
-                new DLInputStream(dlm, reader, 0L), 128 * 1024);
         } catch (LogNotFoundException e) {
             throw createFileNotFoundException(filePath, e);
         }
@@ -120,10 +131,10 @@ public class DLCheckpointStore implements CheckpointStore {
             AsyncLogWriter writer;
             try {
                 writer = Utils.ioResult(dlm.openAsyncLogWriter(metadata));
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 try {
                     dlm.close();
-                } catch (IOException closeError) {
+                } catch (IOException | RuntimeException closeError) {
                     e.addSuppressed(closeError);
                 }
                 throw e;

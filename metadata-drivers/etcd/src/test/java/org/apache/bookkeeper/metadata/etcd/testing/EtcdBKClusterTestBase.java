@@ -14,7 +14,7 @@
 
 package org.apache.bookkeeper.metadata.etcd.testing;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBufAllocator;
 import java.io.File;
@@ -39,10 +39,10 @@ import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.bookkeeper.util.PortManager;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * A test base that run an Etcd based bookkeeper cluster.
@@ -81,13 +81,12 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
         return conf;
     }
 
-    @BeforeClass
-    public static void setupCluster() throws Exception {
-        setupCluster(NUM_BOOKIES);
+    @BeforeAll
+    public static void setupBKCluster() throws Exception {
+        setupBKCluster(NUM_BOOKIES);
     }
-    protected static void setupCluster(int numBookies) throws Exception {
-        EtcdTestBase.setupCluster();
 
+    protected static void setupBKCluster(int numBookies) throws Exception {
         MetadataDrivers.registerBookieDriver(
             "etcd", EtcdMetadataBookieDriver.class
         );
@@ -132,13 +131,10 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
         return server;
     }
 
-    @AfterClass
-    public static void teardownCluster() throws Exception {
+    @AfterAll
+    public static void teardownBKCluster() throws Exception {
         // stop bookies
         stopBookies();
-        // stop metadata store
-        EtcdTestBase.teardownCluster();
-        log.info("Stopped the metadata store.");
         // clean up temp dirs
         for (File f : TMP_DIRS) {
             FileUtils.deleteDirectory(f);
@@ -156,14 +152,16 @@ public abstract class EtcdBKClusterTestBase extends EtcdTestBase {
     protected ClientConfiguration conf;
     protected BookKeeper bk;
 
-    @Before
+    @BeforeEach
+    @Override
     public void setUp() throws Exception {
         conf = new ClientConfiguration()
             .setMetadataServiceUri(etcdContainer.getExternalServiceUri());
         bk = BookKeeper.newBuilder(conf).build();
     }
 
-    @After
+    @AfterEach
+    @Override
     public void tearDown() throws Exception {
         if (null != bk) {
             bk.close();

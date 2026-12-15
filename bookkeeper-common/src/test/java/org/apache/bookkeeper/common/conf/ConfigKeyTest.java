@@ -19,8 +19,8 @@
 
 package org.apache.bookkeeper.common.conf;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,9 +36,9 @@ import java.util.function.Function;
 import org.apache.commons.configuration2.CompositeConfiguration;
 import org.apache.commons.configuration2.Configuration;
 import org.apache.commons.configuration2.convert.DefaultListDelimiterHandler;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test {@link ConfigKey}.
@@ -78,12 +78,16 @@ public class ConfigKeyTest {
         }
     }
 
-    @Rule
-    public final TestName runtime = new TestName();
+    private String testMethodName;
+
+    @BeforeEach
+    void initTestName(TestInfo testInfo) {
+        this.testMethodName = testInfo.getTestMethod().orElseThrow().getName();
+    }
 
     @Test
     public void testValidateRequiredField() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         Configuration conf = new ConcurrentConfiguration();
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)
@@ -99,7 +103,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testValidateFieldSuccess() throws ConfigException {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         Validator validator = mock(Validator.class);
         when(validator.validate(anyString(), any())).thenReturn(true);
         Configuration conf = new ConcurrentConfiguration();
@@ -114,7 +118,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testValidateFieldFailure() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         Validator validator = mock(Validator.class);
         when(validator.validate(anyString(), any())).thenReturn(false);
         Configuration conf = new ConcurrentConfiguration();
@@ -134,7 +138,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetLong() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         long defaultValue = System.currentTimeMillis();
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)
@@ -157,7 +161,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetInt() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         int defaultValue = ThreadLocalRandom.current().nextInt(10000);
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)
@@ -180,7 +184,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetShort() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         short defaultValue = (short) ThreadLocalRandom.current().nextInt(10000);
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)
@@ -203,7 +207,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetDouble() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         double defaultValue = ThreadLocalRandom.current().nextDouble(10000.0f);
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)
@@ -226,7 +230,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetBoolean() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         boolean defaultValue = ThreadLocalRandom.current().nextBoolean();
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)
@@ -249,7 +253,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetList() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         List<String> defaultList = Lists.newArrayList(
             "item1", "item2", "item3"
         );
@@ -288,7 +292,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetClass() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         Class defaultClass = TestFunctionA.class;
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)
@@ -317,7 +321,7 @@ public class ConfigKeyTest {
 
     @Test
     public void testGetString() {
-        String keyName = runtime.getMethodName();
+        String keyName = testMethodName;
         String defaultValue = "default-string-value";
         ConfigKey key = ConfigKey.builder(keyName)
             .required(true)

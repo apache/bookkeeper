@@ -19,9 +19,9 @@
 package org.apache.bookkeeper.metadata.etcd;
 
 import static org.apache.bookkeeper.metadata.etcd.EtcdConstants.LAYOUT_NODE;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
@@ -29,8 +29,8 @@ import org.apache.bookkeeper.meta.LayoutManager.LedgerLayoutExistsException;
 import org.apache.bookkeeper.meta.LedgerLayout;
 import org.apache.bookkeeper.metadata.etcd.testing.EtcdTestBase;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Integration test {@link EtcdLayoutManager}.
@@ -43,7 +43,7 @@ public class EtcdLayoutManagerTest extends EtcdTestBase {
     private String scope;
     private EtcdLayoutManager layoutManager;
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
