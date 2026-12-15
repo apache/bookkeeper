@@ -56,6 +56,16 @@ public class FormatUtil {
                 .log("Entry");
         if (entryId == BookieImpl.METAENTRY_ID_LEDGER_KEY) {
             int masterKeyLen = recBuff.readInt();
+            if (masterKeyLen < 0 || masterKeyLen > recBuff.readableBytes()) {
+                log.info()
+                        .attr("ledgerId", ledgerId)
+                        .attr("entryId", entryId)
+                        .attr("type", "META")
+                        .attr("masterKeyLen", masterKeyLen)
+                        .attr("readableBytes", recBuff.readableBytes())
+                        .log("N/A. Corrupted master key length.");
+                return;
+            }
             byte[] masterKey = new byte[masterKeyLen];
             recBuff.readBytes(masterKey);
             log.info()
