@@ -283,6 +283,7 @@ public class DefaultEntryLogger implements EntryLogger {
     static final long MB = 1024 * 1024;
 
     private final int maxSaneEntrySize;
+    private final int maxEntrySize;
 
     private final ByteBufAllocator allocator;
 
@@ -317,6 +318,8 @@ public class DefaultEntryLogger implements EntryLogger {
         //We reserve 500 bytes as overhead for the protocol.  This is not 100% accurate
         // but the protocol varies so an exact value is difficult to determine
         this.maxSaneEntrySize = conf.getNettyMaxFrameSizeBytes() - 500;
+        // No entry accepted by the write path can be larger than a netty frame.
+        this.maxEntrySize = conf.getNettyMaxFrameSizeBytes();
         this.allocator = allocator;
         this.ledgerDirsManager = ledgerDirsManager;
         this.conf = conf;
@@ -817,6 +820,18 @@ public class DefaultEntryLogger implements EntryLogger {
                     .attr("position", pos)
                     .attr("entryLogId", entryLogId)
                     .log("Sanity check failed for entry size");
+        }
+        // maxSaneEntrySize is only an estimate (it reserves 500 bytes for the protocol), so an entry
+        // slightly above it may have been written legitimately. Reject only a size that no entry
+        // accepted by the write path can have, before the caller allocates a buffer of entrySize.
+        if (entrySize > maxEntrySize) {
+            log.error()
+                    .attr("entrySize", entrySize)
+                    .attr("maxEntrySize", maxEntrySize)
+                    .attr("position", pos)
+                    .attr("entryLogId", entryLogId)
+                    .log("Entry size exceeds the maximum frame size");
+            throw new EntryLookupException.InvalidEntryLengthException(ledgerId, entryId, entryLogId, pos);
         }
         if (entrySize < MIN_SANE_ENTRY_SIZE) {
             log.error().attr("entrySize", entrySize).log("Read invalid entry length");
