@@ -25,6 +25,8 @@ import static org.apache.bookkeeper.bookie.BookKeeperServerStats.STORAGE_SCRUB_P
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -342,6 +344,24 @@ public class InterleavedLedgerStorageTest {
         LedgerStorage.DetectedInconsistency inconsistency = errors.remove(0);
         Assert.assertEquals(1, inconsistency.getEntryId());
         Assert.assertEquals(1, inconsistency.getLedgerId());
+    }
+
+    @Test
+    public void testShutdownReleasesResourcesWhenInterruptedWhileWaitingForCompaction() throws Exception {
+        DefaultEntryLogger spiedEntryLogger = spy(entryLogger);
+        interleavedStorage.entryLogger = spiedEntryLogger;
+        // Simulate a compaction in progress, so the GC thread shutdown waits for it
+        interleavedStorage.gcThread.compacting.set(true);
+
+        Thread.currentThread().interrupt();
+        try {
+            interleavedStorage.shutdown();
+            assertTrue("The interrupt flag must be restored", Thread.currentThread().isInterrupted());
+            verify(spiedEntryLogger).close();
+        } finally {
+            Thread.interrupted(); // clear the interrupt flag for cleanup
+            interleavedStorage.gcThread.compacting.set(false);
+        }
     }
 
     @Test

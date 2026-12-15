@@ -807,9 +807,17 @@ public class GarbageCollectorThread implements Runnable {
 
         throttler.cancelledAcquire();
         compactor.throttler.cancelledAcquire();
+        boolean interrupted = false;
         while (!compacting.compareAndSet(false, true)) {
             // Wait till the thread stops compacting
-            Thread.sleep(100);
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException ie) {
+                // Stop waiting, but still release the resources below: shutting down the
+                // executor also interrupts the running compaction.
+                interrupted = true;
+                break;
+            }
         }
 
         // Interrupt GC executor thread
@@ -818,6 +826,11 @@ public class GarbageCollectorThread implements Runnable {
             entryLogMetaMap.close();
         } catch (Exception e) {
             log.warn().exception(e).log("Failed to close entryLog metadata-map");
+        }
+
+        if (interrupted) {
+            log.warn("Interrupted while waiting for the compaction to stop");
+            Thread.currentThread().interrupt();
         }
     }
 
