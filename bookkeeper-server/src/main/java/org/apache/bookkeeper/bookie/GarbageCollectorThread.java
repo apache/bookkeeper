@@ -62,6 +62,7 @@ public class GarbageCollectorThread implements Runnable {
     private static final int SECOND = 1000;
     private static final int ENTRY_LOG_USAGE_SEGMENT_COUNT = 10;
     private static final long MINUTE = TimeUnit.MINUTES.toMillis(1);
+    private static final long GC_EXECUTOR_TERMINATION_WAIT_SECONDS = 10;
 
     // Maps entry log files to the set of ledgers that comprise the file and the size usage per ledger
     private final EntryLogMetadataMap entryLogMetaMap;
@@ -807,17 +808,40 @@ public class GarbageCollectorThread implements Runnable {
 
         throttler.cancelledAcquire();
         compactor.throttler.cancelledAcquire();
-        while (!compacting.compareAndSet(false, true)) {
-            // Wait till the thread stops compacting
-            Thread.sleep(100);
+        InterruptedException interruption = null;
+        try {
+            while (!compacting.compareAndSet(false, true)) {
+                // Wait till the thread stops compacting
+                Thread.sleep(100);
+            }
+        } catch (InterruptedException ie) {
+            // Stop waiting, but still release the resources below
+            interruption = ie;
         }
 
         // Interrupt GC executor thread
         gcExecutor.shutdownNow();
+        if (interruption != null) {
+            // The compaction may still be running, because "compacting" was not acquired. Give it
+            // a bounded time to react to the interrupt, so the callers do not close the entry logger
+            // underneath it. The interrupt flag is clear here, so the wait can block.
+            try {
+                if (!gcExecutor.awaitTermination(GC_EXECUTOR_TERMINATION_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                    log.warn("The compaction did not stop after the shutdown was interrupted");
+                }
+            } catch (InterruptedException e) {
+                log.warn("Interrupted while waiting for the compaction to stop");
+            }
+        }
         try {
             entryLogMetaMap.close();
         } catch (Exception e) {
             log.warn().exception(e).log("Failed to close entryLog metadata-map");
+        }
+
+        if (interruption != null) {
+            // Keep the interrupt pending for the caller, which still has resources to release
+            throw interruption;
         }
     }
 

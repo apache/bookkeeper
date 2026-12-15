@@ -24,7 +24,11 @@ import static org.apache.bookkeeper.bookie.BookKeeperServerStats.BOOKIE_SCOPE;
 import static org.apache.bookkeeper.bookie.BookKeeperServerStats.STORAGE_SCRUB_PAGE_RETRIES;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -38,6 +42,7 @@ import java.util.Optional;
 import java.util.PrimitiveIterator.OfLong;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -342,6 +347,31 @@ public class InterleavedLedgerStorageTest {
         LedgerStorage.DetectedInconsistency inconsistency = errors.remove(0);
         Assert.assertEquals(1, inconsistency.getEntryId());
         Assert.assertEquals(1, inconsistency.getLedgerId());
+    }
+
+    @Test
+    public void testShutdownReleasesResourcesWhenInterruptedWhileWaitingForCompaction() throws Exception {
+        DefaultEntryLogger spiedEntryLogger = spy(entryLogger);
+        // close() flushes the entry log, which fails on a thread with the interrupt flag set
+        AtomicBoolean interruptedOnClose = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            interruptedOnClose.set(Thread.currentThread().isInterrupted());
+            return invocation.callRealMethod();
+        }).when(spiedEntryLogger).close();
+        interleavedStorage.entryLogger = spiedEntryLogger;
+        // Simulate a compaction in progress, so the GC thread shutdown waits for it
+        interleavedStorage.gcThread.compacting.set(true);
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(InterruptedException.class, interleavedStorage::shutdown);
+            verify(spiedEntryLogger).close();
+            assertFalse("The entry logger must be closed with the interrupt flag clear", interruptedOnClose.get());
+            assertFalse("The interrupt flag must stay clear for the caller", Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted(); // clear the interrupt flag for cleanup
+            interleavedStorage.gcThread.compacting.set(false);
+        }
     }
 
     @Test

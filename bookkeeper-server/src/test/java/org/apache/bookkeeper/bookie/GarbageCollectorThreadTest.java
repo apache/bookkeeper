@@ -44,6 +44,7 @@ import io.github.merlimat.slog.Event;
 import io.github.merlimat.slog.Logger;
 import java.io.File;
 import java.io.IOException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.bookie.storage.EntryLogger;
@@ -428,6 +429,48 @@ public class GarbageCollectorThreadTest {
             assertTrue(gcThread.getEntryLogMetaMap() instanceof PersistentEntryLogMetadataMap);
         } finally {
             gcThread.shutdown();
+        }
+    }
+
+    /**
+     * Tests that an interrupt of the thread running {@link GarbageCollectorThread#shutdown()}
+     * while it waits for a running compaction does not skip the remaining release steps:
+     * shutting down the GC executor and closing the entry-log metadata map.
+     */
+    @Test
+    public void testShutdownReleasesResourcesWhenInterruptedWhileWaitingForCompaction()
+            throws Exception {
+        File ledgerDir = tmpDirs.createNew("testInterruptedShutdown", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+        ScheduledExecutorService gcExecutor = Executors.newSingleThreadScheduledExecutor();
+
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(
+                TestBKConfiguration.newServerConfiguration(), new MockLedgerManager(),
+                newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE, gcExecutor);
+
+        EntryLogMetadataMap metaMap = gcThread.getEntryLogMetaMap();
+        metaMap.put(1L, new EntryLogMetadata(1L));
+
+        // Simulate a compaction in progress: shutdown() must wait for it to finish
+        gcThread.compacting.set(true);
+
+        // Interrupt the thread that runs shutdown(), as an external interrupt of
+        // the BookieImpl#shutdown chain can do while the wait loop is sleeping
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows("The interrupt must be reported to the caller", InterruptedException.class,
+                    gcThread::shutdown);
+            // the caller still has resources to release, so the interrupt must not be left pending
+            assertFalse("The interrupt flag must stay clear for the caller", Thread.currentThread().isInterrupted());
+            assertTrue("GC executor must be shut down even when shutdown was interrupted",
+                    gcExecutor.isShutdown());
+            assertEquals("Entry log metadata map must be closed even when shutdown was interrupted",
+                    0, metaMap.size());
+        } finally {
+            Thread.interrupted(); // clear the interrupt flag for cleanup
+            gcThread.compacting.set(false);
+            gcExecutor.shutdownNow();
         }
     }
 
