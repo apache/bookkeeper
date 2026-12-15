@@ -2018,6 +2018,37 @@ public class DefaultEntryLogTest {
     }
 
     /**
+     * The last entry of an unfinalized log ends exactly at the end of the file, the scan must not drop it.
+     */
+    @Test
+    public void testScanKeepsLastEntryEndingExactlyAtEndOfFile() throws Exception {
+        for (long ledger = 1; ledger <= 3; ledger++) {
+            entryLogger.addEntry(ledger, generateEntry(ledger, 0));
+        }
+        entryLogger.flush();
+        File logFile = new File(curDir, "0.log");
+        long entriesEnd = logFile.length();
+        entryLogger.close();
+        entryLogger = null;
+
+        // drop the ledgers map written on close and the header that points to it
+        try (RandomAccessFile raf = new RandomAccessFile(logFile, "rw")) {
+            raf.setLength(entriesEnd);
+            raf.seek(DefaultEntryLogger.LEDGERS_MAP_OFFSET_POSITION);
+            raf.write(new byte[12]);
+        }
+
+        DefaultEntryLogger reopened = new DefaultEntryLogger(conf, dirsMgr);
+        try {
+            Set<Long> scanned = new TreeSet<>();
+            reopened.getEntryLogMetadata(0L, null).getLedgersMap().forEach((l, size) -> scanned.add(l));
+            assertEquals(new TreeSet<>(Arrays.asList(1L, 2L, 3L)), scanned);
+        } finally {
+            reopened.close();
+        }
+    }
+
+    /**
      * Scanning a log whose tail is garbage (e.g. an unfinalized log after a crash) must stop at the garbage
      * instead of trusting its entry size, and must still report the valid entries before it.
      */
