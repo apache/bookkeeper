@@ -22,12 +22,16 @@ package org.apache.bookkeeper.bookie;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.BufferUnderflowException;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.WritableByteChannel;
 import java.util.concurrent.atomic.AtomicLong;
@@ -83,5 +87,44 @@ public class FileInfoTest {
         FileInfo.transferFully(src, dst, 0, new File("new.idx.rloc"));
 
         assertTrue(true);
+    }
+
+    /**
+     * A corrupted index header whose explicitLacBufLength is larger than the bytes left in the
+     * header buffer must be rejected as an invalid header, the same way the master key length is.
+     * The explicit LAC length is not bounded before the buffer is allocated, so the first access
+     * of such a ledger attempts multi-gigabyte allocations and fails with OutOfMemoryError
+     * instead of BufferUnderflowException.
+     */
+    @Test
+    public void testReadHeaderRejectsUnboundedExplicitLacBufLength() throws Exception {
+        File idx = File.createTempFile("ledger", ".idx");
+        try {
+            byte[] masterKey = new byte[16];
+            ByteBuffer header = ByteBuffer.allocate(36);
+            header.putInt(FileInfo.SIGNATURE);
+            header.putInt(FileInfo.V1);
+            header.putInt(masterKey.length);
+            header.put(masterKey);
+            header.putInt(0); // state bits
+            header.putInt(Integer.MAX_VALUE); // corrupted explicitLacBufLength
+            try (FileOutputStream out = new FileOutputStream(idx)) {
+                out.write(header.array());
+            }
+
+            FileInfo fileInfo = new FileInfo(idx, masterKey, FileInfo.V1);
+            try {
+                fileInfo.readHeader();
+                fail("readHeader must reject an explicitLacBufLength larger than the header buffer");
+            } catch (BufferUnderflowException expected) {
+                // The corrupted length must be detected before the explicit LAC buffer is allocated.
+            } catch (OutOfMemoryError oom) {
+                throw new AssertionError("readHeader allocated the explicit LAC buffer from the "
+                        + "unbounded length read from the index file header instead of rejecting "
+                        + "the header", oom);
+            }
+        } finally {
+            idx.delete();
+        }
     }
 }
