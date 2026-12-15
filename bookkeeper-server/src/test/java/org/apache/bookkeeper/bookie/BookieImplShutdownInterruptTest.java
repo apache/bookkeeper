@@ -21,6 +21,7 @@
 package org.apache.bookkeeper.bookie;
 
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -39,18 +40,20 @@ import org.junit.rules.TemporaryFolder;
 
 /**
  * Reproduces apache/bookkeeper#4993: when the thread running {@link BookieImpl#shutdown(int)} is
- * interrupted while {@link SyncThread#shutdown()} is draining, the remaining release steps (the
- * journals, the ledger storage and the disk monitor) must still run and the interrupt flag must be
- * restored at the end. Today the InterruptedException from syncThread.shutdown() aborts the whole
- * release chain, so those resources are never released.
+ * interrupted while {@link SyncThread#shutdown()} or {@link LedgerStorage#shutdown()} is waiting, the
+ * remaining release steps (the journals, the ledger storage and the disk monitor) must still run and
+ * the interrupt flag must be restored at the end.
  */
 public class BookieImplShutdownInterruptTest {
 
     @Rule
     public TemporaryFolder tempDir = new TemporaryFolder();
 
-    @Test
-    public void testShutdownReleasesRemainingResourcesWhenSyncThreadInterrupted() throws Exception {
+    private LedgerStorage ledgerStorage;
+    private Journal mockJournal;
+    private LedgerDirsMonitor mockDirsMonitor;
+
+    private BookieImpl newBookie(final boolean syncThreadInterrupted) throws Exception {
         File journalDir = tempDir.newFolder("journal");
         File ledgerDir = tempDir.newFolder("ledger");
 
@@ -58,10 +61,10 @@ public class BookieImplShutdownInterruptTest {
         conf.setJournalDirName(journalDir.getPath());
         conf.setLedgerDirNames(new String[] { ledgerDir.getPath() });
 
-        LedgerStorage ledgerStorage = mock(LedgerStorage.class);
+        ledgerStorage = mock(LedgerStorage.class);
         RegistrationManager registrationManager = mock(RegistrationManager.class);
-        Journal mockJournal = mock(Journal.class);
-        LedgerDirsMonitor mockDirsMonitor = mock(LedgerDirsMonitor.class);
+        mockJournal = mock(Journal.class);
+        mockDirsMonitor = mock(LedgerDirsMonitor.class);
 
         DiskChecker diskChecker = BookieResources.createDiskChecker(conf);
         LedgerDirsManager ledgerDirsManager =
@@ -79,20 +82,25 @@ public class BookieImplShutdownInterruptTest {
         bookie.journals.add(mockJournal);
         bookie.dirsMonitor = mockDirsMonitor;
 
-        // Replace the sync thread with one whose shutdown() is interrupted, simulating an interrupt
-        // of the shutdown thread while syncThread.shutdown() is waiting/drain.
-        SyncThread interruptedSyncThread = new SyncThread(conf, null, ledgerStorage, null,
-                NullStatsLogger.INSTANCE) {
+        // Replace the sync thread so that its shutdown() either is interrupted or does nothing.
+        SyncThread syncThread = new SyncThread(conf, null, ledgerStorage, null, NullStatsLogger.INSTANCE) {
             @Override
             void shutdown() throws InterruptedException {
-                throw new InterruptedException("interrupted during SyncThread shutdown");
+                if (syncThreadInterrupted) {
+                    throw new InterruptedException("interrupted during SyncThread shutdown");
+                }
             }
         };
         Field syncThreadField = BookieImpl.class.getDeclaredField("syncThread");
         syncThreadField.setAccessible(true);
-        syncThreadField.set(bookie, interruptedSyncThread);
+        syncThreadField.set(bookie, syncThread);
+        return bookie;
+    }
 
-        // Act: shut the bookie down while its sync-thread shutdown is interrupted.
+    @Test
+    public void testShutdownReleasesRemainingResourcesWhenSyncThreadInterrupted() throws Exception {
+        BookieImpl bookie = newBookie(true);
+
         bookie.shutdown();
 
         // The interrupt flag must be remembered/restored ...
@@ -101,6 +109,21 @@ public class BookieImplShutdownInterruptTest {
         // ... and the remaining release steps must still run despite the interrupt.
         verify(mockJournal).shutdown();
         verify(ledgerStorage).shutdown();
+        verify(mockDirsMonitor).shutdown();
+        assertTrue("the interrupt flag should be restored at the end of shutdown()", interruptRestored);
+    }
+
+    @Test
+    public void testShutdownReleasesRemainingResourcesWhenLedgerStorageInterrupted() throws Exception {
+        BookieImpl bookie = newBookie(false);
+        doThrow(new InterruptedException("interrupted during ledger storage shutdown"))
+                .when(ledgerStorage).shutdown();
+
+        bookie.shutdown();
+
+        boolean interruptRestored = Thread.interrupted();
+
+        verify(mockJournal).shutdown();
         verify(mockDirsMonitor).shutdown();
         assertTrue("the interrupt flag should be restored at the end of shutdown()", interruptRestored);
     }
