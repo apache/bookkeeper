@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.PrimitiveIterator.OfLong;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
@@ -216,15 +217,21 @@ public class SortedLedgerStorageTest {
         };
 
         // Keep one task running on the scheduler, so that awaitTermination() inside
-        // shutdown() actually waits instead of returning immediately.
+        // shutdown() actually waits instead of returning immediately. The task records
+        // whether it was interrupted, which is what scheduler.shutdownNow() does.
+        CountDownLatch schedulerTaskStarted = new CountDownLatch(1);
         CountDownLatch releaseSchedulerTask = new CountDownLatch(1);
+        CountDownLatch schedulerTaskInterrupted = new CountDownLatch(1);
         storage.getScheduler().submit(() -> {
+            schedulerTaskStarted.countDown();
             try {
                 releaseSchedulerTask.await();
             } catch (InterruptedException e) {
-                // the placeholder task only keeps the scheduler busy
+                schedulerTaskInterrupted.countDown();
             }
         });
+        assertTrue("the placeholder task must be running on the scheduler",
+                schedulerTaskStarted.await(10, TimeUnit.SECONDS));
 
         try {
             // Interrupt the thread that runs shutdown(), like an external interrupt of
@@ -236,17 +243,25 @@ public class SortedLedgerStorageTest {
             // releases below. A fix might also rethrow the interrupt after releasing,
             // so only the releases and the restored flag are asserted.
         } finally {
+            // Do not call shutdownNow() here: the assertion below must show that
+            // shutdown() itself stopped the scheduler. Letting the task finish is enough
+            // for the scheduler to terminate.
             releaseSchedulerTask.countDown();
-            storage.getScheduler().shutdownNow();
         }
 
+        // Read and clear the interrupt flag, so that the waits below are not interrupted.
+        boolean interruptFlagRestored = Thread.interrupted();
+
+        assertTrue("shutdown() must stop the scheduler (shutdownNow) when interrupted while"
+                        + " waiting for it to terminate",
+                schedulerTaskInterrupted.await(10, TimeUnit.SECONDS));
         assertTrue("memTable.close() must still run when the thread is interrupted while"
                         + " waiting for the scheduler to terminate",
                 memTableClosed.get());
         assertTrue("interleavedLedgerStorage.shutdown() must still run when the thread is"
                         + " interrupted while waiting for the scheduler to terminate",
                 interleavedStorage.shutdownCalled.get());
-        assertTrue("shutdown() must restore the interrupt flag", Thread.interrupted());
+        assertTrue("shutdown() must restore the interrupt flag", interruptFlagRestored);
     }
 
     static class RecordingInterleavedLedgerStorage extends InterleavedLedgerStorage {
