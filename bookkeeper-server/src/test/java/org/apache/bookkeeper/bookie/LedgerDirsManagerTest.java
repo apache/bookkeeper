@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
 import org.apache.bookkeeper.common.testing.executors.MockExecutorController;
@@ -309,6 +310,65 @@ public class LedgerDirsManagerTest {
             setUsageAndThenVerify(curDir1, nospace - 0.20f, curDir2, nospace - 0.20f, mockDiskChecker,
                 mockLedgerDirsListener, false);
         }
+    }
+
+    /**
+     * A dir whose usage only crossed the warn threshold is never added to the filled dirs list,
+     * so the full-filled dirs loop of the monitor never revisits it. Verify that dropping back
+     * below the warn threshold still notifies listeners, otherwise whoever throttled itself on
+     * 'diskAlmostFull' (major compaction, notably) would stay suspended forever.
+     */
+    @Test
+    public void testDiskWritableIsNotifiedWhenUsageDropsBackBelowWarnThreshold() throws Exception {
+        ledgerMonitor.shutdown();
+
+        final float warn = 0.90f;
+        final float nospace = 0.95f;
+        final float belowWarn = 0.80f;
+        final float withinWarnBand = 0.92f;
+
+        conf.setDiskUsageThreshold(nospace);
+        conf.setDiskUsageWarnThreshold(warn);
+        conf.setDiskLowWaterMarkUsageThreshold(nospace);
+
+        // the monitor drives its decisions off the injected checker, so the band under test
+        // has to be configured on the mock itself
+        mockDiskChecker = new MockDiskChecker(nospace, warn);
+        dirsManager = new LedgerDirsManager(conf, conf.getLedgerDirs(),
+                new DiskChecker(conf.getDiskUsageThreshold(), conf.getDiskUsageWarnThreshold()), statsLogger);
+        ledgerMonitor = new LedgerDirsMonitor(conf, mockDiskChecker, Collections.singletonList(dirsManager));
+        ledgerMonitor.init();
+
+        final MockLedgerDirsListener mockLedgerDirsListener = new MockLedgerDirsListener();
+        dirsManager.addLedgerDirsListener(mockLedgerDirsListener);
+        ledgerMonitor.start();
+
+        mockDiskChecker.setUsage(belowWarn);
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertEquals("No warning is expected while the usage stays in the normal band",
+                0, mockLedgerDirsListener.diskAlmostFullCount.get());
+
+        // cross the warn threshold, but stay below the usage threshold
+        mockDiskChecker.setUsage(withinWarnBand);
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertTrue("Crossing the warn threshold must raise diskAlmostFull",
+                mockLedgerDirsListener.diskAlmostFullCount.get() > 0);
+        assertTrue("A dir in the warn band must stay writable and out of the filled dirs list",
+                dirsManager.getFullFilledLedgerDirs().isEmpty());
+        assertEquals("Recovery must not be signalled while still in the warn band",
+                0, mockLedgerDirsListener.diskWritableCount.get());
+
+        // drop back to the normal band, without ever having exceeded the usage threshold
+        mockDiskChecker.setUsage(belowWarn);
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertEquals("Dropping back below the warn threshold must notify diskWritable exactly once",
+                1, mockLedgerDirsListener.diskWritableCount.get());
+
+        // the notification is edge triggered: staying in the normal band must not re-notify
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertEquals("diskWritable must not be repeated while the usage stays normal",
+                1, mockLedgerDirsListener.diskWritableCount.get());
     }
 
     @Test
@@ -610,13 +670,21 @@ public class LedgerDirsManagerTest {
 
         public volatile boolean highPriorityWritesAllowed;
         public volatile boolean readOnly;
+        public final AtomicInteger diskAlmostFullCount = new AtomicInteger();
+        public final AtomicInteger diskWritableCount = new AtomicInteger();
 
         public MockLedgerDirsListener() {
             reset();
         }
 
         @Override
+        public void diskAlmostFull(File disk) {
+            diskAlmostFullCount.incrementAndGet();
+        }
+
+        @Override
         public void diskWritable(File disk) {
+            diskWritableCount.incrementAndGet();
             if (conf.isReadOnlyModeOnAnyDiskFullEnabled()) {
                 return;
             }
@@ -656,6 +724,8 @@ public class LedgerDirsManagerTest {
         public void reset() {
             readOnly = false;
             highPriorityWritesAllowed = true;
+            diskAlmostFullCount.set(0);
+            diskWritableCount.set(0);
         }
 
     }
