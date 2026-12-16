@@ -32,10 +32,12 @@ import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOImpl;
@@ -177,6 +179,84 @@ public class TestDirectWriter {
                 writer.flush();
             }
         });
+    }
+
+    /**
+     * A NativeIO that does not touch the file system, whose fsync always fails and which counts
+     * the file descriptors that are closed.
+     */
+    private static class FailingFsyncNativeIO implements NativeIO {
+        final AtomicInteger closeCount = new AtomicInteger();
+
+        @Override
+        public int open(String pathname, int flags, int mode) {
+            return 42;
+        }
+
+        @Override
+        public int fsync(int fd) throws NativeIOException {
+            throw new NativeIOException("fsync fail for test");
+        }
+
+        @Override
+        public int fallocate(int fd, int mode, long offset, long len) {
+            return 0;
+        }
+
+        @Override
+        public int posix_fadvise(int fd, long offset, long len, int flag) {
+            return 0;
+        }
+
+        @Override
+        public int pwrite(int fd, long pointer, int count, long offset) {
+            return count;
+        }
+
+        @Override
+        public long posix_memalign(int alignment, int size) {
+            return 0;
+        }
+
+        @Override
+        public void free(long pointer) {
+        }
+
+        @Override
+        public long lseek(int fd, long offset, int whence) {
+            return 0;
+        }
+
+        @Override
+        public long pread(int fd, long pointer, long size, long offset) {
+            return 0;
+        }
+
+        @Override
+        public int close(int fd) {
+            closeCount.incrementAndGet();
+            return 0;
+        }
+    }
+
+    @Test
+    public void testCloseReleasesFdAndBufferWhenFlushFails() throws Exception {
+        FailingFsyncNativeIO io = new FailingFsyncNativeIO();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 1)) {
+            LogWriter writer = new DirectWriter(5678, "unused-file", 1 << 24, writeExecutor,
+                    buffers, io, LOG);
+            ByteBuf bb = Unpooled.buffer(Buffer.ALIGNMENT / 2);
+            TestBuffer.fillByteBuf(bb, 0xdededede);
+            writer.writeDelimited(bb);
+
+            // the data is still buffered, so close has to flush it, and the flush fails
+            IOException thrown = Assertions.assertThrows(IOException.class, writer::close);
+            assertThat(thrown.getMessage().contains("fsync fail for test"), equalTo(true));
+
+            // the file descriptor is closed and the only buffer of the pool is back in it
+            assertThat(io.closeCount.get(), equalTo(1));
+            Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> buffers.acquire());
+        }
     }
 
     @Test

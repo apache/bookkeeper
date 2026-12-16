@@ -72,8 +72,18 @@ class WriterWithMetadata {
     }
 
     void finalizeAndClose() throws IOException {
-        writer.flush();
-        LogMetadata.write(writer, metadata, allocator);
+        try {
+            writer.flush();
+            LogMetadata.write(writer, metadata, allocator);
+        } catch (Throwable t) {
+            // release the file descriptor and the buffers of the writer, and report the original failure
+            try {
+                writer.close();
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
+        }
         writer.close();
     }
 }
