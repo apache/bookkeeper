@@ -34,6 +34,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.PrimitiveIterator;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -155,6 +156,147 @@ public class LedgerCacheTest {
         } catch (IOException e) {
             LOG.error("Got IOException.", e);
             fail("Failed to add entry.");
+        }
+    }
+
+    /**
+     * Regression test for https://github.com/apache/bookkeeper/issues/5022.
+     *
+     * {@link LedgerCacheImpl#getEntriesIterator(long)} used to drop the
+     * {@link LedgerCache.PageEntriesIterable} returned by {@code listEntries}
+     * without closing it, so every GetListOfEntriesOfLedger request left one
+     * reference on the ledger's CachedFileInfo. With a reference left over,
+     * the entry can never be marked dead, so after the Guava caches evict it,
+     * it stays in FileInfoBackingCache#fileInfos with its file channel open
+     * until the process ends. The retain must be released once the entries
+     * iterator has been consumed or abandoned.
+     */
+    @Test
+    public void testGetEntriesIteratorReleasesFileInfo() throws Exception {
+        final long ledgerId = 42;
+        InterleavedLedgerStorage ledgerStorage =
+            (InterleavedLedgerStorage) bookie.getLedgerStorage().getUnderlyingLedgerStorage();
+        ledgerStorage.setMasterKey(ledgerId, "master".getBytes());
+        ledgerStorage.addEntry(generateEntry(ledgerId, 1));
+        ledgerStorage.addEntry(generateEntry(ledgerId, 2));
+        ledgerStorage.flush();
+
+        // Drop the reference getFileInfo() gave us, so that whatever remains is
+        // only what the caches hold, plus anything leaked on this path.
+        CachedFileInfo fileInfo = ((LedgerCacheImpl) ledgerCache).getIndexPersistenceManager()
+            .getFileInfo(ledgerId, null);
+        fileInfo.release();
+        int baselineRefCount = fileInfo.getRefCount();
+
+        // Consume the entries iterator exactly the way BookieImpl#getListOfEntriesOfLedger
+        // does, then drop it.
+        PrimitiveIterator.OfLong entriesIterator = ledgerCache.getEntriesIterator(ledgerId);
+        while (entriesIterator.hasNext()) {
+            entriesIterator.nextLong();
+        }
+        entriesIterator = null;
+
+        // The retain taken by listEntries() inside getEntriesIterator must be released
+        // once the iterator is consumed: the ref count must be back to the baseline.
+        // Subtract the 1 that this last getFileInfo() call added for us.
+        CachedFileInfo fileInfoAfter = ((LedgerCacheImpl) ledgerCache).getIndexPersistenceManager()
+            .getFileInfo(ledgerId, null);
+        try {
+            Assert.assertEquals("ref count of the ledger's CachedFileInfo after consuming the entries iterator",
+                baselineRefCount, fileInfoAfter.getRefCount() - 1);
+        } finally {
+            fileInfoAfter.release();
+        }
+    }
+
+    /**
+     * Regression test for https://github.com/apache/bookkeeper/issues/5022.
+     *
+     * The retain must also be released when the entries iterator is never consumed, and releasing
+     * it before the iteration must not lose entries of a ledger that spans several index pages.
+     */
+    @Test
+    public void testGetEntriesIteratorReleasesFileInfoWhenAbandonedAndMultiPage() throws Exception {
+        final long ledgerId = 44;
+        // an index page holds 1024 entries by default, so this ledger spans three pages
+        final int numEntries = 2058;
+        InterleavedLedgerStorage ledgerStorage =
+            (InterleavedLedgerStorage) bookie.getLedgerStorage().getUnderlyingLedgerStorage();
+        ledgerStorage.setMasterKey(ledgerId, "master".getBytes());
+        for (int i = 0; i < numEntries; i++) {
+            ledgerStorage.addEntry(generateEntry(ledgerId, i));
+        }
+        ledgerStorage.flush();
+
+        CachedFileInfo fileInfo = ((LedgerCacheImpl) ledgerCache).getIndexPersistenceManager()
+            .getFileInfo(ledgerId, null);
+        fileInfo.release();
+        int baselineRefCount = fileInfo.getRefCount();
+
+        // abandoned: never consumed, repeated calls must not accumulate references
+        for (int i = 0; i < 3; i++) {
+            PrimitiveIterator.OfLong abandoned = ledgerCache.getEntriesIterator(ledgerId);
+            Assert.assertNotNull(abandoned);
+        }
+        Assert.assertEquals("ref count after abandoned entries iterators", baselineRefCount,
+            currentRefCount(ledgerId));
+
+        // consumed after the early release: every entry of every page is still returned
+        PrimitiveIterator.OfLong entriesIterator = ledgerCache.getEntriesIterator(ledgerId);
+        Assert.assertEquals("ref count while the entries iterator is open", baselineRefCount,
+            currentRefCount(ledgerId));
+        long expectedEntryId = 0;
+        while (entriesIterator.hasNext()) {
+            Assert.assertEquals(expectedEntryId++, entriesIterator.nextLong());
+        }
+        Assert.assertEquals(numEntries, expectedEntryId);
+        Assert.assertEquals("ref count after consuming the entries iterator", baselineRefCount,
+            currentRefCount(ledgerId));
+    }
+
+    /** Returns the ref count of the ledger's CachedFileInfo, not counting the retain taken to read it. */
+    private int currentRefCount(long ledgerId) throws IOException {
+        CachedFileInfo fileInfo = ((LedgerCacheImpl) ledgerCache).getIndexPersistenceManager()
+            .getFileInfo(ledgerId, null);
+        try {
+            return fileInfo.getRefCount() - 1;
+        } finally {
+            fileInfo.release();
+        }
+    }
+
+    /**
+     * Regression test for https://github.com/apache/bookkeeper/issues/5022.
+     *
+     * When fi.size() throws in the constructor of the page entries iterable, the iterable is
+     * never constructed, so the retain taken on the ledger's CachedFileInfo must be released
+     * by the constructor itself.
+     */
+    @Test
+    public void testListEntriesReleasesFileInfoWhenSizeFails() throws Exception {
+        final long ledgerId = 43;
+        InterleavedLedgerStorage ledgerStorage =
+            (InterleavedLedgerStorage) bookie.getLedgerStorage().getUnderlyingLedgerStorage();
+        ledgerStorage.setMasterKey(ledgerId, "master".getBytes());
+        ledgerStorage.addEntry(generateEntry(ledgerId, 1));
+        ledgerStorage.flush();
+
+        CachedFileInfo fileInfo = ((LedgerCacheImpl) ledgerCache).getIndexPersistenceManager()
+            .getFileInfo(ledgerId, null);
+        try {
+            // a deleted FileInfo makes fi.size() throw FileInfoDeletedException
+            fileInfo.delete();
+            int refCountBefore = fileInfo.getRefCount();
+            try {
+                ledgerCache.listEntries(ledgerId);
+                Assert.fail("listEntries should fail on a deleted FileInfo");
+            } catch (FileInfo.FileInfoDeletedException expected) {
+                // expected
+            }
+            Assert.assertEquals("ref count of the ledger's CachedFileInfo after listEntries failed",
+                refCountBefore, fileInfo.getRefCount());
+        } finally {
+            fileInfo.release();
         }
     }
 

@@ -638,7 +638,13 @@ class IndexInMemPageMgr {
         PageEntriesIterableImpl(long ledgerId) throws IOException {
             this.ledgerId = ledgerId;
             this.fi = indexPersistenceManager.getFileInfo(ledgerId, null);
-            this.totalEntries = max(entriesPerPage * (fi.size() / pageSize), getLastEntryInMem(ledgerId));
+            try {
+                this.totalEntries = max(entriesPerPage * (fi.size() / pageSize), getLastEntryInMem(ledgerId));
+            } catch (IOException | RuntimeException e) {
+                // the object is not constructed, so close() can never release the retain taken above
+                fi.release();
+                throw e;
+            }
         }
 
         @Override
