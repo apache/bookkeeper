@@ -194,7 +194,15 @@ public class LedgerCacheImpl implements LedgerCache {
     public OfLong getEntriesIterator(long ledgerId) throws IOException {
         Iterator<LedgerCache.PageEntries> pageEntriesIteratorNonFinal = null;
         try {
-            pageEntriesIteratorNonFinal = listEntries(ledgerId).iterator();
+            PageEntriesIterable pages = listEntries(ledgerId);
+            try {
+                pageEntriesIteratorNonFinal = pages.iterator();
+            } finally {
+                // The iterator does not need the FileInfo retained by the iterable: each page
+                // loads its own through getLedgerEntryPage. Release it right away, otherwise it
+                // is leaked whether the returned iterator is consumed or abandoned.
+                closeQuietly(pages);
+            }
         } catch (Bookie.NoLedgerException noLedgerException) {
             pageEntriesIteratorNonFinal = Collections.emptyIterator();
         }
@@ -232,5 +240,13 @@ public class LedgerCacheImpl implements LedgerCache {
                 return entriesInCurrentLEPIterator.nextLong();
             }
         };
+    }
+
+    private static void closeQuietly(PageEntriesIterable pages) {
+        try {
+            pages.close();
+        } catch (Exception e) {
+            log.warn().exception(e).log("Failed to close the page entries iterable");
+        }
     }
 }
