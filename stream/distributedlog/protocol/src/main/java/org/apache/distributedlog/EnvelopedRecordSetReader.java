@@ -62,6 +62,10 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         this.startSequenceId = startSequenceId;
 
         // read data
+        if (src.readableBytes() < LogRecordSet.HEADER_LEN) {
+            throw new IOException("Record set is corrupt: header is truncated, remaining = "
+                    + src.readableBytes());
+        }
         int metadata = src.readInt();
         int version = metadata & METADATA_VERSION_MASK;
         if (version != VERSION) {
@@ -72,6 +76,10 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         this.numRecords = src.readInt();
         int decompressedDataLen = src.readInt();
         int compressedDataLen = src.readInt();
+        if (compressedDataLen < 0 || compressedDataLen > src.readableBytes()) {
+            throw new IOException("Record set is corrupt: invalid compressed data length " + compressedDataLen
+                    + ", remaining = " + src.readableBytes());
+        }
         ByteBuf compressedBuf = src.slice(src.readerIndex(), compressedDataLen);
         try {
             if (Type.NONE.code() == codecCode && decompressedDataLen != compressedDataLen) {
