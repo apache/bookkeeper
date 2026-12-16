@@ -94,7 +94,15 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
             return null;
         }
 
+        if (reader.readableBytes() < Integer.BYTES) {
+            throw new IOException("Record set is corrupt: no record length found for the next record, remaining = "
+                    + reader.readableBytes());
+        }
         int recordLen = reader.readInt();
+        if (recordLen < 0 || recordLen > reader.readableBytes()) {
+            throw new IOException("Record set is corrupt: invalid record length " + recordLen
+                    + ", remaining = " + reader.readableBytes());
+        }
         ByteBuf recordBuf = reader.slice(reader.readerIndex(), recordLen);
         reader.readerIndex(reader.readerIndex() + recordLen);
 

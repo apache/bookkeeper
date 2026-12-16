@@ -26,6 +26,7 @@ import static org.junit.Assert.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -168,6 +169,34 @@ public class TestLogRecordSet {
         }
         assertEquals(10, numReads);
         reader.release();
+    }
+
+    @Test(timeout = 60000)
+    public void testNextRecordWithCorruptedRecordLengthThrowsIOException() throws Exception {
+        Writer writer = LogRecordSet.newWriter(1024, Type.NONE);
+        writer.writeRecord(ByteBuffer.wrap("record-0".getBytes(UTF_8)), new CompletableFuture<>());
+        ByteBuf buffer = writer.getBuffer();
+        // corrupt the stored length of the first record so that it is larger than
+        // the data actually stored in the record set
+        buffer.setInt(HEADER_LEN, Integer.MAX_VALUE / 2);
+
+        LogRecordWithDLSN record = new LogRecordWithDLSN(
+                new DLSN(1L, 0L, 0L),
+                1L,
+                buffer,
+                1L);
+        record.setRecordSet();
+        Reader reader = LogRecordSet.of(record);
+        try {
+            reader.nextRecord();
+            fail("Should fail with IOException when the stored record length is corrupted");
+        } catch (IOException ioe) {
+            // expected: a corrupted record length must surface as an IOException
+            // so that the entry readers can record the error and release the buffer,
+            // not as an unchecked IndexOutOfBoundsException
+        } finally {
+            reader.release();
+        }
     }
 
 }
