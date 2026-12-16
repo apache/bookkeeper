@@ -301,6 +301,7 @@ public class FileInfoBackingCacheTest {
         // A ledger index file whose header is corrupt: the forced header flush performed by
         // close(true) has to fail, because re-reading the header hits an invalid signature.
         File ledgerFile = new File(baseDir, "1");
+        ledgerFile.deleteOnExit();
         byte[] corruptHeader = new byte[16];
         corruptHeader[0] = 'X';
         corruptHeader[1] = 'X';

@@ -114,7 +114,10 @@ class FileInfoBackingCache {
                     .exception(ioe)
                     .attr("fileInfo", fileInfo)
                     .attr("ledgerId", ledgerId)
-                .log("Error evicting file info from backing cache");
+                    .attr("unflushedHeaderDropped", fileInfo.hasUnflushedHeader())
+                .log("Error evicting file info from backing cache. When unflushedHeaderDropped is true, the fence"
+                        + " flag or explicit LAC that was only in memory is dropped and is restored by journal"
+                        + " replay when the bookie restarts");
         } finally {
             lock.writeLock().unlock();
         }
