@@ -21,6 +21,8 @@
 package org.apache.bookkeeper.bookie;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -120,9 +122,35 @@ public class FileInfoTest {
         // ... but the file channel must be closed anyway. Otherwise it stays open for the life of
         // the process, because isClosed is already true and every later close() returns at the
         // first check.
-        FileChannel remaining = (FileChannel) fcField.get(fileInfo);
-        assertTrue("the file channel must be closed even when the header flush fails",
-                remaining == null || !remaining.isOpen());
+        assertFalse("the file channel must be closed even when the header flush fails",
+                failingChannel.isOpen());
+        assertNull(fcField.get(fileInfo));
+    }
+
+    /**
+     * When the header flush fails and releasing the channel fails as well, the caller still sees the
+     * header write failure, and the release failure is kept as a suppressed exception.
+     */
+    @Test
+    public void testCloseKeepsFlushHeaderFailureWhenChannelCloseFails() throws Exception {
+        File lf = File.createTempFile("ledger-index", ".idx");
+        lf.deleteOnExit();
+        FileInfo fileInfo = new FileInfo(lf, new byte[0], FileInfo.CURRENT_HEADER_VERSION);
+
+        WriteFailingFileChannel failingChannel = new WriteFailingFileChannel();
+        failingChannel.failClose = true;
+        Field fcField = FileInfo.class.getDeclaredField("fc");
+        fcField.setAccessible(true);
+        fcField.set(fileInfo, failingChannel);
+        Field needFlushHeaderField = FileInfo.class.getDeclaredField("needFlushHeader");
+        needFlushHeaderField.setAccessible(true);
+        needFlushHeaderField.setBoolean(fileInfo, true);
+
+        IOException thrown = assertThrows(IOException.class, () -> fileInfo.close(true));
+        assertEquals(WriteFailingFileChannel.WRITE_FAILURE_MESSAGE, thrown.getMessage());
+        assertEquals(1, thrown.getSuppressed().length);
+        assertEquals(WriteFailingFileChannel.CLOSE_FAILURE_MESSAGE, thrown.getSuppressed()[0].getMessage());
+        assertNull(fcField.get(fileInfo));
     }
 
     /**
@@ -132,6 +160,9 @@ public class FileInfoTest {
     private static class WriteFailingFileChannel extends FileChannel {
 
         static final String WRITE_FAILURE_MESSAGE = "simulated disk failure while writing the header";
+        static final String CLOSE_FAILURE_MESSAGE = "simulated disk failure while closing the channel";
+
+        boolean failClose;
 
         @Override
         public int write(ByteBuffer src) throws IOException {
@@ -144,8 +175,10 @@ public class FileInfoTest {
         }
 
         @Override
-        protected void implCloseChannel() {
-            // nothing to release
+        protected void implCloseChannel() throws IOException {
+            if (failClose) {
+                throw new IOException(CLOSE_FAILURE_MESSAGE);
+            }
         }
 
         @Override

@@ -464,21 +464,32 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
                 if (force) {
                     flushHeader();
                 }
-                changed = true;
-            } finally {
+            } catch (IOException | RuntimeException e) {
                 // isClosed is already set, so no later close() can release the channel:
-                // always release it here, even when flushing the header failed.
+                // always release it here, even when flushing the header failed, and keep
+                // the original exception as the one the caller sees.
                 try {
-                    if (fc != null) {
-                        fc.close();
-                    }
-                } finally {
-                    fc = null;
+                    releaseChannel();
+                } catch (IOException closeFailure) {
+                    e.addSuppressed(closeFailure);
                 }
+                throw e;
             }
+            changed = true;
+            releaseChannel();
         }
         if (changed) {
             notifyWatchers(LastAddConfirmedUpdateNotification.FUNC, Long.MAX_VALUE);
+        }
+    }
+
+    private void releaseChannel() throws IOException {
+        try {
+            if (fc != null) {
+                fc.close();
+            }
+        } finally {
+            fc = null;
         }
     }
 
