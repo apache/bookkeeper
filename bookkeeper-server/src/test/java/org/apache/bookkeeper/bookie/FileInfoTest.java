@@ -22,21 +22,34 @@ package org.apache.bookkeeper.bookie;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.WritableByteChannel;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import org.mockito.MockedConstruction;
 
 /**
  * Tests for {@link FileInfo}.
  */
 public class FileInfoTest {
+
+    @Rule
+    public TemporaryFolder tempDir = new TemporaryFolder();
 
     /**
      * {@link FileChannel#transferTo} may transfer fewer bytes than requested. When that happens the
@@ -83,5 +96,46 @@ public class FileInfoTest {
         FileInfo.transferFully(src, dst, 0, new File("new.idx.rloc"));
 
         assertTrue(true);
+    }
+
+    /**
+     * {@code moveToNewLocation} releases the channel of the {@code .rloc} file in a plain finally
+     * block: {@code force(true)} first, {@code close()} second. When the force fails -- which is
+     * likely when the disk error that broke the copy also breaks the sync -- the close is skipped
+     * and the file descriptor of the {@code .rloc} file stays open for the life of the process.
+     * The channel must be closed even when the force fails, so that the failure is reported and
+     * nothing leaks.
+     */
+    @Test
+    public void testMoveToNewLocationClosesRlocChannelWhenForceFails() throws Exception {
+        File indexFile = new File(tempDir.getRoot(), "0.idx");
+        FileInfo fileInfo = new FileInfo(indexFile, new byte[0], FileInfo.CURRENT_HEADER_VERSION);
+        // creates the index file, writes its header and opens the channel
+        fileInfo.write(new ByteBuffer[] { ByteBuffer.allocate(0) }, 0);
+
+        File newFile = new File(tempDir.getRoot(), "1.idx");
+        // the channel of the .rloc file whose sync fails, like a channel on a failing disk
+        FileChannel rlocChannel = mock(FileChannel.class);
+        doThrow(new IOException("Failed to force the .rloc file"))
+                .when(rlocChannel)
+                .force(true);
+
+        try (MockedConstruction<RandomAccessFile> ignored = mockConstruction(
+                RandomAccessFile.class,
+                (raf, context) -> when(raf.getChannel()).thenReturn(rlocChannel))) {
+            try {
+                // the size only keeps the copy loop out of the way: the bug is in the finally
+                // block that runs after the copy, whatever the copied size is
+                fileInfo.moveToNewLocation(newFile, 0);
+                fail("moveToNewLocation must fail when forcing the .rloc file fails");
+            } catch (IOException expected) {
+                assertEquals("Failed to force the .rloc file", expected.getMessage());
+            }
+
+            // the channel of the .rloc file must be closed even when the force failed
+            verify(rlocChannel).close();
+        } finally {
+            fileInfo.close(true);
+        }
     }
 }
