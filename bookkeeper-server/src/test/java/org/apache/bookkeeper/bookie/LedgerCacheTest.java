@@ -212,6 +212,62 @@ public class LedgerCacheTest {
     /**
      * Regression test for https://github.com/apache/bookkeeper/issues/5022.
      *
+     * The retain must also be released when the entries iterator is never consumed, and releasing
+     * it before the iteration must not lose entries of a ledger that spans several index pages.
+     */
+    @Test
+    public void testGetEntriesIteratorReleasesFileInfoWhenAbandonedAndMultiPage() throws Exception {
+        final long ledgerId = 44;
+        // an index page holds 1024 entries by default, so this ledger spans three pages
+        final int numEntries = 2058;
+        InterleavedLedgerStorage ledgerStorage =
+            (InterleavedLedgerStorage) bookie.getLedgerStorage().getUnderlyingLedgerStorage();
+        ledgerStorage.setMasterKey(ledgerId, "master".getBytes());
+        for (int i = 0; i < numEntries; i++) {
+            ledgerStorage.addEntry(generateEntry(ledgerId, i));
+        }
+        ledgerStorage.flush();
+
+        CachedFileInfo fileInfo = ((LedgerCacheImpl) ledgerCache).getIndexPersistenceManager()
+            .getFileInfo(ledgerId, null);
+        fileInfo.release();
+        int baselineRefCount = fileInfo.getRefCount();
+
+        // abandoned: never consumed, repeated calls must not accumulate references
+        for (int i = 0; i < 3; i++) {
+            PrimitiveIterator.OfLong abandoned = ledgerCache.getEntriesIterator(ledgerId);
+            Assert.assertNotNull(abandoned);
+        }
+        Assert.assertEquals("ref count after abandoned entries iterators", baselineRefCount,
+            currentRefCount(ledgerId));
+
+        // consumed after the early release: every entry of every page is still returned
+        PrimitiveIterator.OfLong entriesIterator = ledgerCache.getEntriesIterator(ledgerId);
+        Assert.assertEquals("ref count while the entries iterator is open", baselineRefCount,
+            currentRefCount(ledgerId));
+        long expectedEntryId = 0;
+        while (entriesIterator.hasNext()) {
+            Assert.assertEquals(expectedEntryId++, entriesIterator.nextLong());
+        }
+        Assert.assertEquals(numEntries, expectedEntryId);
+        Assert.assertEquals("ref count after consuming the entries iterator", baselineRefCount,
+            currentRefCount(ledgerId));
+    }
+
+    /** Returns the ref count of the ledger's CachedFileInfo, not counting the retain taken to read it. */
+    private int currentRefCount(long ledgerId) throws IOException {
+        CachedFileInfo fileInfo = ((LedgerCacheImpl) ledgerCache).getIndexPersistenceManager()
+            .getFileInfo(ledgerId, null);
+        try {
+            return fileInfo.getRefCount() - 1;
+        } finally {
+            fileInfo.release();
+        }
+    }
+
+    /**
+     * Regression test for https://github.com/apache/bookkeeper/issues/5022.
+     *
      * When fi.size() throws in the constructor of the page entries iterable, the iterable is
      * never constructed, so the retain taken on the ledger's CachedFileInfo must be released
      * by the constructor itself.
