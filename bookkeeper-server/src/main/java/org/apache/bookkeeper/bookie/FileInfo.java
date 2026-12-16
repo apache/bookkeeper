@@ -457,20 +457,39 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
                 return;
             }
             isClosed = true;
-            checkOpen(force, true);
-            // Any time when we force close a file, we should try to flush header.
-            // otherwise, we might lose fence bit.
-            if (force) {
-                flushHeader();
+            try {
+                checkOpen(force, true);
+                // Any time when we force close a file, we should try to flush header.
+                // otherwise, we might lose fence bit.
+                if (force) {
+                    flushHeader();
+                }
+            } catch (IOException | RuntimeException e) {
+                // isClosed is already set, so no later close() can release the channel:
+                // always release it here, even when flushing the header failed, and keep
+                // the original exception as the one the caller sees.
+                try {
+                    releaseChannel();
+                } catch (IOException | RuntimeException closeFailure) {
+                    e.addSuppressed(closeFailure);
+                }
+                throw e;
             }
             changed = true;
-            if (fc != null) {
-                fc.close();
-            }
-            fc = null;
+            releaseChannel();
         }
         if (changed) {
             notifyWatchers(LastAddConfirmedUpdateNotification.FUNC, Long.MAX_VALUE);
+        }
+    }
+
+    private void releaseChannel() throws IOException {
+        try {
+            if (fc != null) {
+                fc.close();
+            }
+        } finally {
+            fc = null;
         }
     }
 
