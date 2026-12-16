@@ -79,7 +79,7 @@ public class TestCompressionCodec {
     public void testLZ4DecompressReleasesOutputBufferOnMalformedData() throws Exception {
         CompressionCodec codec = CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4);
         // a run of 0xFF bytes makes the decoder fail after the output buffer is allocated. The declared size is
-        // large enough to be allocated outside of the pool, so it is returned to the OS as soon as it is released.
+        // large enough for the leaked buffer to show up in the pooled allocator's used memory.
         byte[] malformed = new byte[65536];
         Arrays.fill(malformed, (byte) 0xFF);
         ByteBuf compressedBuf = Unpooled.wrappedBuffer(malformed);

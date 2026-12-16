@@ -294,16 +294,15 @@ public class TestEntry {
 
     private void verifyCorruptedLZ4Entry(byte[] payload, int declaredDecompressedLen) {
         ByteBuf entry = Unpooled.buffer();
-        try {
-            entry.writeByte(EnvelopedEntry.VERSION_ONE);
-            entry.writeInt(CompressionCodec.Type.LZ4.code());
-            entry.writeInt(declaredDecompressedLen);
-            entry.writeInt(payload.length);
-            entry.writeBytes(payload);
-            assertThrows(IOException.class, () -> EnvelopedEntry.fromEnvelopedBuf(entry, NullStatsLogger.INSTANCE));
-        } finally {
-            ReferenceCountUtil.release(entry);
-        }
+        entry.writeByte(EnvelopedEntry.VERSION_ONE);
+        entry.writeInt(CompressionCodec.Type.LZ4.code());
+        entry.writeInt(declaredDecompressedLen);
+        entry.writeInt(payload.length);
+        entry.writeBytes(payload);
+        // fromEnvelopedBuf releases the reference of the entry it is given, also when it fails, so the entry
+        // must not be released here again.
+        assertThrows(IOException.class, () -> EnvelopedEntry.fromEnvelopedBuf(entry, NullStatsLogger.INSTANCE));
+        assertEquals(0, entry.refCnt());
     }
 
     void verifyReadResult(ByteBuf data,
