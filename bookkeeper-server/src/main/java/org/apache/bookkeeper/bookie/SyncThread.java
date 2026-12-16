@@ -156,11 +156,27 @@ class SyncThread implements Checkpointer {
         }
 
         log.info().attr("checkpoint", checkpoint).log("Flush ledger storage at checkpoint");
+        completeCheckpoint(checkpoint, false);
+    }
+
+    private void completeCheckpoint(Checkpoint checkpoint, boolean compact) {
         try {
-            checkpointSource.checkpointComplete(checkpoint, false);
-        } catch (IOException e) {
-            log.error().exception(e).log("Exception marking checkpoint as complete");
+            checkpointSource.checkpointComplete(checkpoint, compact);
+        } catch (NoWritableLedgerDirException e) {
+            log.error().exception(e).log("No writeable ledger directories");
             dirsListener.allDisksFull(true);
+        } catch (IOException e) {
+            // A checkpoint-persist failure that is not caused by a lack of
+            // writable ledger directories is not evidence that all disks
+            // are full. Reporting allDisksFull here would move the bookie
+            // to read-only mode with no matching release: LedgerDirsMonitor
+            // only emits allDisksWritable/diskWritable when a filled
+            // directory recovers, which never happens if no directory was
+            // ever filled. Log and let the next checkpoint retry, mirroring
+            // how flush()/checkpoint() handle IOException from the ledger
+            // storage above. Genuine disk-full is still reported through
+            // NoWritableLedgerDirException and by LedgerDirsMonitor.
+            log.error().exception(e).log("Exception marking checkpoint as complete");
         }
     }
 
@@ -182,12 +198,7 @@ class SyncThread implements Checkpointer {
             return;
         }
 
-        try {
-            checkpointSource.checkpointComplete(checkpoint, true);
-        } catch (IOException e) {
-            log.error().exception(e).log("Exception marking checkpoint as complete");
-            dirsListener.allDisksFull(true);
-        }
+        completeCheckpoint(checkpoint, true);
     }
 
     @Override
