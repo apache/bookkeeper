@@ -223,12 +223,26 @@ class DirectWriter implements LogWriter {
 
     @Override
     public void close() throws IOException {
-        synchronized (bufferLock) {
-            if (nativeBuffer != null && nativeBuffer.position() > 0) {
-                flush();
+        try {
+            synchronized (bufferLock) {
+                if (nativeBuffer != null && nativeBuffer.position() > 0) {
+                    flush();
+                }
             }
+        } catch (Throwable t) {
+            // release the file descriptor and the buffer even though the flush failed,
+            // and report the flush failure
+            try {
+                closeFileAndReleaseBuffer();
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
         }
+        closeFileAndReleaseBuffer();
+    }
 
+    private void closeFileAndReleaseBuffer() throws IOException {
         try {
             int ret = nativeIO.close(fd);
             checkState(ret == 0, "Close should throw exception on non-zero return (%d)", ret);
@@ -238,8 +252,10 @@ class DirectWriter implements LogWriter {
                                   .kv("errno", ne.getErrno()).toString());
         } finally {
             synchronized (bufferLock) {
-                bufferPool.release(nativeBuffer);
-                nativeBuffer = null;
+                if (nativeBuffer != null) {
+                    bufferPool.release(nativeBuffer);
+                    nativeBuffer = null;
+                }
             }
         }
     }
