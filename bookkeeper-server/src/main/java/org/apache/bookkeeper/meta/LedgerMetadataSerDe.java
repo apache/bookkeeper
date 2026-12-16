@@ -477,6 +477,10 @@ public class LedgerMetadataSerDe {
     /** Read a length-prefixed message in protobuf-compatible delimited format. */
     private static void readDelimited(InputStream is, LedgerMetadataFormat msg) throws IOException {
         int size = readRawVarint32(is);
+        if (size < 0 || size > is.available()) {
+            throw new IOException("Invalid delimited message length " + size
+                    + ", only " + is.available() + " bytes available");
+        }
         byte[] data = new byte[size];
         int read = 0;
         while (read < size) {

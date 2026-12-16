@@ -107,6 +107,23 @@ public class TestLedgerMetadataSerDe {
         serDe.parseConfig(randomBytes, 59L, Optional.empty());
     }
 
+    @Test
+    public void testCorruptedVarintLengthThrowsIOException() throws Exception {
+        // A version 3 record whose delimited message length varint is corrupted
+        // and decodes to a negative value (-1): readDelimited must report it as
+        // an IOException instead of allocating new byte[-1] and failing with
+        // NegativeArraySizeException (or OutOfMemoryError for huge lengths).
+        byte[] header = "BookieMetadataFormatVersion\t3\n".getBytes(UTF_8);
+        // varint encoding of -1 (0xFFFFFFFF), as writeRawVarint32 would write it
+        byte[] negativeLength = new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x0F};
+        byte[] corrupted = new byte[header.length + negativeLength.length + 8];
+        System.arraycopy(header, 0, corrupted, 0, header.length);
+        System.arraycopy(negativeLength, 0, corrupted, header.length, negativeLength.length);
+        // the 8 trailing bytes stay zero, as in a partially written record
+        LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
+        Assert.assertThrows(IOException.class, () -> serDe.parseConfig(corrupted, 59L, Optional.empty()));
+    }
+
     @Test(expected = IOException.class)
     public void testJunkVersionSerDe() throws Exception {
         byte[] junkVersion = "BookieMetadataFormatVersion\tfoobar\nblahblah".getBytes(UTF_8);
