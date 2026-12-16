@@ -470,7 +470,7 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
                 // the original exception as the one the caller sees.
                 try {
                     releaseChannel();
-                } catch (IOException closeFailure) {
+                } catch (IOException | RuntimeException closeFailure) {
                     e.addSuppressed(closeFailure);
                 }
                 throw e;

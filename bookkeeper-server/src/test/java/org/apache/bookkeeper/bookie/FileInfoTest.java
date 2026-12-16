@@ -154,6 +154,32 @@ public class FileInfoTest {
     }
 
     /**
+     * Same as above when releasing the channel fails with an unchecked exception: the caller must
+     * still see the header write failure.
+     */
+    @Test
+    public void testCloseKeepsFlushHeaderFailureWhenChannelCloseThrowsRuntimeException() throws Exception {
+        File lf = File.createTempFile("ledger-index", ".idx");
+        lf.deleteOnExit();
+        FileInfo fileInfo = new FileInfo(lf, new byte[0], FileInfo.CURRENT_HEADER_VERSION);
+
+        WriteFailingFileChannel failingChannel = new WriteFailingFileChannel();
+        failingChannel.failCloseWithRuntimeException = true;
+        Field fcField = FileInfo.class.getDeclaredField("fc");
+        fcField.setAccessible(true);
+        fcField.set(fileInfo, failingChannel);
+        Field needFlushHeaderField = FileInfo.class.getDeclaredField("needFlushHeader");
+        needFlushHeaderField.setAccessible(true);
+        needFlushHeaderField.setBoolean(fileInfo, true);
+
+        IOException thrown = assertThrows(IOException.class, () -> fileInfo.close(true));
+        assertEquals(WriteFailingFileChannel.WRITE_FAILURE_MESSAGE, thrown.getMessage());
+        assertEquals(1, thrown.getSuppressed().length);
+        assertEquals(WriteFailingFileChannel.CLOSE_FAILURE_MESSAGE, thrown.getSuppressed()[0].getMessage());
+        assertNull(fcField.get(fileInfo));
+    }
+
+    /**
      * A file channel whose writes always fail, to simulate a disk error while {@code FileInfo}
      * flushes the ledger index header.
      */
@@ -163,6 +189,7 @@ public class FileInfoTest {
         static final String CLOSE_FAILURE_MESSAGE = "simulated disk failure while closing the channel";
 
         boolean failClose;
+        boolean failCloseWithRuntimeException;
 
         @Override
         public int write(ByteBuffer src) throws IOException {
@@ -176,6 +203,9 @@ public class FileInfoTest {
 
         @Override
         protected void implCloseChannel() throws IOException {
+            if (failCloseWithRuntimeException) {
+                throw new IllegalStateException(CLOSE_FAILURE_MESSAGE);
+            }
             if (failClose) {
                 throw new IOException(CLOSE_FAILURE_MESSAGE);
             }
