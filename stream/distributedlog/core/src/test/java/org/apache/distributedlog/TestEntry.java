@@ -23,16 +23,20 @@ import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import org.apache.bookkeeper.common.concurrent.FutureEventListener;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
+import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.distributedlog.Entry.Reader;
 import org.apache.distributedlog.Entry.Writer;
 import org.apache.distributedlog.exceptions.LogRecordTooLongException;
@@ -278,6 +282,28 @@ public class TestEntry {
                 new DLSN(1L, 1L, 12L), 12L);
 
         ReferenceCountUtil.release(buffer);
+    }
+
+    @Test(timeout = 20000)
+    public void testCorruptedLZ4EntryFailsWithIOException() throws Exception {
+        // not a valid lz4 block
+        verifyCorruptedLZ4Entry(new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF}, 1020);
+        // a valid lz4 block that decodes to one byte, while more bytes are declared
+        verifyCorruptedLZ4Entry(new byte[] {0x10, (byte) 'a'}, 100);
+    }
+
+    private void verifyCorruptedLZ4Entry(byte[] payload, int declaredDecompressedLen) {
+        ByteBuf entry = Unpooled.buffer();
+        try {
+            entry.writeByte(EnvelopedEntry.VERSION_ONE);
+            entry.writeInt(CompressionCodec.Type.LZ4.code());
+            entry.writeInt(declaredDecompressedLen);
+            entry.writeInt(payload.length);
+            entry.writeBytes(payload);
+            assertThrows(IOException.class, () -> EnvelopedEntry.fromEnvelopedBuf(entry, NullStatsLogger.INSTANCE));
+        } finally {
+            ReferenceCountUtil.release(entry);
+        }
     }
 
     void verifyReadResult(ByteBuf data,
