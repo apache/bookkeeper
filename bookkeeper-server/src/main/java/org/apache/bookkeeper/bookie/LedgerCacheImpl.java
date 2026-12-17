@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 import java.util.PrimitiveIterator.OfLong;
+import java.util.stream.LongStream;
 import lombok.CustomLog;
 import org.apache.bookkeeper.common.util.Watcher;
 import org.apache.bookkeeper.conf.ServerConfiguration;
@@ -203,7 +204,7 @@ public class LedgerCacheImpl implements LedgerCache {
             private OfLong entriesInCurrentLEPIterator = null;
             {
                 if (pageEntriesIterator.hasNext()) {
-                    entriesInCurrentLEPIterator = pageEntriesIterator.next().getLEP().getEntriesIterator();
+                    entriesInCurrentLEPIterator = readEntriesOfPage(pageEntriesIterator.next());
                 }
             }
 
@@ -212,7 +213,7 @@ public class LedgerCacheImpl implements LedgerCache {
                 try {
                     while ((entriesInCurrentLEPIterator != null) && (!entriesInCurrentLEPIterator.hasNext())) {
                         if (pageEntriesIterator.hasNext()) {
-                            entriesInCurrentLEPIterator = pageEntriesIterator.next().getLEP().getEntriesIterator();
+                            entriesInCurrentLEPIterator = readEntriesOfPage(pageEntriesIterator.next());
                         } else {
                             entriesInCurrentLEPIterator = null;
                         }
@@ -232,5 +233,23 @@ public class LedgerCacheImpl implements LedgerCache {
                 return entriesInCurrentLEPIterator.nextLong();
             }
         };
+    }
+
+    /**
+     * Reads the entries of an index page and releases the page before returning, so that the
+     * returned iterator never keeps a {@link LedgerEntryPage} in use, even if it is abandoned.
+     */
+    private static OfLong readEntriesOfPage(LedgerCache.PageEntries pageEntries) throws IOException {
+        LedgerEntryPage lep = pageEntries.getLEP();
+        try {
+            LongStream.Builder entries = LongStream.builder();
+            OfLong entriesInPage = lep.getEntriesIterator();
+            while (entriesInPage.hasNext()) {
+                entries.add(entriesInPage.nextLong());
+            }
+            return entries.build().iterator();
+        } finally {
+            lep.releasePage();
+        }
     }
 }
