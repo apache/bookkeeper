@@ -91,6 +91,10 @@ class EnvelopedEntry {
         }
         int flags = src.readInt();
         int codecCode = flags & COMPRESSION_CODEC_MASK;
+        Type codecType = Type.of(codecCode);
+        if (codecType == Type.UNKNOWN) {
+            throw new IOException("Unknown compression codec found while reading an entry : " + codecCode);
+        }
         int originDataLen = src.readInt();
         int actualDataLen = src.readInt();
         ByteBuf compressedBuf = src.slice(src.readerIndex(), actualDataLen);
@@ -100,7 +104,7 @@ class EnvelopedEntry {
                 throw new IOException("Inconsistent data length found for a non-compressed entry : compressed = "
                         + originDataLen + ", actual = " + actualDataLen);
             }
-            CompressionCodec codec = CompressionUtils.getCompressionCodec(Type.of(codecCode));
+            CompressionCodec codec = CompressionUtils.getCompressionCodec(codecType);
             decompressedBuf = codec.decompress(compressedBuf, originDataLen);
         } finally {
             ReferenceCountUtil.release(compressedBuf);

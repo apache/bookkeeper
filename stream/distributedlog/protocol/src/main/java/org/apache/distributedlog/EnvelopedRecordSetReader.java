@@ -69,6 +69,10 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
                 + " Required: %d", version, VERSION));
         }
         int codecCode = metadata & METADATA_COMPRESSION_MASK;
+        Type codecType = Type.of(codecCode);
+        if (codecType == Type.UNKNOWN) {
+            throw new IOException("Unknown compression codec found while reading a record set : " + codecCode);
+        }
         this.numRecords = src.readInt();
         int decompressedDataLen = src.readInt();
         int compressedDataLen = src.readInt();
@@ -78,7 +82,7 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
                 throw new IOException("Inconsistent data length found for a non-compressed record set : decompressed = "
                         + decompressedDataLen + ", actual = " + compressedDataLen);
             }
-            CompressionCodec codec = CompressionUtils.getCompressionCodec(Type.of(codecCode));
+            CompressionCodec codec = CompressionUtils.getCompressionCodec(codecType);
             this.reader = codec.decompress(compressedBuf, decompressedDataLen);
         } finally {
             ReferenceCountUtil.release(compressedBuf);
