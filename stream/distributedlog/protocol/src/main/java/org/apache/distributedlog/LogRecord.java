@@ -380,7 +380,7 @@ public class LogRecord {
     protected void readPayload(ByteBuf in, boolean copyData) throws IOException {
         int length = in.readInt();
         if (length < 0) {
-            throw new EOFException("Log Record is corrupt: Negative length " + length);
+            throw new IOException("Log Record is corrupt: Negative length " + length);
         }
         if (copyData) {
             setPayloadBuf(in.slice(in.readerIndex(), length), true);
@@ -619,10 +619,10 @@ public class LogRecord {
                     } else {
                         int length = in.readInt();
                         if (length < 0) {
-                            // We should never really see this as we only write complete entries to
-                            // BK and BK client has logic to detect torn writes (through checksum)
+                            // A negative length is corruption, not the end of the entry: fail the read
+                            // instead of silently dropping the remaining records.
                             log.info().attr("txId", currTxId).log("Encountered Record with negative length");
-                            break;
+                            throw new IOException("Log Record is corrupt: Negative length " + length);
                         }
                         // skip single record
                         in.skipBytes(length);
