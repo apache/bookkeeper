@@ -256,8 +256,11 @@ class DirectWriter implements LogWriter {
             throw closeFailure;
         } finally {
             synchronized (bufferLock) {
-                bufferPool.release(nativeBuffer);
-                nativeBuffer = null;
+                // nativeBuffer is null when flushBuffer() failed before it could acquire a new one
+                if (nativeBuffer != null) {
+                    bufferPool.release(nativeBuffer);
+                    nativeBuffer = null;
+                }
             }
         }
 

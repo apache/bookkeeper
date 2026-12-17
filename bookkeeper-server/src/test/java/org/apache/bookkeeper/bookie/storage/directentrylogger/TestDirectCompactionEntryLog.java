@@ -42,7 +42,6 @@ import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
 import org.apache.bookkeeper.test.TmpDirs;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -185,21 +184,46 @@ public class TestDirectCompactionEntryLog {
         try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT * 4, 8)) {
             CompactionEntryLog compactionLog = DirectCompactionEntryLog.newLog(
                     1, 2, ledgerDir, 1 << 24, writeExecutor, buffers, io, ByteBufAllocator.DEFAULT, LOG);
-            ByteBuf entry = Unpooled.wrappedBuffer(new byte[100]);
-            try {
-                compactionLog.addEntry(1L, entry);
-            } finally {
-                entry.release();
-            }
-
-            io.failFsync = true;
-            Assertions.assertThrows(IOException.class, compactionLog::flush);
+            addEntry(compactionLog);
             assertThat(io.openFds, hasSize(1));
 
-            // the writer still has unflushed data, so closing it flushes again and fails;
+            // the writer still has unflushed data, so closing it flushes and fails on fsync;
             // the descriptor must be released anyway
+            io.failFsync = true;
             compactionLog.abort();
             assertThat("abort() must close the writer's file descriptor", io.openFds, empty());
+        }
+    }
+
+    @Test
+    public void testAbortClosesWriterWhenFlushIsInterrupted() throws Exception {
+        File ledgerDir = tmpDirs.createNew("abortFlushInterrupted", "logs");
+        TrackingNativeIO io = new TrackingNativeIO();
+        writeExecutor = Executors.newSingleThreadExecutor();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT * 4, 8)) {
+            CompactionEntryLog compactionLog = DirectCompactionEntryLog.newLog(
+                    1, 2, ledgerDir, 1 << 24, writeExecutor, buffers, io, ByteBufAllocator.DEFAULT, LOG);
+            addEntry(compactionLog);
+
+            // the flush done by close() fails without a replacement write buffer, which must neither
+            // keep the descriptor open nor let an unchecked exception escape abort()
+            Thread.currentThread().interrupt();
+            try {
+                compactionLog.abort();
+            } finally {
+                // clear the interrupt status for the following tests on this thread
+                Thread.interrupted();
+            }
+            assertThat("abort() must close the writer's file descriptor", io.openFds, empty());
+        }
+    }
+
+    private static void addEntry(CompactionEntryLog compactionLog) throws IOException {
+        ByteBuf entry = Unpooled.wrappedBuffer(new byte[100]);
+        try {
+            compactionLog.addEntry(1L, entry);
+        } finally {
+            entry.release();
         }
     }
 }
