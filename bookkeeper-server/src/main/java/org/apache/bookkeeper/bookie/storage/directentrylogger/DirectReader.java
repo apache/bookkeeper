@@ -68,8 +68,20 @@ class DirectReader implements LogReader {
                                   .kv("file", filename)
                                   .kv("errno", ne.getErrno()).toString());
         }
-        refreshMaxOffset();
-        nativeBuffer = new Buffer(nativeIO, allocator, bufferSize);
+
+        try {
+            refreshMaxOffset();
+            nativeBuffer = new Buffer(nativeIO, allocator, bufferSize);
+        } catch (Throwable t) {
+            // The caller never gets a reference to a reader whose constructor failed,
+            // so the fd opened above can only be closed here.
+            try {
+                nativeIO.close(fd);
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
+        }
     }
 
     @Override
