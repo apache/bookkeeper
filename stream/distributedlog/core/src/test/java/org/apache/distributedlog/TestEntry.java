@@ -177,6 +177,49 @@ public class TestEntry {
     }
 
     @Test(timeout = 20000)
+    public void testWriteAndReadBackRecordsWithUnknownCompressionType() throws Exception {
+        Writer writer = Entry.newEntry(
+                "test-write-records-unknown-compression",
+                1024,
+                true,
+                CompressionCodec.Type.UNKNOWN);
+        assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
+        assertEquals("zero records", 0, writer.getNumRecords());
+
+        for (int i = 0; i < 2; i++) {
+            LogRecord record = new LogRecord(i, ("record-" + i).getBytes(UTF_8));
+            record.setPositionWithinLogSegment(i);
+            writer.writeRecord(record, new CompletableFuture<DLSN>());
+        }
+        assertEquals("two records", 2, writer.getNumRecords());
+
+        // The envelope written with an unknown compression type must be a normal,
+        // readable envelope (like Type.NONE and Type.LZ4), not an empty buffer.
+        ByteBuf buffer = writer.getBuffer();
+        try {
+            assertTrue("envelope must have a header and a payload, readableBytes="
+                            + buffer.readableBytes(),
+                    buffer.readableBytes() > HEADER_LENGTH);
+            Reader reader = Entry.newBuilder()
+                    .setEntry(buffer)
+                    .setLogSegmentInfo(1L, 0L)
+                    .setEntryId(0L)
+                    .setEnvelopeEntry(true)
+                    .buildReader();
+            for (int i = 0; i < 2; i++) {
+                LogRecordWithDLSN record = reader.nextRecord();
+                assertNotNull(record);
+                assertEquals(i, record.getTransactionId());
+                assertEquals("record-" + i, new String(record.getPayload(), UTF_8));
+            }
+            Assert.assertNull("No more records expected", reader.nextRecord());
+            reader.release();
+        } finally {
+            ReferenceCountUtil.release(buffer);
+        }
+    }
+
+    @Test(timeout = 20000)
     public void testWriteRecordSet() throws Exception {
         Writer writer = Entry.newEntry(
                 "test-write-recordset",

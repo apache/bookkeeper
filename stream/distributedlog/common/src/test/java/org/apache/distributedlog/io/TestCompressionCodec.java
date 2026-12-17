@@ -60,6 +60,28 @@ public class TestCompressionCodec {
         testCompressionCodec2(CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4));
     }
 
+    @Test(timeout = 10000)
+    public void testIdentityCompressionCodecWithHeader() throws Exception {
+        int headerLen = 13;
+        byte[] data = "identity-compression-codec".getBytes(UTF_8);
+        ByteBuf buf = Unpooled.wrappedBuffer(data);
+        ByteBuf compressedBuf = CompressionUtils.getCompressionCodec(CompressionCodec.Type.NONE)
+                .compress(buf, headerLen);
+        try {
+            assertEquals("The compressed buf should contain the header and the data",
+                    headerLen + data.length, compressedBuf.readableBytes());
+            compressedBuf.setInt(1, 0x12345678);
+            byte[] compressedData = new byte[data.length];
+            compressedBuf.slice(headerLen, data.length).readBytes(compressedData);
+            assertArrayEquals("The data after the header should be same as the original bytes",
+                    data, compressedData);
+            assertEquals(0x12345678, compressedBuf.getInt(1));
+        } finally {
+            ReferenceCountUtil.release(buf);
+            ReferenceCountUtil.release(compressedBuf);
+        }
+    }
+
     private void testCompressionCodec(CompressionCodec codec) throws Exception {
         byte[] data = "identity-compression-codec".getBytes(UTF_8);
         ByteBuf buf = Unpooled.wrappedBuffer(data);
