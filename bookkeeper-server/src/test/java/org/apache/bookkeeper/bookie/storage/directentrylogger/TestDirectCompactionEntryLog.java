@@ -24,6 +24,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.lessThan;
 
 import io.github.merlimat.slog.Logger;
 import io.netty.buffer.ByteBuf;
@@ -31,11 +32,16 @@ import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.bookie.storage.CompactionEntryLog;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
@@ -72,6 +78,8 @@ public class TestDirectCompactionEntryLog {
     private static class TrackingNativeIO implements NativeIO {
         final Set<Integer> openFds = Collections.synchronizedSet(new HashSet<>());
         final AtomicInteger closeCalls = new AtomicInteger();
+        // order of open/pwrite/close calls, as "open", "pwrite fd=<fd>", "close fd=<fd>"
+        final List<String> events = Collections.synchronizedList(new ArrayList<>());
         volatile boolean failFsync;
         private final AtomicInteger nextFd = new AtomicInteger(100);
 
@@ -79,6 +87,7 @@ public class TestDirectCompactionEntryLog {
         public int open(String pathname, int flags, int mode) {
             int fd = nextFd.getAndIncrement();
             openFds.add(fd);
+            events.add("open fd=" + fd);
             return fd;
         }
 
@@ -102,6 +111,7 @@ public class TestDirectCompactionEntryLog {
 
         @Override
         public int pwrite(int fd, long pointer, int count, long offset) {
+            events.add("pwrite fd=" + fd);
             return count;
         }
 
@@ -127,6 +137,7 @@ public class TestDirectCompactionEntryLog {
         @Override
         public int close(int fd) {
             closeCalls.incrementAndGet();
+            events.add("close fd=" + fd);
             openFds.remove(fd);
             return 0;
         }
@@ -215,6 +226,71 @@ public class TestDirectCompactionEntryLog {
                 Thread.interrupted();
             }
             assertThat("abort() must close the writer's file descriptor", io.openFds, empty());
+        }
+    }
+
+    @Test
+    public void testAbortWaitsForQueuedHeaderWriteBeforeClosingFd() throws Exception {
+        abortWhileWriteExecutorIsBlocked("abortQueuedHeader", false);
+    }
+
+    @Test
+    public void testAbortWaitsForQueuedWritesWhenFlushIsInterrupted() throws Exception {
+        abortWhileWriteExecutorIsBlocked("abortQueuedInterrupted", true);
+    }
+
+    /**
+     * Abort a log while the write executor is still busy, so the writes it submitted earlier (the header
+     * written when the log is created, and the buffered entry when {@code interrupted}) are queued.
+     * Closing the descriptor before they run would make them hit a closed descriptor.
+     */
+    private void abortWhileWriteExecutorIsBlocked(String name, boolean interrupted) throws Exception {
+        File ledgerDir = tmpDirs.createNew(name, "logs");
+        TrackingNativeIO io = new TrackingNativeIO();
+        writeExecutor = Executors.newSingleThreadExecutor();
+        CountDownLatch release = new CountDownLatch(1);
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT * 4, 8)) {
+            writeExecutor.submit(() -> {
+                release.await();
+                return null;
+            });
+            CompactionEntryLog compactionLog = DirectCompactionEntryLog.newLog(
+                    1, 2, ledgerDir, 1 << 24, writeExecutor, buffers, io, ByteBufAllocator.DEFAULT, LOG);
+            if (interrupted) {
+                addEntry(compactionLog);
+            }
+
+            AtomicBoolean interruptRestored = new AtomicBoolean();
+            Thread aborter = new Thread(() -> {
+                if (interrupted) {
+                    // makes the flush done by close() fail after it queued its write
+                    Thread.currentThread().interrupt();
+                }
+                compactionLog.abort();
+                interruptRestored.set(Thread.currentThread().isInterrupted());
+            }, "aborter");
+            aborter.start();
+
+            // abort() has to wait for the queued writes; without the wait it returns right away
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (aborter.getState() == Thread.State.RUNNABLE && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertThat("abort() must not close the fd while writes are queued",
+                    io.events.contains("close fd=100"), equalTo(false));
+
+            release.countDown();
+            aborter.join(TimeUnit.SECONDS.toMillis(10));
+            assertThat("abort() should return once the writes are done", aborter.isAlive(), equalTo(false));
+
+            assertThat("abort() must close the writer's file descriptor", io.openFds, empty());
+            int close = io.events.indexOf("close fd=100");
+            int lastWrite = io.events.lastIndexOf("pwrite fd=100");
+            assertThat("the queued writes must have run", lastWrite, equalTo(interrupted ? 2 : 1));
+            assertThat("close must come after the queued writes: " + io.events, lastWrite, lessThan(close));
+            if (interrupted) {
+                assertThat("the interrupt status must be kept", interruptRestored.get(), equalTo(true));
+            }
         }
     }
 
