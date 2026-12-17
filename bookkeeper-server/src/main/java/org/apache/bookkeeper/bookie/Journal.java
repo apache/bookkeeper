@@ -883,6 +883,10 @@ public class Journal implements CheckpointSource {
                         if (len == 0) {
                             continue;
                         }
+                        if (len < 0) {
+                            log.error().attr("len", len).log("Invalid padding record found with negative length");
+                            throw new IOException("Invalid padding record found with negative length " + len);
+                        }
                         isPaddingRecord = true;
                     } else {
                         log.error().attr("len", len).log("Invalid record found with negative length");
