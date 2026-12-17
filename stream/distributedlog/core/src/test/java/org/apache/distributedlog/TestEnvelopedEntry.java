@@ -18,6 +18,7 @@
 package org.apache.distributedlog;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 import io.netty.buffer.ByteBuf;
@@ -85,6 +86,35 @@ public class TestEnvelopedEntry {
         buf.writeInt(0); // originDataLen
         buf.writeByte(0); // actualDataLen is truncated
         assertFailsWithIOException(buf, "Reading an entry shorter than the header should fail with an IOException");
+    }
+
+    @Test(timeout = 20000)
+    public void testHeaderOneByteShortFailsWithIOException() throws Exception {
+        // exactly HEADER_LENGTH - 1 bytes written
+        ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH - 1);
+        buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
+        buf.writeInt(0); // flags
+        buf.writeInt(0); // originDataLen
+        buf.writeBytes(new byte[3]); // actualDataLen is truncated
+        assertFailsWithIOException(buf,
+                "Reading an entry one byte shorter than the header should fail with an IOException");
+    }
+
+    @Test(timeout = 20000)
+    public void testHeaderOnlyEntryWithEmptyPayloadIsRead() throws Exception {
+        ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH);
+        buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
+        buf.writeInt(0); // flags: no compression
+        buf.writeInt(0); // originDataLen
+        buf.writeInt(0); // actualDataLen: empty payload
+
+        ByteBuf result = EnvelopedEntry.fromEnvelopedBuf(buf, NullStatsLogger.INSTANCE);
+        try {
+            assertEquals(0, result.readableBytes());
+        } finally {
+            // result shares buf's reference count, so this also releases buf
+            ReferenceCountUtil.release(result);
+        }
     }
 
     @Test(timeout = 20000)
