@@ -116,6 +116,8 @@ public class LogRecord {
     public static final int MAX_LOGRECORDSET_SIZE = 1024 * 1024 - 4 * 1024; //1MB - 4KB
 
     private static final int INPUTSTREAM_MARK_LIMIT = 16;
+    // record flags (8 bytes) + transaction id (8 bytes) + payload length (4 bytes)
+    private static final int RECORD_HEADER_LEN = 2 * Long.BYTES + Integer.BYTES;
 
     static final long LOGRECORD_METADATA_FLAGS_MASK = 0xffffL;
     static final long LOGRECORD_METADATA_FLAGS_UMASK = 0xffffffffffff0000L;
@@ -377,6 +379,19 @@ public class LogRecord {
     // Serialization & Deserialization
     //
 
+    /**
+     * Check that the remaining bytes hold a complete record header.
+     *
+     * <p>The check throws an {@link IOException} rather than an {@link EOFException}, as the readers treat an
+     * {@link EOFException} as the expected end of the data, which a truncated record header is not.
+     */
+    private static void checkRecordHeader(ByteBuf in) throws IOException {
+        if (in.readableBytes() < RECORD_HEADER_LEN) {
+            throw new IOException("Log Record is corrupt: truncated record header, "
+                    + in.readableBytes() + " bytes remaining but " + RECORD_HEADER_LEN + " are needed");
+        }
+    }
+
     protected void readPayload(ByteBuf in, boolean copyData) throws IOException {
         int length = in.readInt();
         if (length < 0) {
@@ -503,6 +518,7 @@ public class LogRecord {
                 if (in.readableBytes() <= 0) {
                     return null;
                 }
+                checkRecordHeader(in);
 
                 try {
                     long metadata = in.readLong();
@@ -566,6 +582,11 @@ public class LogRecord {
 
                     // if there is not record set, read next record
                     if (null == recordSetReader) {
+                        if (in.readableBytes() <= 0) {
+                            // reach end of the entry
+                            break;
+                        }
+                        checkRecordHeader(in);
                         in.markReaderIndex();
                         flags = in.readLong();
                         currTxId = in.readLong();
