@@ -79,7 +79,12 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
                         + decompressedDataLen + ", actual = " + compressedDataLen);
             }
             CompressionCodec codec = CompressionUtils.getCompressionCodec(Type.of(codecCode));
-            this.reader = codec.decompress(compressedBuf, decompressedDataLen);
+            try {
+                this.reader = codec.decompress(compressedBuf, decompressedDataLen);
+            } catch (IllegalArgumentException e) {
+                throw new IOException("Failed to decompress a record set with " + compressedDataLen
+                        + " bytes of payload and a declared decompressed length " + decompressedDataLen, e);
+            }
         } finally {
             ReferenceCountUtil.release(compressedBuf);
         }

@@ -24,6 +24,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 import java.nio.ByteBuffer;
 import net.jpountz.lz4.LZ4Compressor;
+import net.jpountz.lz4.LZ4Exception;
 import net.jpountz.lz4.LZ4Factory;
 import net.jpountz.lz4.LZ4SafeDecompressor;
 
@@ -69,20 +70,35 @@ public class LZ4CompressionCodec implements CompressionCodec {
     }
 
     @Override
-    // length parameter is ignored here because of the way the safeDecompressor works.
+    // length parameter is used to size the output buffer; the decoded data must have exactly this length.
     public ByteBuf decompress(ByteBuf compressed, int decompressedSize) {
         checkNotNull(compressed);
         checkArgument(compressed.readableBytes() >= 0);
         checkArgument(decompressedSize >= 0);
 
         ByteBuf uncompressed = PooledByteBufAllocator.DEFAULT.buffer(decompressedSize, decompressedSize);
-        ByteBuffer uncompressedNio = uncompressed.nioBuffer(0, decompressedSize);
-        ByteBuffer compressedNio = compressed.nioBuffer(compressed.readerIndex(), compressed.readableBytes());
+        boolean success = false;
+        try {
+            ByteBuffer uncompressedNio = uncompressed.nioBuffer(0, decompressedSize);
+            ByteBuffer compressedNio = compressed.nioBuffer(compressed.readerIndex(), compressed.readableBytes());
 
-        decompressor.decompress(
-                compressedNio, compressedNio.position(), compressedNio.remaining(),
-                uncompressedNio, uncompressedNio.position(), uncompressedNio.remaining());
-        uncompressed.writerIndex(decompressedSize);
-        return uncompressed;
+            int decodedLen = decompressor.decompress(
+                    compressedNio, compressedNio.position(), compressedNio.remaining(),
+                    uncompressedNio, uncompressedNio.position(), uncompressedNio.remaining());
+            if (decodedLen != decompressedSize) {
+                throw new IllegalArgumentException("Invalid lz4 data: decompressed to " + decodedLen
+                        + " bytes while " + decompressedSize + " bytes are declared");
+            }
+            uncompressed.writerIndex(decompressedSize);
+            success = true;
+            return uncompressed;
+        } catch (LZ4Exception e) {
+            throw new IllegalArgumentException("Invalid lz4 data: failed to decompress to "
+                    + decompressedSize + " bytes", e);
+        } finally {
+            if (!success) {
+                uncompressed.release();
+            }
+        }
     }
 }

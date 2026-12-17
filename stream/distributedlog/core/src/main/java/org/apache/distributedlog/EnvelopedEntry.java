@@ -101,7 +101,12 @@ class EnvelopedEntry {
                         + originDataLen + ", actual = " + actualDataLen);
             }
             CompressionCodec codec = CompressionUtils.getCompressionCodec(Type.of(codecCode));
-            decompressedBuf = codec.decompress(compressedBuf, originDataLen);
+            try {
+                decompressedBuf = codec.decompress(compressedBuf, originDataLen);
+            } catch (IllegalArgumentException e) {
+                throw new IOException("Failed to decompress an entry with " + actualDataLen
+                        + " bytes of payload and a declared decompressed length " + originDataLen, e);
+            }
         } finally {
             ReferenceCountUtil.release(compressedBuf);
         }
