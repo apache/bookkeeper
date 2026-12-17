@@ -48,6 +48,10 @@ public class BufferPool implements AutoCloseable {
     }
 
     void release(Buffer buffer) {
+        if (buffer == null) {
+            // a writer that failed to acquire a replacement buffer has nothing to give back
+            return;
+        }
         buffer.reset();
         if (!pool.add(buffer)) {
             buffer.free();

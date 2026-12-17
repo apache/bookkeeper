@@ -299,12 +299,21 @@ class DirectWriter implements LogWriter {
                 this.nativeBuffer = null;
 
                 long offsetToWrite = offset;
-                offset += bytesToWrite;
 
-                Future<?> f = writeExecutor.submit(() -> {
-                    writeByteBuf(bufferToFlush, bytesToWrite, offsetToWrite);
-                    return null;
-                });
+                Future<?> f;
+                try {
+                    f = writeExecutor.submit(() -> {
+                        writeByteBuf(bufferToFlush, bytesToWrite, offsetToWrite);
+                        return null;
+                    });
+                } catch (RuntimeException e) {
+                    // the task was not accepted, so nothing will release the buffer: keep it
+                    // as the active buffer, empty, and leave the write offset untouched
+                    bufferToFlush.reset();
+                    this.nativeBuffer = bufferToFlush;
+                    throw e;
+                }
+                offset += bytesToWrite;
                 addOutstandingWrite(f);
 
                 // must acquire after triggering the write
