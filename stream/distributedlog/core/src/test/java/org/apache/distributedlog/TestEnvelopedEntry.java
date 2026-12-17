@@ -25,6 +25,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.io.IOException;
 import org.apache.bookkeeper.stats.NullStatsLogger;
+import org.apache.distributedlog.io.CompressionCodec;
 import org.junit.Test;
 
 /**
@@ -77,20 +78,6 @@ public class TestEnvelopedEntry {
     }
 
     @Test(timeout = 20000)
-    public void testUnknownCompressionCodecFailsWithIOException() throws Exception {
-        for (int unknownCodec = 2; unknownCodec <= EnvelopedEntry.COMPRESSION_CODEC_MASK; unknownCodec++) {
-            ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH + 4);
-            buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
-            buf.writeInt(unknownCodec); // flags: a codec value that is not defined
-            buf.writeInt(4); // originDataLen
-            buf.writeInt(4); // actualDataLen
-            buf.writeInt(0); // payload bytes
-            assertFailsWithIOException(buf,
-                    "Reading an entry with an unknown compression codec should fail with an IOException");
-        }
-    }
-
-    @Test(timeout = 20000)
     public void testTruncatedHeaderFailsWithIOException() throws Exception {
         ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH - 1);
         buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
@@ -111,6 +98,29 @@ public class TestEnvelopedEntry {
         ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH + payload.length);
         buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
         buf.writeInt(0); // flags: no compression
+        buf.writeInt(payload.length); // originDataLen
+        buf.writeInt(payload.length); // actualDataLen
+        buf.writeBytes(payload);
+
+        ByteBuf result = EnvelopedEntry.fromEnvelopedBuf(buf, NullStatsLogger.INSTANCE);
+        try {
+            byte[] read = new byte[result.readableBytes()];
+            result.readBytes(read);
+            assertArrayEquals(payload, read);
+        } finally {
+            ReferenceCountUtil.release(result);
+        }
+    }
+
+    @Test(timeout = 20000)
+    public void testEntryWrittenWithUnknownCompressionTypeIsStillRead() throws Exception {
+        // A writer whose compressionType is neither "none" nor "lz4" maps to Type.UNKNOWN,
+        // whose code -1 gives flags = 3 with an identity-compressed payload. Such entries
+        // are readable today and must stay readable.
+        byte[] payload = new byte[] {1, 2, 3, 4};
+        ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH + payload.length);
+        buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
+        buf.writeInt(CompressionCodec.Type.UNKNOWN.code() & EnvelopedEntry.COMPRESSION_CODEC_MASK); // flags
         buf.writeInt(payload.length); // originDataLen
         buf.writeInt(payload.length); // actualDataLen
         buf.writeBytes(payload);
