@@ -299,8 +299,9 @@ public class TestEntry {
         entry.writeInt(declaredDecompressedLen);
         entry.writeInt(payload.length);
         entry.writeBytes(payload);
-        // fromEnvelopedBuf releases the reference of the entry it is given, also when it fails, so the entry
-        // must not be released here again.
+        // Once the header is parsed, fromEnvelopedBuf releases the entry through its slice, also when the
+        // decompression fails, so the entry must not be released here again. (It does not release the entry
+        // when the version check fails, which this test does not cover.)
         assertThrows(IOException.class, () -> EnvelopedEntry.fromEnvelopedBuf(entry, NullStatsLogger.INSTANCE));
         assertEquals(0, entry.refCnt());
     }
