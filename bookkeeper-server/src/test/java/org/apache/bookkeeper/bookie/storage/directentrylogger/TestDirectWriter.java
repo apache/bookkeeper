@@ -22,6 +22,7 @@ package org.apache.bookkeeper.bookie.storage.directentrylogger;
 
 import static org.apache.bookkeeper.bookie.storage.directentrylogger.DirectEntryLogger.logFilename;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.google.common.util.concurrent.MoreExecutors;
@@ -32,10 +33,14 @@ import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import org.apache.bookkeeper.bookie.EntryLogMetadata;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOImpl;
@@ -259,6 +264,49 @@ public class TestDirectWriter {
         }
     }
 
+    /**
+     * The DirectWriter constructor opens the file descriptor first and only then acquires a
+     * pooled write buffer. If the buffer acquisition fails (for example the waiting thread is
+     * interrupted, see apache/bookkeeper#5033), the already-opened descriptor must still be
+     * released, otherwise every failure leaks one fd and one buffer of the directory pool.
+     */
+    @Test
+    public void testConstructorClosesFdWhenAcquireFails() throws Exception {
+        File ledgerDir = tmpDirs.createNew("ctorFdLeak", "logs");
+        RecordingNativeIO io = new RecordingNativeIO();
+        ExecutorService executor = MoreExecutors.newDirectExecutorService();
+        try (FailingBufferPool buffers = new FailingBufferPool(io)) {
+            Assertions.assertThrows(IOException.class, () -> {
+                new DirectWriter(1234, logFilename(ledgerDir, 1234), 1 << 24,
+                        executor, buffers, io, LOG);
+            });
+        }
+        // every fd the failed constructor opened must have been closed again
+        assertThat("DirectWriter leaked fd(s) " + io.leakedFds() + " when its constructor failed",
+                io.leakedFds(), empty());
+    }
+
+    /**
+     * If the header write right after the writer was created fails (here the write executor
+     * rejects the task), WriterWithMetadata must close the writer it was handed, as the caller
+     * never gets a reference to it.
+     */
+    @Test
+    public void testWriterWithMetadataClosesWriterWhenHeaderWriteFails() throws Exception {
+        File ledgerDir = tmpDirs.createNew("headerFdLeak", "logs");
+        RecordingNativeIO io = new RecordingNativeIO();
+        ExecutorService rejecting = Executors.newSingleThreadExecutor();
+        rejecting.shutdown();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 2)) {
+            DirectWriter writer = new DirectWriter(1234, logFilename(ledgerDir, 1234), 1 << 24,
+                    rejecting, buffers, io, LOG);
+            Assertions.assertThrows(RejectedExecutionException.class,
+                    () -> new WriterWithMetadata(writer, new EntryLogMetadata(1234), ByteBufAllocator.DEFAULT));
+        }
+        assertThat(io.openedFds.size(), equalTo(1));
+        assertThat("fd(s) " + io.leakedFds() + " leaked when the header write failed", io.leakedFds(), empty());
+    }
+
     @Test
     public void fallocateNotAvailable() throws Exception {
         File ledgerDir = tmpDirs.createNew("fallocUnavailable", "logs");
@@ -336,5 +384,96 @@ public class TestDirectWriter {
 
         assertThat(byteBuf.readableBytes(), equalTo((int) file.length()));
         return byteBuf;
+    }
+
+    /**
+     * A NativeIO that records which descriptors were opened and closed, without touching the
+     * filesystem or the JNI library, so the fd lifecycle can be asserted deterministically.
+     */
+    static class RecordingNativeIO implements NativeIO {
+        final List<Integer> openedFds = new ArrayList<>();
+        final List<Integer> closedFds = new ArrayList<>();
+
+        List<Integer> leakedFds() {
+            List<Integer> leaked = new ArrayList<>(openedFds);
+            leaked.removeAll(closedFds);
+            return leaked;
+        }
+        private int nextFd = 100;
+
+        @Override
+        public int open(String pathname, int flags, int mode) {
+            int fd = nextFd++;
+            openedFds.add(fd);
+            return fd;
+        }
+
+        @Override
+        public int close(int fd) {
+            closedFds.add(fd);
+            return 0;
+        }
+
+        @Override
+        public int fsync(int fd) {
+            return 0;
+        }
+
+        @Override
+        public int fallocate(int fd, int mode, long offset, long len) {
+            return 0;
+        }
+
+        @Override
+        public int posix_fadvise(int fd, long offset, long len, int flag) {
+            return 0;
+        }
+
+        @Override
+        public int pwrite(int fd, long pointer, int count, long offset) {
+            return count;
+        }
+
+        @Override
+        public long posix_memalign(int alignment, int size) {
+            throw new UnsupportedOperationException("not used by this test");
+        }
+
+        @Override
+        public void free(long pointer) {
+        }
+
+        @Override
+        public long lseek(int fd, long offset, int whence) {
+            return 0;
+        }
+
+        @Override
+        public long pread(int fd, long pointer, long size, long offset) {
+            return 0;
+        }
+    }
+
+    /**
+     * A BufferPool whose acquire() always fails, simulating the interrupted-waiter case from
+     * apache/bookkeeper#5033. release() tolerates a null buffer so that a cleanup path that
+     * closes the writer before a buffer was acquired does not mask the original failure.
+     */
+    private static class FailingBufferPool extends BufferPool {
+        FailingBufferPool(NativeIO io) throws IOException {
+            super(io, ByteBufAllocator.DEFAULT, 1 << 14, 1);
+        }
+
+        @Override
+        Buffer acquire() throws IOException {
+            throw new IOException("interrupted while acquiring a pooled buffer");
+        }
+
+        @Override
+        void release(Buffer buffer) {
+            if (buffer != null) {
+                super.release(buffer);
+            }
+        }
     }
 }

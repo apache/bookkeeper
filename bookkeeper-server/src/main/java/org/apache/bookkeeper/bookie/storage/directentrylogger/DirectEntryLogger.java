@@ -462,6 +462,13 @@ public class DirectEntryLogger implements EntryLogger {
             Header.writeEmptyHeader(buf);
             writer.writeAt(0, buf);
             writer.position(buf.capacity());
+        } catch (Throwable t) {
+            try {
+                writer.close();
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
         } finally {
             ReferenceCountUtil.release(buf);
         }

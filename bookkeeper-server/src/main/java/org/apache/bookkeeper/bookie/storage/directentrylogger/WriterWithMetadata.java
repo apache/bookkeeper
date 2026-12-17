@@ -35,6 +35,10 @@ class WriterWithMetadata {
     private final EntryLogMetadata metadata;
     private final ByteBufAllocator allocator;
 
+    /**
+     * Takes ownership of the writer: if writing the header fails, the writer is closed
+     * before the exception is rethrown.
+     */
     WriterWithMetadata(LogWriter writer, EntryLogMetadata metadata,
                        ByteBufAllocator allocator) throws IOException {
         this.writer = writer;
@@ -46,6 +50,14 @@ class WriterWithMetadata {
             Header.writeEmptyHeader(buf);
             writer.writeAt(0, buf);
             writer.position(buf.capacity());
+        } catch (Throwable t) {
+            // the caller never gets a reference to this object, so the writer must not outlive the failure
+            try {
+                writer.close();
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
         } finally {
             buf.release();
         }
