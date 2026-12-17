@@ -186,10 +186,13 @@ public class TestEntry {
         assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
         assertEquals("zero records", 0, writer.getNumRecords());
 
+        List<CompletableFuture<DLSN>> writePromiseList = Lists.newArrayList();
         for (int i = 0; i < 2; i++) {
             LogRecord record = new LogRecord(i, ("record-" + i).getBytes(UTF_8));
             record.setPositionWithinLogSegment(i);
-            writer.writeRecord(record, new CompletableFuture<DLSN>());
+            CompletableFuture<DLSN> writePromise = new CompletableFuture<DLSN>();
+            writer.writeRecord(record, writePromise);
+            writePromiseList.add(writePromise);
         }
         assertEquals("two records", 2, writer.getNumRecords());
 
@@ -216,6 +219,12 @@ public class TestEntry {
             reader.release();
         } finally {
             ReferenceCountUtil.release(buffer);
+            // release the buffers owned by the writer and satisfy the write promises
+            writer.completeTransmit(1L, 0L);
+        }
+        List<DLSN> writeResults = Utils.ioResult(FutureUtils.collect(writePromiseList));
+        for (int i = 0; i < 2; i++) {
+            assertEquals(new DLSN(1L, 0L, i), writeResults.get(i));
         }
     }
 
