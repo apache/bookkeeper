@@ -61,11 +61,14 @@ public class TestEnvelopedEntry {
     }
 
     @Test(timeout = 20000)
-    public void testFromEnvelopedBufRejectsInconsistentLengthForUnusedCodecCodes() throws Exception {
-        // Codec codes 2 and 3 are unused and fall back to the identity codec, but the stored
-        // originDataLen must still match the actual payload length like for the NONE codec.
-        // Otherwise a corrupted entry is returned to the caller as if it was valid.
-        for (int codecCode = 2; codecCode <= 3; codecCode++) {
+    public void testFromEnvelopedBufRejectsInconsistentLengthForNonLz4Codecs() throws Exception {
+        // Codec code 0 is NONE; codes 2 and 3 are unused and fall back to the identity codec. For all
+        // of them the stored originDataLen must match the actual payload length. Otherwise a
+        // corrupted entry is returned to the caller as if it was valid.
+        for (int codecCode = Type.NONE.code(); codecCode <= 3; codecCode++) {
+            if (codecCode == Type.LZ4.code()) {
+                continue;
+            }
             ByteBuf buffer = envelopedEntry(codecCode, ACTUAL_DATA_LEN - 2, ACTUAL_DATA_LEN);
             try {
                 ByteBuf result = EnvelopedEntry.fromEnvelopedBuf(buffer, NullStatsLogger.INSTANCE);
@@ -79,10 +82,14 @@ public class TestEnvelopedEntry {
     }
 
     @Test(timeout = 20000)
-    public void testFromEnvelopedBufRejectsNegativeOriginDataLenForUnusedCodecCodes() throws Exception {
+    public void testFromEnvelopedBufRejectsNegativeOriginDataLenForNonLz4Codecs() throws Exception {
         // A negative originDataLen must be reported as an IOException, not as an unchecked
-        // IllegalArgumentException thrown by the identity codec.
-        for (int codecCode = 2; codecCode <= 3; codecCode++) {
+        // IllegalArgumentException thrown by the identity codec (codes 2 and 3) or accepted
+        // silently (NONE).
+        for (int codecCode = Type.NONE.code(); codecCode <= 3; codecCode++) {
+            if (codecCode == Type.LZ4.code()) {
+                continue;
+            }
             ByteBuf buffer = envelopedEntry(codecCode, -1, ACTUAL_DATA_LEN);
             try {
                 ByteBuf result = EnvelopedEntry.fromEnvelopedBuf(buffer, NullStatsLogger.INSTANCE);
@@ -97,8 +104,8 @@ public class TestEnvelopedEntry {
 
     @Test(timeout = 20000)
     public void testFromEnvelopedBufReadsEntryWithUnusedCodecCodeAndConsistentLengths() throws Exception {
-        // Entries written by this repo's writer with an unused compression type are stored with
-        // the codec code in the flags and an identity payload; they must stay readable.
+        // An entry with an unused codec code and consistent stored lengths is still read through
+        // the identity codec; it must stay readable.
         for (int codecCode = 2; codecCode <= 3; codecCode++) {
             ByteBuf buffer = envelopedEntry(codecCode, ACTUAL_DATA_LEN, ACTUAL_DATA_LEN);
             ByteBuf result = EnvelopedEntry.fromEnvelopedBuf(buffer, NullStatsLogger.INSTANCE);
