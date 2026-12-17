@@ -17,6 +17,8 @@
  */
 package org.apache.distributedlog;
 
+import static org.apache.distributedlog.LogRecord.MAX_LOGRECORDSET_SIZE;
+import static org.apache.distributedlog.LogRecordSet.HEADER_LEN;
 import static org.apache.distributedlog.LogRecordSet.METADATA_COMPRESSION_MASK;
 import static org.apache.distributedlog.LogRecordSet.METADATA_VERSION_MASK;
 import static org.apache.distributedlog.LogRecordSet.VERSION;
@@ -62,6 +64,10 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         this.startSequenceId = startSequenceId;
 
         // read data
+        if (src.readableBytes() < HEADER_LEN) {
+            throw new IOException("Record set is truncated : header requires " + HEADER_LEN
+                    + " bytes but only " + src.readableBytes() + " bytes are available");
+        }
         int metadata = src.readInt();
         int version = metadata & METADATA_VERSION_MASK;
         if (version != VERSION) {
@@ -72,6 +78,14 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         this.numRecords = src.readInt();
         int decompressedDataLen = src.readInt();
         int compressedDataLen = src.readInt();
+        if (decompressedDataLen < 0 || decompressedDataLen > MAX_LOGRECORDSET_SIZE) {
+            throw new IOException("Invalid decompressed data length found for a record set : decompressed = "
+                    + decompressedDataLen + ", max = " + MAX_LOGRECORDSET_SIZE);
+        }
+        if (compressedDataLen < 0 || compressedDataLen > src.readableBytes()) {
+            throw new IOException("Invalid compressed data length found for a record set : compressed = "
+                    + compressedDataLen + ", available = " + src.readableBytes());
+        }
         ByteBuf compressedBuf = src.slice(src.readerIndex(), compressedDataLen);
         try {
             if (Type.NONE.code() == codecCode && decompressedDataLen != compressedDataLen) {

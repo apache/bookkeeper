@@ -18,6 +18,7 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.apache.distributedlog.LogRecord.MAX_LOGRECORDSET_SIZE;
 import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
 import static org.apache.distributedlog.LogRecordSet.HEADER_LEN;
 import static org.junit.Assert.assertEquals;
@@ -26,6 +27,8 @@ import static org.junit.Assert.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -168,6 +171,86 @@ public class TestLogRecordSet {
         }
         assertEquals(10, numReads);
         reader.release();
+    }
+
+    @Test(timeout = 60000)
+    public void testTruncatedRecordSetHeaderFailsWithIOException() throws Exception {
+        // A record set payload shorter than the 16-byte header: only the metadata
+        // and numRecords fields are present, the two length fields are missing.
+        ByteBuf buffer = Unpooled.buffer();
+        buffer.writeInt(LogRecordSet.VERSION); // metadata: version match, NONE codec
+        buffer.writeInt(0); // numRecords
+
+        LogRecordWithDLSN record = new LogRecordWithDLSN(
+                new DLSN(1L, 0L, 0L),
+                1L,
+                buffer,
+                1L);
+        record.setRecordSet();
+        try {
+            LogRecordSet.of(record);
+            fail("Should fail with IOException on a truncated record set header");
+        } catch (IOException e) {
+            // expected: a truncated record set must surface as an IOException
+        }
+        buffer.release();
+    }
+
+    @Test(timeout = 60000)
+    public void testInvalidCompressedDataLengthFailsWithIOException() throws Exception {
+        // larger than the bytes that follow the header, and negative
+        for (int compressedDataLen : new int[] { 100, -1 }) {
+            ByteBuf buffer = Unpooled.buffer();
+            buffer.writeInt(LogRecordSet.VERSION); // metadata: version match, NONE codec
+            buffer.writeInt(1); // numRecords
+            buffer.writeInt(4); // decompressedDataLen
+            buffer.writeInt(compressedDataLen);
+            buffer.writeInt(0); // only 4 bytes of data follow the header
+
+            LogRecordWithDLSN record = new LogRecordWithDLSN(
+                    new DLSN(1L, 0L, 0L),
+                    1L,
+                    buffer,
+                    1L);
+            record.setRecordSet();
+            try {
+                LogRecordSet.of(record);
+                fail("Should fail with IOException on an invalid compressed data length " + compressedDataLen);
+            } catch (IOException e) {
+                // expected: an invalid compressed length must surface as an IOException
+            }
+            buffer.release();
+        }
+    }
+
+    @Test(timeout = 60000)
+    public void testInvalidDecompressedDataLengthFailsWithIOException() throws Exception {
+        // negative, and larger than the largest record set a writer can produce
+        for (int decompressedDataLen : new int[] { -1, MAX_LOGRECORDSET_SIZE + 1, Integer.MAX_VALUE }) {
+            ByteBuf buffer = Unpooled.buffer();
+            buffer.writeInt(LogRecordSet.VERSION | Type.LZ4.code()); // metadata: LZ4 codec
+            buffer.writeInt(1); // numRecords
+            buffer.writeInt(decompressedDataLen);
+            buffer.writeInt(4); // compressedDataLen
+            buffer.writeInt(0);
+            assertRecordSetFailsWithIOException(buffer, "a decompressedDataLen of " + decompressedDataLen);
+        }
+    }
+
+    private static void assertRecordSetFailsWithIOException(ByteBuf buffer, String description) {
+        LogRecordWithDLSN record = new LogRecordWithDLSN(
+                new DLSN(1L, 0L, 0L),
+                1L,
+                buffer,
+                1L);
+        record.setRecordSet();
+        try {
+            LogRecordSet.of(record);
+            fail("Should fail with IOException on " + description);
+        } catch (IOException e) {
+            // expected: an invalid record set header must surface as an IOException
+        }
+        buffer.release();
     }
 
 }
