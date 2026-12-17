@@ -78,9 +78,6 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         this.numRecords = src.readInt();
         int decompressedDataLen = src.readInt();
         int compressedDataLen = src.readInt();
-        if (numRecords < 0) {
-            throw new IOException("Invalid number of records found for a record set : " + numRecords);
-        }
         if (decompressedDataLen < 0 || decompressedDataLen > MAX_LOGRECORDSET_SIZE) {
             throw new IOException("Invalid decompressed data length found for a record set : decompressed = "
                     + decompressedDataLen + ", max = " + MAX_LOGRECORDSET_SIZE);

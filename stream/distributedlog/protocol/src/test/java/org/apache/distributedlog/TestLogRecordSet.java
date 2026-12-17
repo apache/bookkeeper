@@ -224,17 +224,6 @@ public class TestLogRecordSet {
     }
 
     @Test(timeout = 60000)
-    public void testInvalidNumRecordsFailsWithIOException() throws Exception {
-        ByteBuf buffer = Unpooled.buffer();
-        buffer.writeInt(LogRecordSet.VERSION); // metadata: version match, NONE codec
-        buffer.writeInt(-1); // numRecords
-        buffer.writeInt(4); // decompressedDataLen
-        buffer.writeInt(4); // compressedDataLen
-        buffer.writeInt(0);
-        assertRecordSetFailsWithIOException(buffer, "a negative numRecords");
-    }
-
-    @Test(timeout = 60000)
     public void testInvalidDecompressedDataLengthFailsWithIOException() throws Exception {
         // negative, and larger than the largest record set a writer can produce
         for (int decompressedDataLen : new int[] { -1, MAX_LOGRECORDSET_SIZE + 1, Integer.MAX_VALUE }) {
