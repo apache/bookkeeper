@@ -1,0 +1,205 @@
+/*
+ *
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ *
+ */
+package org.apache.bookkeeper.bookie.storage.directentrylogger;
+
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
+
+import io.github.merlimat.slog.Logger;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufAllocator;
+import io.netty.buffer.Unpooled;
+import java.io.File;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.bookkeeper.bookie.storage.CompactionEntryLog;
+import org.apache.bookkeeper.common.util.nativeio.NativeIO;
+import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
+import org.apache.bookkeeper.test.TmpDirs;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+
+/**
+ * TestDirectCompactionEntryLog.
+ */
+@DisabledOnOs(OS.WINDOWS)
+public class TestDirectCompactionEntryLog {
+    private static final Logger LOG = Logger.get(TestDirectCompactionEntryLog.class);
+
+    private final TmpDirs tmpDirs = new TmpDirs();
+    private ExecutorService writeExecutor;
+
+    @AfterEach
+    public void cleanup() throws Exception {
+        if (writeExecutor != null) {
+            writeExecutor.shutdownNow();
+        }
+        tmpDirs.cleanup();
+    }
+
+    /**
+     * A pure-Java {@link NativeIO} that tracks which file descriptors are open, so the test can
+     * assert that a log releases its descriptor when it is aborted. It performs no real I/O, so
+     * the test does not depend on the platform-specific JNI library.
+     */
+    private static class TrackingNativeIO implements NativeIO {
+        final Set<Integer> openFds = Collections.synchronizedSet(new HashSet<>());
+        final AtomicInteger closeCalls = new AtomicInteger();
+        volatile boolean failFsync;
+        private final AtomicInteger nextFd = new AtomicInteger(100);
+
+        @Override
+        public int open(String pathname, int flags, int mode) {
+            int fd = nextFd.getAndIncrement();
+            openFds.add(fd);
+            return fd;
+        }
+
+        @Override
+        public int fsync(int fd) throws NativeIOException {
+            if (failFsync) {
+                throw new NativeIOException("fsync failed for test", 5);
+            }
+            return 0;
+        }
+
+        @Override
+        public int fallocate(int fd, int mode, long offset, long len) {
+            return 0;
+        }
+
+        @Override
+        public int posix_fadvise(int fd, long offset, long len, int flag) {
+            return 0;
+        }
+
+        @Override
+        public int pwrite(int fd, long pointer, int count, long offset) {
+            return count;
+        }
+
+        @Override
+        public long posix_memalign(int alignment, int size) {
+            return 0;
+        }
+
+        @Override
+        public void free(long pointer) {
+        }
+
+        @Override
+        public long lseek(int fd, long offset, int whence) {
+            return offset;
+        }
+
+        @Override
+        public long pread(int fd, long pointer, long size, long offset) {
+            return size;
+        }
+
+        @Override
+        public int close(int fd) {
+            closeCalls.incrementAndGet();
+            openFds.remove(fd);
+            return 0;
+        }
+    }
+
+    @Test
+    public void testAbortClosesWriterFd() throws Exception {
+        File ledgerDir = tmpDirs.createNew("abortClosesWriter", "logs");
+        TrackingNativeIO io = new TrackingNativeIO();
+        writeExecutor = Executors.newSingleThreadExecutor();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT * 4, 8)) {
+            CompactionEntryLog compactionLog = DirectCompactionEntryLog.newLog(
+                    1, 2, ledgerDir, 1 << 24, writeExecutor, buffers, io, ByteBufAllocator.DEFAULT, LOG);
+
+            // creating the compaction log opened a file descriptor for its writer; that descriptor
+            // is one of the resources held by this log
+            assertThat("compaction log should hold an open fd", io.openFds, hasSize(1));
+
+            compactionLog.abort();
+
+            // CompactionEntryLog#abort() is documented to delete any resources held by this log.
+            // Aborting must close the writer, releasing the file descriptor (and with it the pooled
+            // write buffer held by the DirectWriter) instead of leaving it allocated for the life
+            // of the process.
+            assertThat("abort() must close the writer's file descriptor", io.openFds, empty());
+        }
+    }
+
+    @Test
+    public void testAbortAfterMarkCompactedClosesWriterOnce() throws Exception {
+        File ledgerDir = tmpDirs.createNew("abortAfterMarkCompacted", "logs");
+        TrackingNativeIO io = new TrackingNativeIO();
+        writeExecutor = Executors.newSingleThreadExecutor();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT * 4, 8)) {
+            CompactionEntryLog compactionLog = DirectCompactionEntryLog.newLog(
+                    1, 2, ledgerDir, 1 << 24, writeExecutor, buffers, io, ByteBufAllocator.DEFAULT, LOG);
+            // the fake NativeIO does not create the file, but markCompacted() links it
+            assertThat(DirectCompactionEntryLog.compactingFile(ledgerDir, 2).createNewFile(), equalTo(true));
+
+            compactionLog.markCompacted();
+            assertThat("markCompacted() must close the writer", io.openFds, empty());
+            assertThat(io.closeCalls.get(), equalTo(1));
+
+            // UpdateIndexPhase#abort() aborts a log whose writer was already closed
+            compactionLog.abort();
+            assertThat("abort() must not close the descriptor a second time", io.closeCalls.get(), equalTo(1));
+        }
+    }
+
+    @Test
+    public void testAbortClosesWriterWhenFlushFails() throws Exception {
+        File ledgerDir = tmpDirs.createNew("abortFlushFails", "logs");
+        TrackingNativeIO io = new TrackingNativeIO();
+        writeExecutor = Executors.newSingleThreadExecutor();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT * 4, 8)) {
+            CompactionEntryLog compactionLog = DirectCompactionEntryLog.newLog(
+                    1, 2, ledgerDir, 1 << 24, writeExecutor, buffers, io, ByteBufAllocator.DEFAULT, LOG);
+            ByteBuf entry = Unpooled.wrappedBuffer(new byte[100]);
+            try {
+                compactionLog.addEntry(1L, entry);
+            } finally {
+                entry.release();
+            }
+
+            io.failFsync = true;
+            Assertions.assertThrows(IOException.class, compactionLog::flush);
+            assertThat(io.openFds, hasSize(1));
+
+            // the writer still has unflushed data, so closing it flushes again and fails;
+            // the descriptor must be released anyway
+            compactionLog.abort();
+            assertThat("abort() must close the writer's file descriptor", io.openFds, empty());
+        }
+    }
+}

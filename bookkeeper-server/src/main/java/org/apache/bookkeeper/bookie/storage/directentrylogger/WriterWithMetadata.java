@@ -76,4 +76,12 @@ class WriterWithMetadata {
         LogMetadata.write(writer, metadata, allocator);
         writer.close();
     }
+
+    /**
+     * Close the underlying writer without writing the metadata, releasing its file descriptor
+     * and buffer. Does nothing if the writer is already closed.
+     */
+    void close() throws IOException {
+        writer.close();
+    }
 }

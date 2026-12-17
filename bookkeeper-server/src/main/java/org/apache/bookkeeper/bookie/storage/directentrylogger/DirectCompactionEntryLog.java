@@ -249,6 +249,19 @@ public abstract class DirectCompactionEntryLog implements CompactionEntryLog {
         }
 
         @Override
+        public void abort() {
+            // release the file descriptor and write buffer held by the writer; this is a no-op
+            // when markCompacted() has already closed it
+            try {
+                writer.close();
+            } catch (IOException ioe) {
+                log.warn().exception(ioe).attr("compactingFile", compactingFile)
+                    .log("Failed to close the writer of the aborted compaction log");
+            }
+            super.abort();
+        }
+
+        @Override
         public void flush() throws IOException {
             writer.flush();
         }

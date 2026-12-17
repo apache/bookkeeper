@@ -47,6 +47,7 @@ class DirectWriter implements LogWriter {
     final List<Future<?>> outstandingWrites = new ArrayList<Future<?>>();
     final Logger log;
     Buffer nativeBuffer;
+    private boolean closed;
     long offset;
     private static volatile boolean useFallocate = true;
 
@@ -224,23 +225,44 @@ class DirectWriter implements LogWriter {
     @Override
     public void close() throws IOException {
         synchronized (bufferLock) {
-            if (nativeBuffer != null && nativeBuffer.position() > 0) {
-                flush();
+            if (closed) {
+                return;
             }
+            closed = true;
+        }
+
+        IOException flushFailure = null;
+        try {
+            synchronized (bufferLock) {
+                if (nativeBuffer != null && nativeBuffer.position() > 0) {
+                    flush();
+                }
+            }
+        } catch (IOException ioe) {
+            // still close the fd and release the buffer below, so they are not leaked
+            flushFailure = ioe;
         }
 
         try {
             int ret = nativeIO.close(fd);
             checkState(ret == 0, "Close should throw exception on non-zero return (%d)", ret);
         } catch (NativeIOException ne) {
-            throw new IOException(exMsg(ne.getMessage())
-                                  .kv("file", filename)
-                                  .kv("errno", ne.getErrno()).toString());
+            IOException closeFailure = new IOException(exMsg(ne.getMessage())
+                                                       .kv("file", filename)
+                                                       .kv("errno", ne.getErrno()).toString());
+            if (flushFailure != null) {
+                closeFailure.addSuppressed(flushFailure);
+            }
+            throw closeFailure;
         } finally {
             synchronized (bufferLock) {
                 bufferPool.release(nativeBuffer);
                 nativeBuffer = null;
             }
+        }
+
+        if (flushFailure != null) {
+            throw flushFailure;
         }
     }
 
