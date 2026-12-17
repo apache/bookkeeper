@@ -22,7 +22,9 @@ package org.apache.bookkeeper.bookie.storage.directentrylogger;
 
 import static org.apache.bookkeeper.bookie.storage.directentrylogger.DirectEntryLogger.logFilename;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
 
 import com.google.common.util.concurrent.MoreExecutors;
 import io.github.merlimat.slog.Logger;
@@ -492,6 +494,45 @@ public class TestDirectReader {
                 bbread.release();
             }
         }
+    }
+
+    @Test
+    public void testConstructorClosesFdWhenInitFailsAfterOpen() throws Exception {
+        File ledgerDir = tmpDirs.createNew("ctorFailsAfterOpen", "logs");
+        writeFileWithPattern(ledgerDir, 1234, 0xdeadbeef, 0, 1 << 20);
+
+        List<Integer> openedFds = new ArrayList<>();
+        List<Integer> closedFds = new ArrayList<>();
+        NativeIOImpl nativeIO = new NativeIOImpl() {
+                @Override
+                public int open(String pathname, int flags, int mode) throws NativeIOException {
+                    int fd = super.open(pathname, flags, mode);
+                    openedFds.add(fd);
+                    return fd;
+                }
+
+                @Override
+                public int close(int fd) throws NativeIOException {
+                    closedFds.add(fd);
+                    return super.close(fd);
+                }
+
+                @Override
+                public long lseek(int fd, long offset, int whence) throws NativeIOException {
+                    // simulate an lseek failure right after a successful open
+                    throw new NativeIOException("Simulated lseek failure", 29);
+                }
+            };
+
+        // The constructor must fail with the lseek error ...
+        Assertions.assertThrows(IOException.class, () -> new DirectReader(
+                1234, logFilename(ledgerDir, 1234), ByteBufAllocator.DEFAULT, nativeIO,
+                Buffer.ALIGNMENT, 1 << 20, opLogger));
+
+        // ... and the fd it opened must not leak: the failed constructor has to close it.
+        assertThat("constructor opened exactly one fd", openedFds, hasSize(1));
+        assertThat("fd opened by the failed constructor must be closed, not leaked",
+                   closedFds, contains(openedFds.get(0)));
     }
 
     private static void writeFileWithPattern(File directory, int logId,
