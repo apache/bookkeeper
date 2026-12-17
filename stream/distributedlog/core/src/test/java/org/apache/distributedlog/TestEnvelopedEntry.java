@@ -19,13 +19,17 @@ package org.apache.distributedlog;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.io.IOException;
+import java.util.Arrays;
 import org.apache.bookkeeper.stats.NullStatsLogger;
+import org.apache.distributedlog.io.CompressionCodec.Type;
+import org.apache.distributedlog.io.LZ4CompressionCodec;
 import org.junit.Test;
 
 /**
@@ -110,6 +114,34 @@ public class TestEnvelopedEntry {
             } finally {
                 ReferenceCountUtil.release(result);
             }
+        }
+    }
+
+    @Test(timeout = 20000)
+    public void testFromEnvelopedBufReadsLz4EntryWithDifferentStoredLengths() throws Exception {
+        // The stored lengths differ for the LZ4 codec (originDataLen is the uncompressed length,
+        // actualDataLen the compressed one), so the length consistency check must not apply to it.
+        byte[] payload = new byte[256];
+        Arrays.fill(payload, (byte) 7);
+        ByteBuf compressed = LZ4CompressionCodec.of().compress(Unpooled.wrappedBuffer(payload), 0);
+        int compressedLen = compressed.readableBytes();
+        assertTrue(compressedLen < payload.length);
+
+        ByteBuf buffer = Unpooled.buffer();
+        buffer.writeByte(EnvelopedEntry.CURRENT_VERSION);
+        buffer.writeInt(Type.LZ4.code());
+        buffer.writeInt(payload.length);
+        buffer.writeInt(compressedLen);
+        buffer.writeBytes(compressed);
+        ReferenceCountUtil.release(compressed);
+
+        ByteBuf result = EnvelopedEntry.fromEnvelopedBuf(buffer, NullStatsLogger.INSTANCE);
+        try {
+            byte[] actual = new byte[result.readableBytes()];
+            result.readBytes(actual);
+            assertArrayEquals(payload, actual);
+        } finally {
+            ReferenceCountUtil.release(result);
         }
     }
 }
