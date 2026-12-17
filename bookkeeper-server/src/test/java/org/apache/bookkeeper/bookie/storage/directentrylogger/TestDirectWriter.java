@@ -42,6 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.bookie.EntryLogMetadata;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
@@ -299,14 +300,40 @@ public class TestDirectWriter {
         RecordingNativeIO io = new RecordingNativeIO();
         ExecutorService rejecting = Executors.newSingleThreadExecutor();
         rejecting.shutdown();
-        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 2)) {
+        try (CountingBufferPool buffers = new CountingBufferPool(io, 2)) {
             DirectWriter writer = new DirectWriter(1234, logFilename(ledgerDir, 1234), 1 << 24,
                     rejecting, buffers, io, LOG);
             Assertions.assertThrows(RejectedExecutionException.class,
                     () -> new WriterWithMetadata(writer, new EntryLogMetadata(1234), ByteBufAllocator.DEFAULT));
+            assertThat("pooled buffer(s) leaked when the header write failed", buffers.outstanding(), equalTo(0));
         }
         assertThat(io.openedFds.size(), equalTo(1));
         assertThat("fd(s) " + io.leakedFds() + " leaked when the header write failed", io.leakedFds(), empty());
+    }
+
+    /**
+     * writeAt takes a pooled buffer for the copy of the data and hands it to the write task, which
+     * returns it to the pool. If the task is never submitted (the executor rejects it) the buffer
+     * must be returned right away, otherwise it is lost for the lifetime of the pool.
+     */
+    @Test
+    public void testWriteAtReleasesBufferWhenWriteIsRejected() throws Exception {
+        File ledgerDir = tmpDirs.createNew("writeAtRejected", "logs");
+        RecordingNativeIO io = new RecordingNativeIO();
+        ExecutorService rejecting = Executors.newSingleThreadExecutor();
+        rejecting.shutdown();
+        ByteBuf data = Unpooled.buffer(Buffer.ALIGNMENT);
+        data.writerIndex(Buffer.ALIGNMENT);
+        try (CountingBufferPool buffers = new CountingBufferPool(io, 2);
+             DirectWriter writer = new DirectWriter(1234, logFilename(ledgerDir, 1234), 1 << 24,
+                     rejecting, buffers, io, LOG)) {
+            // the writer itself holds one buffer
+            assertThat(buffers.outstanding(), equalTo(1));
+            Assertions.assertThrows(RejectedExecutionException.class, () -> writer.writeAt(0, data));
+            assertThat("pooled buffer leaked when the write was rejected", buffers.outstanding(), equalTo(1));
+        } finally {
+            data.release();
+        }
     }
 
     /**
@@ -491,6 +518,34 @@ public class TestDirectWriter {
         @Override
         public long pread(int fd, long pointer, long size, long offset) {
             return 0;
+        }
+    }
+
+    /**
+     * A BufferPool that counts the buffers currently handed out, to assert that none is lost.
+     */
+    private static class CountingBufferPool extends BufferPool {
+        private final AtomicInteger outstanding = new AtomicInteger();
+
+        CountingBufferPool(NativeIO io, int poolSize) throws IOException {
+            super(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, poolSize);
+        }
+
+        int outstanding() {
+            return outstanding.get();
+        }
+
+        @Override
+        Buffer acquire() throws IOException {
+            Buffer b = super.acquire();
+            outstanding.incrementAndGet();
+            return b;
+        }
+
+        @Override
+        void release(Buffer buffer) {
+            outstanding.decrementAndGet();
+            super.release(buffer);
         }
     }
 

@@ -133,12 +133,19 @@ class DirectWriter implements LogWriter {
         }
 
         Buffer tmpBuffer = bufferPool.acquire();
-        tmpBuffer.reset();
-        tmpBuffer.writeByteBuf(buf);
-        Future<?> f = writeExecutor.submit(() -> {
-            writeByteBuf(tmpBuffer, bytesToWrite, offset);
-            return null;
-            });
+        Future<?> f;
+        try {
+            tmpBuffer.reset();
+            tmpBuffer.writeByteBuf(buf);
+            f = writeExecutor.submit(() -> {
+                writeByteBuf(tmpBuffer, bytesToWrite, offset);
+                return null;
+                });
+        } catch (Throwable t) {
+            // the write task, which returns the buffer to the pool, was never submitted
+            bufferPool.release(tmpBuffer);
+            throw t;
+        }
         addOutstandingWrite(f);
     }
 
