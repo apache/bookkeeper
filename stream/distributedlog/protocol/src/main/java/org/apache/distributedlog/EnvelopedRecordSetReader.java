@@ -62,16 +62,24 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         this.startSequenceId = startSequenceId;
 
         // read data
+        if (src.readableBytes() < LogRecordSet.HEADER_LEN) {
+            throw releaseAndThrow(src, new IOException("Record set is corrupt: header is truncated, remaining = "
+                    + src.readableBytes()));
+        }
         int metadata = src.readInt();
         int version = metadata & METADATA_VERSION_MASK;
         if (version != VERSION) {
-            throw new IOException(String.format("Version mismatch while reading. Received: %d,"
-                + " Required: %d", version, VERSION));
+            throw releaseAndThrow(src, new IOException(String.format("Version mismatch while reading."
+                + " Received: %d, Required: %d", version, VERSION)));
         }
         int codecCode = metadata & METADATA_COMPRESSION_MASK;
         this.numRecords = src.readInt();
         int decompressedDataLen = src.readInt();
         int compressedDataLen = src.readInt();
+        if (compressedDataLen < 0 || compressedDataLen > src.readableBytes()) {
+            throw releaseAndThrow(src, new IOException("Record set is corrupt: invalid compressed data length "
+                    + compressedDataLen + ", remaining = " + src.readableBytes()));
+        }
         ByteBuf compressedBuf = src.slice(src.readerIndex(), compressedDataLen);
         try {
             if (Type.NONE.code() == codecCode && decompressedDataLen != compressedDataLen) {
@@ -88,13 +96,34 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         }
     }
 
+    // The exception is built by the caller before the buffer is released, as the message reads the buffer.
+    // The reference of the entry buffer is held by the record set reader: nobody else releases it when the
+    // reader fails, so it is released here.
+    private static IOException releaseAndThrow(ByteBuf src, IOException e) {
+        ReferenceCountUtil.release(src);
+        return e;
+    }
+
+    private static IOException releaseAndThrow(EnvelopedRecordSetReader reader, IOException e) {
+        reader.release();
+        return e;
+    }
+
     @Override
     public LogRecordWithDLSN nextRecord() throws IOException {
         if (numRecords <= 0) {
             return null;
         }
 
+        if (reader.readableBytes() < Integer.BYTES) {
+            throw releaseAndThrow(this, new IOException("Record set is corrupt: no record length found"
+                    + " for the next record, remaining = " + reader.readableBytes()));
+        }
         int recordLen = reader.readInt();
+        if (recordLen < 0 || recordLen > reader.readableBytes()) {
+            throw releaseAndThrow(this, new IOException("Record set is corrupt: invalid record length "
+                    + recordLen + ", remaining = " + reader.readableBytes()));
+        }
         ByteBuf recordBuf = reader.slice(reader.readerIndex(), recordLen);
         reader.readerIndex(reader.readerIndex() + recordLen);
 
