@@ -96,7 +96,9 @@ class EnvelopedEntry {
         ByteBuf compressedBuf = src.slice(src.readerIndex(), actualDataLen);
         ByteBuf decompressedBuf;
         try {
-            if (Type.NONE.code() == codecCode && originDataLen != actualDataLen) {
+            // Only LZ4 changes the length of the payload. The NONE codec and the unused codec codes
+            // fall back to the identity codec, so the stored lengths must be equal for all of them.
+            if (Type.LZ4.code() != codecCode && originDataLen != actualDataLen) {
                 throw new IOException("Inconsistent data length found for a non-compressed entry : compressed = "
                         + originDataLen + ", actual = " + actualDataLen);
             }
