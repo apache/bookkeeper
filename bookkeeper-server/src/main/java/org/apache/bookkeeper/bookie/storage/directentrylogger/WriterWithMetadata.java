@@ -24,6 +24,7 @@ import static com.google.common.base.Preconditions.checkState;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
+import io.netty.util.ReferenceCountUtil;
 import java.io.IOException;
 import org.apache.bookkeeper.bookie.EntryLogMetadata;
 
@@ -45,8 +46,9 @@ class WriterWithMetadata {
         this.metadata = metadata;
         this.allocator = allocator;
 
-        ByteBuf buf = allocator.buffer(Buffer.ALIGNMENT);
+        ByteBuf buf = null;
         try {
+            buf = allocator.buffer(Buffer.ALIGNMENT);
             Header.writeEmptyHeader(buf);
             writer.writeAt(0, buf);
             writer.position(buf.capacity());
@@ -59,7 +61,7 @@ class WriterWithMetadata {
             }
             throw t;
         } finally {
-            buf.release();
+            ReferenceCountUtil.release(buf);
         }
     }
 

@@ -143,6 +143,35 @@ public class TestDirectEntryLogger {
     }
 
     @Test
+    public void testAddEntryClosesWriterWhenHeaderAllocationFails() throws Exception {
+        File ledgerDir = tmpDirs.createNew("headerAllocFdLeak", "ledgers");
+        File curDir = new File(ledgerDir, "current");
+        curDir.mkdirs();
+
+        TestDirectWriter.RecordingNativeIO io = new TestDirectWriter.RecordingNativeIO();
+        ByteBuf e1 = makeEntry(ledgerId1, 1L, 100);
+        try (EntryLogger elog = new DirectEntryLogger(
+                     curDir, new MockEntryLogIds(),
+                     io,
+                     TestDirectWriter.allocatorFailingOnBuffer(),
+                     MoreExecutors.newDirectExecutorService(), // write executor
+                     MoreExecutors.newDirectExecutorService(), // flush executor
+                     9000, // max file size
+                     10 * 1024 * 1024, // max sane entry size
+                     1024 * 1024, // total write buffer size
+                     1024 * 1024, // total read buffer size
+                     64 * 1024, // read buffer size
+                     1, // numReadThreads
+                     300, // max fd cache time in seconds
+                     log, NullStatsLogger.INSTANCE)) {
+            Assertions.assertThrows(OutOfMemoryError.class, () -> elog.addEntry(ledgerId1, e1.slice()));
+        }
+        assertThat(io.openedFds.size(), equalTo(1));
+        assertThat("fd(s) " + io.leakedFds() + " leaked when the header allocation failed",
+                io.leakedFds(), empty());
+    }
+
+    @Test
     public void testReadLog() throws Exception {
         File ledgerDir = tmpDirs.createNew("logRolling", "ledgers");
         File curDir = new File(ledgerDir, "current");

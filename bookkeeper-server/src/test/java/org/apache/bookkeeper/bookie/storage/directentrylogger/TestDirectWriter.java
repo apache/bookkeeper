@@ -33,6 +33,8 @@ import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -305,6 +307,44 @@ public class TestDirectWriter {
         }
         assertThat(io.openedFds.size(), equalTo(1));
         assertThat("fd(s) " + io.leakedFds() + " leaked when the header write failed", io.leakedFds(), empty());
+    }
+
+    /**
+     * Allocating the header buffer can fail too (for example direct memory is exhausted). The
+     * writer handed to WriterWithMetadata must be closed in that case as well.
+     */
+    @Test
+    public void testWriterWithMetadataClosesWriterWhenHeaderAllocationFails() throws Exception {
+        File ledgerDir = tmpDirs.createNew("headerAllocFdLeak", "logs");
+        RecordingNativeIO io = new RecordingNativeIO();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 2)) {
+            DirectWriter writer = new DirectWriter(1234, logFilename(ledgerDir, 1234),
+                    1 << 24, MoreExecutors.newDirectExecutorService(), buffers, io, LOG);
+            Assertions.assertThrows(OutOfMemoryError.class,
+                    () -> new WriterWithMetadata(writer, new EntryLogMetadata(1234), allocatorFailingOnBuffer()));
+        }
+        assertThat(io.openedFds.size(), equalTo(1));
+        assertThat("fd(s) " + io.leakedFds() + " leaked when the header allocation failed",
+                io.leakedFds(), empty());
+    }
+
+    /**
+     * An allocator that behaves like the default one, except that heap-or-direct
+     * {@code buffer(int)} allocations (used for the log header) fail.
+     */
+    static ByteBufAllocator allocatorFailingOnBuffer() {
+        return (ByteBufAllocator) Proxy.newProxyInstance(
+                TestDirectWriter.class.getClassLoader(), new Class<?>[] {ByteBufAllocator.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("buffer") && args != null && args.length == 1) {
+                        throw new OutOfMemoryError("simulated allocation failure");
+                    }
+                    try {
+                        return method.invoke(ByteBufAllocator.DEFAULT, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
     }
 
     @Test
