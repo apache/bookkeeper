@@ -77,6 +77,20 @@ public class TestEnvelopedEntry {
     }
 
     @Test(timeout = 20000)
+    public void testUnknownCompressionCodecFailsWithIOException() throws Exception {
+        for (int unknownCodec = 2; unknownCodec <= EnvelopedEntry.COMPRESSION_CODEC_MASK; unknownCodec++) {
+            ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH + 4);
+            buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
+            buf.writeInt(unknownCodec); // flags: a codec value that is not defined
+            buf.writeInt(4); // originDataLen
+            buf.writeInt(4); // actualDataLen
+            buf.writeInt(0); // payload bytes
+            assertFailsWithIOException(buf,
+                    "Reading an entry with an unknown compression codec should fail with an IOException");
+        }
+    }
+
+    @Test(timeout = 20000)
     public void testTruncatedHeaderFailsWithIOException() throws Exception {
         ByteBuf buf = Unpooled.buffer(EnvelopedEntry.HEADER_LENGTH - 1);
         buf.writeByte(EnvelopedEntry.CURRENT_VERSION);
