@@ -32,10 +32,15 @@ import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOImpl;
@@ -321,6 +326,77 @@ public class TestDirectWriter {
 
     }
 
+    @Test
+    public void testFlushBufferKeepsBufferWhenExecutorRejects() throws Exception {
+        File ledgerDir = tmpDirs.createNew("rejectedFlush", "logs");
+        FakeNativeIO io = new FakeNativeIO();
+        RejectableExecutor executor = new RejectableExecutor();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, 1 << 14, 8);
+             DirectWriter writer = new DirectWriter(5678, logFilename(ledgerDir, 5678), 1 << 24,
+                     executor, buffers, io, LOG)) {
+            ByteBuf bb = Unpooled.buffer(Buffer.ALIGNMENT / 2);
+            TestBuffer.fillByteBuf(bb, 0xdededede);
+            writer.writeDelimited(bb);
+
+            // make the write executor reject the flush task, like a shut down executor does
+            executor.setRejecting(true);
+            // the original exception must be rethrown to the caller
+            Assertions.assertThrows(RejectedExecutionException.class, writer::flush);
+            executor.setRejecting(false);
+
+            // the writer must not be left broken: the buffer of the rejected flush must stay
+            // available as the active buffer instead of leaving nativeBuffer null
+            Assertions.assertNotNull(writer.nativeBuffer,
+                    "nativeBuffer must not be left null after the executor rejected the flush");
+            assertThat(writer.position(), equalTo(0L));
+
+            // and the writer keeps working
+            writer.writeDelimited(bb);
+            writer.flush();
+            assertThat(writer.position(), equalTo((long) Buffer.ALIGNMENT));
+            writer.close();
+
+            // all the pooled buffers are back in the pool
+            Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                for (int i = 0; i < 8; i++) {
+                    buffers.acquire();
+                }
+            });
+        } finally {
+            executor.shutdown();
+        }
+    }
+
+    @Test
+    public void testCloseAfterFlushFailedToAcquireBuffer() throws Exception {
+        File ledgerDir = tmpDirs.createNew("failedAcquire", "logs");
+        FakeNativeIO io = new FakeNativeIO();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, 1 << 14, 1);
+             DirectWriter writer = new DirectWriter(5679, logFilename(ledgerDir, 5679), 1 << 24,
+                     executor, buffers, io, LOG)) {
+            ByteBuf bb = Unpooled.buffer(Buffer.ALIGNMENT / 2);
+            TestBuffer.fillByteBuf(bb, 0xdededede);
+            writer.writeDelimited(bb);
+
+            // acquiring the replacement buffer fails when the flushing thread is interrupted
+            Thread.currentThread().interrupt();
+            try {
+                Assertions.assertThrows(IOException.class, writer::flush);
+            } finally {
+                Assertions.assertTrue(Thread.interrupted());
+            }
+
+            // close must still release what the writer holds instead of throwing a NullPointerException
+            writer.close();
+
+            // the flushed buffer is back in the pool once its write completed
+            Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> buffers.acquire());
+        } finally {
+            executor.shutdown();
+        }
+    }
+
     static ByteBuf readIntoByteBuf(File directory, int logId) throws Exception {
         byte[] bytes = new byte[1024];
         File file = new File(DirectEntryLogger.logFilename(directory, logId));
@@ -336,5 +412,106 @@ public class TestDirectWriter {
 
         assertThat(byteBuf.readableBytes(), equalTo((int) file.length()));
         return byteBuf;
+    }
+
+    /**
+     * An executor that can be made to reject submitted tasks, the way an already shut
+     * down executor does.
+     */
+    private static class RejectableExecutor extends AbstractExecutorService {
+        private final ExecutorService delegate = Executors.newSingleThreadExecutor();
+        private volatile boolean rejecting;
+
+        void setRejecting(boolean rejecting) {
+            this.rejecting = rejecting;
+        }
+
+        @Override
+        public void execute(Runnable command) {
+            if (rejecting) {
+                throw new RejectedExecutionException("Test rejected the task on purpose");
+            }
+            delegate.execute(command);
+        }
+
+        @Override
+        public void shutdown() {
+            delegate.shutdown();
+        }
+
+        @Override
+        public List<Runnable> shutdownNow() {
+            return delegate.shutdownNow();
+        }
+
+        @Override
+        public boolean isShutdown() {
+            return delegate.isShutdown();
+        }
+
+        @Override
+        public boolean isTerminated() {
+            return delegate.isTerminated();
+        }
+
+        @Override
+        public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
+            return delegate.awaitTermination(timeout, unit);
+        }
+    }
+
+    /**
+     * A NativeIO that succeeds without touching any file descriptor, so that the test
+     * only exercises the DirectWriter logic.
+     */
+    private static class FakeNativeIO implements NativeIO {
+        @Override
+        public int open(String pathname, int flags, int mode) {
+            return 42;
+        }
+
+        @Override
+        public int fsync(int fd) {
+            return 0;
+        }
+
+        @Override
+        public int fallocate(int fd, int mode, long offset, long len) {
+            return 0;
+        }
+
+        @Override
+        public int posix_fadvise(int fd, long offset, long len, int flag) {
+            return 0;
+        }
+
+        @Override
+        public int pwrite(int fd, long pointer, int count, long offset) {
+            return count;
+        }
+
+        @Override
+        public long posix_memalign(int alignment, int size) {
+            return 0;
+        }
+
+        @Override
+        public void free(long pointer) {
+        }
+
+        @Override
+        public long lseek(int fd, long offset, int whence) {
+            return 0;
+        }
+
+        @Override
+        public long pread(int fd, long pointer, long size, long offset) {
+            return 0;
+        }
+
+        @Override
+        public int close(int fd) {
+            return 0;
+        }
     }
 }
