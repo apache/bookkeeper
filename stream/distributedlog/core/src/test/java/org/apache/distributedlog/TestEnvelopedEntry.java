@@ -84,8 +84,8 @@ public class TestEnvelopedEntry {
     @Test(timeout = 20000)
     public void testFromEnvelopedBufRejectsNegativeOriginDataLenForNonLz4Codecs() throws Exception {
         // A negative originDataLen must be reported as an IOException, not as an unchecked
-        // IllegalArgumentException thrown by the identity codec (codes 2 and 3) or accepted
-        // silently (NONE).
+        // IllegalArgumentException thrown by the identity codec (which NONE and codes 2 and 3
+        // all fall back to).
         for (int codecCode = Type.NONE.code(); codecCode <= 3; codecCode++) {
             if (codecCode == Type.LZ4.code()) {
                 continue;
