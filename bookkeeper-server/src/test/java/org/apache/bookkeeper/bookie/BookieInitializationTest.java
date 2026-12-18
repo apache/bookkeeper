@@ -28,9 +28,6 @@ import static org.apache.bookkeeper.util.BookKeeperConstants.BOOKIE_STATUS_FILEN
 import static org.apache.bookkeeper.util.TestUtils.countNumOfFiles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.hasProperty;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -125,7 +122,6 @@ import org.apache.commons.io.FileUtils;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.data.Stat;
 import org.awaitility.Awaitility;
-import org.hamcrest.MatcherAssert;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
@@ -1038,8 +1034,9 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
          * ComponentStarter.startComponent method.
          */
         loggerOutput.expect((List<LoggingEvent> logEvents) -> {
-            MatcherAssert.assertThat(logEvents,
-                    hasItem(hasProperty("message", containsString("Triggered exceptionHandler of Component"))));
+            assertThat(logEvents)
+                    .anySatisfy(event -> assertThat(event.getMessage())
+                            .contains("Triggered exceptionHandler of Component"));
         });
     }
 
