@@ -305,12 +305,17 @@ class DirectWriter implements LogWriter {
                     writeByteBuf(bufferToFlush, bytesToWrite, offsetToWrite);
                     return null;
                 });
-                addOutstandingWrite(f);
-
-                // must acquire after triggering the write
-                // otherwise it could try to acquire a buffer without kicking off
-                // a subroutine that will free another
-                this.nativeBuffer = bufferPool.acquire();
+                try {
+                    addOutstandingWrite(f);
+                } finally {
+                    // must acquire after triggering the write
+                    // otherwise it could try to acquire a buffer without kicking off
+                    // a subroutine that will free another.
+                    // addOutstandingWrite rethrows the failure of an already completed write,
+                    // so the replacement is acquired in a finally block to keep the writer
+                    // from being left without an active buffer.
+                    this.nativeBuffer = bufferPool.acquire();
+                }
             }
         }
     }
