@@ -33,10 +33,12 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -962,6 +964,110 @@ public class BookieJournalTest {
         b.shutdown();
     }
 
+    /**
+     * Test that the JournalChannel constructor closes the journal file channel it
+     * opened when the constructor fails afterwards, e.g. when opening an existing
+     * journal whose format version is out of range. Otherwise the file descriptor
+     * of the opened journal leaks for the life of the process, because the caller
+     * never gets a reference to a constructor that threw.
+     */
+    @Test
+    public void testJournalChannelClosesChannelWhenOpeningJournalWithInvalidVersionFails()
+            throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        long logId = 1L;
+
+        // Create a journal file whose format version is newer than the current one,
+        // so opening it for reading must fail with "Invalid journal version".
+        File journalFile = new File(journalDir, Long.toHexString(logId) + ".txn");
+        try (FileChannel fc = new RandomAccessFile(journalFile, "rw").getChannel()) {
+            ByteBuffer header = ByteBuffer.allocate(JournalChannel.VERSION_HEADER_SIZE);
+            header.put("BKLG".getBytes(StandardCharsets.UTF_8));
+            header.putInt(JournalChannel.CURRENT_JOURNAL_FORMAT_VERSION + 1);
+            header.flip();
+            fc.write(header);
+        }
+
+        RecordingFileChannelProvider provider = new RecordingFileChannelProvider();
+        ServerConfiguration conf = new ServerConfiguration();
+
+        try {
+            new JournalChannel(journalDir, logId, 4 * JournalChannel.MB, 65536,
+                    0L, conf, provider);
+            fail("Should not have been able to open a journal with an invalid version");
+        } catch (IOException e) {
+            assertTrue(e.getMessage().contains("Invalid journal version"));
+        }
+
+        // The constructor opened exactly one channel through the provider. Since the
+        // constructor failed, that channel must have been closed; otherwise its file
+        // descriptor leaks forever.
+        assertEquals(1, provider.openedChannels.size());
+        assertFalse("The journal file channel must be closed when the JournalChannel "
+                        + "constructor fails after opening it",
+                provider.openedChannels.get(0).isFileChannelOpen());
+    }
+
+    /**
+     * A BookieFileChannel that keeps a reference to its underlying file channel, so
+     * tests can check whether it was closed.
+     */
+    static class TestBookieFileChannel implements BookieFileChannel {
+        private final RandomAccessFile randomAccessFile;
+
+        TestBookieFileChannel(File file) throws IOException {
+            this.randomAccessFile = new RandomAccessFile(file, "rw");
+        }
+
+        @Override
+        public FileChannel getFileChannel() {
+            return randomAccessFile.getChannel();
+        }
+
+        @Override
+        public boolean fileExists(File file) {
+            return file.exists();
+        }
+
+        @Override
+        public FileDescriptor getFD() throws IOException {
+            return randomAccessFile.getFD();
+        }
+
+        @Override
+        public void close() throws IOException {
+            randomAccessFile.close();
+        }
+
+        boolean isFileChannelOpen() throws IOException {
+            return randomAccessFile.getChannel().isOpen();
+        }
+    }
+
+    /**
+     * A FileChannelProvider that records every channel it opens, so tests can verify
+     * the channels are closed when the JournalChannel constructor fails.
+     */
+    static class RecordingFileChannelProvider implements FileChannelProvider {
+        final List<TestBookieFileChannel> openedChannels = new ArrayList<>();
+
+        @Override
+        public BookieFileChannel open(File file, ServerConfiguration configuration)
+                throws IOException {
+            TestBookieFileChannel channel = new TestBookieFileChannel(file);
+            openedChannels.add(channel);
+            return channel;
+        }
+
+        @Override
+        public void close(BookieFileChannel bookieFileChannel) throws IOException {
+            bookieFileChannel.close();
+        }
+
+        @Override
+        public void close() {
+        }
+    }
 
     static class DummyJournalScan implements Journal.JournalScanner {
 
