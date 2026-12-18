@@ -974,6 +974,7 @@ public class CreateNewLogTest {
         // The failed preallocation is reported once.
         try {
             entryLoggerAllocator.createNewLog(dir);
+            Assert.fail("The failed preallocation should be reported by createNewLog");
         } catch (IOException expected) {
             // the failed preallocation is reported here
         }
