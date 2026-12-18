@@ -676,6 +676,15 @@ class BKAsyncLogReader implements AsyncLogReader, Runnable, AsyncNotification {
                                 .log(": read with skip Exception");
                     }
                     continue;
+                } catch (RuntimeException exc) {
+                    // Decoding a truncated or corrupted record can raise an unchecked exception. Fail the
+                    // pending read requests like an IOException instead of leaving them incomplete.
+                    setLastException(new IOException(exc));
+                    log.warn()
+                            .attr("fullyQualifiedName", readHandler.getFullyQualifiedName())
+                            .exception(exc)
+                            .log(": read with unexpected Exception");
+                    continue;
                 }
 
                 if (nextRequest.hasReadRecords()) {
