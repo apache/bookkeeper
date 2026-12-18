@@ -153,6 +153,60 @@ public class BookieJournalTest {
         }
     }
 
+    /**
+     * Write a journal whose first record has the given length followed by that
+     * many arbitrary bytes. For a length below 16 the record is too short for
+     * the ledger id and entry id the replay scanner reads.
+     */
+    private void writeJournalWithTooShortFirstRecord(File journalDir, int recordLength) throws Exception {
+        long logId = System.currentTimeMillis();
+        File fn = new File(journalDir, Long.toHexString(logId) + ".txn");
+
+        FileChannel fc = new RandomAccessFile(fn, "rw").getChannel();
+        try {
+            ByteBuffer lenBuff = ByteBuffer.allocate(4);
+            lenBuff.putInt(recordLength);
+            lenBuff.flip();
+            fc.write(lenBuff);
+            fc.write(ByteBuffer.wrap(new byte[recordLength]));
+            fc.force(true);
+        } finally {
+            fc.close();
+        }
+    }
+
+    private static byte[] metaRecord(long metaEntryId, byte[] tail) {
+        ByteBuffer record = ByteBuffer.allocate(2 * Long.BYTES + tail.length);
+        record.putLong(1L);
+        record.putLong(metaEntryId);
+        record.put(tail);
+        return record.array();
+    }
+
+    private void writeJournalWithMetaRecords(File journalDir, int journalVersion, byte[]... records)
+            throws Exception {
+        long logId = System.currentTimeMillis();
+        JournalChannel jc = new JournalChannel(journalDir, logId);
+
+        if (journalVersion < JournalChannel.V5) {
+            // V5 and later journals have a sector sized header, which a new JournalChannel already skips.
+            moveToPosition(jc, JournalChannel.VERSION_HEADER_SIZE);
+        }
+        BufferedChannel bc = jc.getBufferedChannel();
+
+        for (byte[] record : records) {
+            ByteBuffer lenBuff = ByteBuffer.allocate(4);
+            lenBuff.putInt(record.length);
+            lenBuff.flip();
+            bc.write(Unpooled.wrappedBuffer(lenBuff));
+            bc.write(Unpooled.wrappedBuffer(record));
+        }
+        bc.flushAndForceWrite(false);
+
+        updateJournalVersion(jc, journalVersion);
+        jc.close();
+    }
+
     private void writePreV2Journal(File journalDir, int numEntries) throws Exception {
         long logId = System.currentTimeMillis();
         File fn = new File(journalDir, Long.toHexString(logId) + ".txn");
@@ -959,6 +1013,138 @@ public class BookieJournalTest {
             }
         }
 
+        b.shutdown();
+    }
+
+
+    /**
+     * Test that a record shorter than the fields the replay scanner reads is
+     * rejected as an invalid record and skipped when
+     * skipReplayJournalInvalidRecord is enabled, instead of throwing an
+     * unchecked BufferUnderflowException out of Journal#scanJournal and
+     * failing journal replay.
+     */
+    @Test
+    public void testJournalScanTooShortRecordWithSkipFlag() throws Exception {
+        testJournalScanTooShortRecord(4);
+    }
+
+    /**
+     * Test the longest record that is still too short for the ledger id and
+     * entry id: 15 bytes holds the ledger id but not the entry id.
+     */
+    @Test
+    public void testJournalScanRecordOneByteShortOfEntryIdWithSkipFlag() throws Exception {
+        testJournalScanTooShortRecord(2 * Long.BYTES - 1);
+    }
+
+    private void testJournalScanTooShortRecord(int recordLength) throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeJournalWithTooShortFirstRecord(BookieImpl.getCurrentDirectory(journalDir), recordLength);
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null)
+                .setSkipReplayJournalInvalidRecord(true);
+
+        BookieImpl b = new TestBookieImpl(conf);
+        // The too-short first record must be skipped when
+        // skipReplayJournalInvalidRecord is enabled. Before the fix, the
+        // replay scanner's recBuff.getLong() throws BufferUnderflowException,
+        // which scanJournal does not catch (it only catches IOException), so
+        // it escapes here and journal replay fails.
+        b.readJournal();
+        b.shutdown();
+    }
+
+
+    /**
+     * Test that a V3 master key record without room for the master key length
+     * is rejected as an invalid record, not with a BufferUnderflowException.
+     */
+    @Test
+    public void testJournalScanMasterKeyRecordWithoutLengthWithSkipFlag() throws Exception {
+        testJournalScanTruncatedMetaRecord(JournalChannel.V3, BookieImpl.METAENTRY_ID_LEDGER_KEY);
+    }
+
+    /**
+     * Test that a V6 explicit LAC record without room for the explicit LAC
+     * length is rejected as an invalid record, not with a
+     * BufferUnderflowException.
+     */
+    @Test
+    public void testJournalScanExplicitLacRecordWithoutLengthWithSkipFlag() throws Exception {
+        testJournalScanTruncatedMetaRecord(JournalChannel.V6, BookieImpl.METAENTRY_ID_LEDGER_EXPLICITLAC);
+    }
+
+    private void testJournalScanTruncatedMetaRecord(int journalVersion, long metaEntryId) throws Exception {
+        // ledger id and entry id, followed by only 2 bytes where the length
+        // field of the master key or the explicit LAC should be.
+        byte[] truncated = metaRecord(metaEntryId, new byte[] { 1, 2 });
+
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeJournalWithMetaRecords(BookieImpl.getCurrentDirectory(journalDir), journalVersion, truncated);
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        // Without the skip flag the invalid record fails the replay with an IOException.
+        conf.setSkipReplayJournalInvalidRecord(false);
+        BookieImpl b = new TestBookieImpl(conf);
+        try {
+            b.readJournal();
+            fail("Replaying a truncated record should fail without the skip flag");
+        } catch (IOException e) {
+            // expected
+        }
+        b.shutdown();
+
+        // With the skip flag the record is skipped and the replay completes.
+        conf.setSkipReplayJournalInvalidRecord(true);
+        b = new TestBookieImpl(conf);
+        b.readJournal();
+        b.shutdown();
+    }
+
+    /**
+     * Test that the master key length guard does not reject a record that has
+     * exactly the 4 bytes of the master key length (an empty master key).
+     */
+    @Test
+    public void testJournalReplayMasterKeyRecordWithEmptyKey() throws Exception {
+        byte[] masterKeyRecord = metaRecord(BookieImpl.METAENTRY_ID_LEDGER_KEY, new byte[Integer.BYTES]);
+
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeJournalWithMetaRecords(BookieImpl.getCurrentDirectory(journalDir), JournalChannel.V3,
+                masterKeyRecord);
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null)
+                .setSkipReplayJournalInvalidRecord(false);
+
+        BookieImpl b = new TestBookieImpl(conf);
+        // The record is valid, so the replay completes without the skip flag.
+        b.readJournal();
         b.shutdown();
     }
 
