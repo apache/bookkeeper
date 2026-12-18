@@ -22,7 +22,6 @@ package org.apache.bookkeeper.server;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.equalTo;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -105,7 +104,7 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
             }
             Thread.sleep(100);
         }
-        MatcherAssert.assertThat(connected, equalTo(true));
+        assertThat(connected).isTrue();
 
         long ledgerId;
         try (WriteHandle wh = bkc.newCreateLedgerOp().withEnsembleSize(1)
@@ -122,14 +121,14 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
                 .withPassword(new byte[0])
                 .withRecovery(true)
                 .execute().get()) {
-            MatcherAssert.assertThat(rh.getLastAddConfirmed(), equalTo(0L));
+            assertThat(rh.getLastAddConfirmed()).isEqualTo(0L);
             try (LedgerEntries entries = rh.read(0, 0)) {
-                MatcherAssert.assertThat(new String(entries.getEntry(0).getEntryBytes(), UTF_8), equalTo("foobar"));
+                assertThat(new String(entries.getEntry(0).getEntryBytes(), UTF_8)).isEqualTo("foobar");
             }
         }
 
         t.interrupt();
-        MatcherAssert.assertThat(promise.get(10, TimeUnit.SECONDS), equalTo(ExitCode.OK));
+        assertThat(promise.get(10, TimeUnit.SECONDS)).isEqualTo(ExitCode.OK);
     }
 
     /**

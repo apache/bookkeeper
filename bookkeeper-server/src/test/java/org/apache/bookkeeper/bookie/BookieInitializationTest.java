@@ -28,14 +28,12 @@ import static org.apache.bookkeeper.util.BookKeeperConstants.BOOKIE_STATUS_FILEN
 import static org.apache.bookkeeper.util.TestUtils.countNumOfFiles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.hasProperty;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
@@ -340,11 +338,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                                                  NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                                                  new MockUncleanShutdownDetection());
 
-        bkServer.start();
-        bkServer.join();
-        assertEquals(ExitCode.ZK_REG_FAIL,
-                     bkServer.getExitCode(),
-                     "Failed to return ExitCode.ZK_REG_FAIL");
+        try {
+            assertThatThrownBy(bkServer::start)
+                .isInstanceOf(IOException.class);
+            assertEquals(ExitCode.ZK_REG_FAIL, bkServer.getExitCode(),
+                         "Failed to return ExitCode.ZK_REG_FAIL");
+        } finally {
+            bkServer.shutdown();
+        }
     }
 
     /**
@@ -1039,8 +1040,9 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
          * ComponentStarter.startComponent method.
          */
         loggerOutput.expect((List<LoggingEvent> logEvents) -> {
-            MatcherAssert.assertThat(logEvents,
-                    hasItem(hasProperty("message", containsString("Triggered exceptionHandler of Component"))));
+            assertThat(logEvents)
+                    .anySatisfy(event -> assertThat(event.getMessage())
+                            .contains("Triggered exceptionHandler of Component"));
         });
     }
 
@@ -1372,7 +1374,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // for the ledger (whose entries are not flushed). but since we set
         // minUsableSizeForIndexFileCreation to very high value, it wouldn't. be
         // able to find any index dir when all discs are full
-        server.start();
+        assertThatThrownBy(server::start)
+            .isInstanceOf(IOException.class);
         assertFalse(server.getBookie().isRunning(), "Bookie should be Shutdown");
         server.shutdown();
 
