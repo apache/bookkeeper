@@ -175,6 +175,35 @@ public class BookieJournalTest {
         }
     }
 
+    private void writeJournalWithTruncatedMetaRecord(File journalDir, int journalVersion, long metaEntryId)
+            throws Exception {
+        long logId = System.currentTimeMillis();
+        JournalChannel jc = new JournalChannel(journalDir, logId);
+
+        if (journalVersion < JournalChannel.V5) {
+            // V5 and later journals have a sector sized header, which a new JournalChannel already skips.
+            moveToPosition(jc, JournalChannel.VERSION_HEADER_SIZE);
+        }
+        BufferedChannel bc = jc.getBufferedChannel();
+
+        // ledger id and entry id, followed by only 2 bytes where the length
+        // field of the master key or the explicit LAC should be.
+        ByteBuf record = Unpooled.buffer(2 * Long.BYTES + 2);
+        record.writeLong(1L);
+        record.writeLong(metaEntryId);
+        record.writeBytes(new byte[] { 1, 2 });
+        ByteBuffer lenBuff = ByteBuffer.allocate(4);
+        lenBuff.putInt(record.readableBytes());
+        lenBuff.flip();
+        bc.write(Unpooled.wrappedBuffer(lenBuff));
+        bc.write(record);
+        ReferenceCountUtil.release(record);
+        bc.flushAndForceWrite(false);
+
+        updateJournalVersion(jc, journalVersion);
+        jc.close();
+    }
+
     private void writePreV2Journal(File journalDir, int numEntries) throws Exception {
         long logId = System.currentTimeMillis();
         File fn = new File(journalDir, Long.toHexString(logId) + ".txn");
@@ -1014,6 +1043,58 @@ public class BookieJournalTest {
         // replay scanner's recBuff.getLong() throws BufferUnderflowException,
         // which scanJournal does not catch (it only catches IOException), so
         // it escapes here and journal replay fails.
+        b.readJournal();
+        b.shutdown();
+    }
+
+
+    /**
+     * Test that a V3 master key record without room for the master key length
+     * is rejected as an invalid record, not with a BufferUnderflowException.
+     */
+    @Test
+    public void testJournalScanMasterKeyRecordWithoutLengthWithSkipFlag() throws Exception {
+        testJournalScanTruncatedMetaRecord(JournalChannel.V3, BookieImpl.METAENTRY_ID_LEDGER_KEY);
+    }
+
+    /**
+     * Test that a V6 explicit LAC record without room for the explicit LAC
+     * length is rejected as an invalid record, not with a
+     * BufferUnderflowException.
+     */
+    @Test
+    public void testJournalScanExplicitLacRecordWithoutLengthWithSkipFlag() throws Exception {
+        testJournalScanTruncatedMetaRecord(JournalChannel.V6, BookieImpl.METAENTRY_ID_LEDGER_EXPLICITLAC);
+    }
+
+    private void testJournalScanTruncatedMetaRecord(int journalVersion, long metaEntryId) throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeJournalWithTruncatedMetaRecord(BookieImpl.getCurrentDirectory(journalDir), journalVersion, metaEntryId);
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        // Without the skip flag the invalid record fails the replay with an IOException.
+        conf.setSkipReplayJournalInvalidRecord(false);
+        BookieImpl b = new TestBookieImpl(conf);
+        try {
+            b.readJournal();
+            fail("Replaying a truncated record should fail without the skip flag");
+        } catch (IOException e) {
+            // expected
+        }
+        b.shutdown();
+
+        // With the skip flag the record is skipped and the replay completes.
+        conf.setSkipReplayJournalInvalidRecord(true);
+        b = new TestBookieImpl(conf);
         b.readJournal();
         b.shutdown();
     }
