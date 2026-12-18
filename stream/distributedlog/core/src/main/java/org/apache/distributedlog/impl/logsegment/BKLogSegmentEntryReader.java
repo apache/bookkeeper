@@ -24,6 +24,7 @@ import com.google.common.collect.Lists;
 import io.netty.util.ReferenceCountUtil;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.LinkedList;
 import java.util.List;
@@ -246,6 +247,10 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
         private final int numEntries;
         private final List<Entry.Reader> entries;
         private final CompletableFuture<List<Entry.Reader>> promise;
+        // both are guarded by this request. `failed` means the collected readers were released
+        // and `completed` means they were handed over to the caller.
+        private boolean failed = false;
+        private boolean completed = false;
 
         PendingReadRequest(int numEntries) {
             this.numEntries = numEntries;
@@ -262,24 +267,51 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
         }
 
         void completeExceptionally(Throwable throwable) {
+            List<Entry.Reader> readersToRelease = Collections.emptyList();
+            synchronized (this) {
+                if (!completed) {
+                    failed = true;
+                    // the readers collected so far will never be delivered to the caller
+                    readersToRelease = new ArrayList<Entry.Reader>(entries);
+                    entries.clear();
+                }
+            }
+            for (Entry.Reader reader : readersToRelease) {
+                reader.release();
+            }
             FutureUtils.completeExceptionally(promise, throwable);
         }
 
         void addEntry(Entry.Reader entry) {
-            entries.add(entry);
+            synchronized (this) {
+                if (!failed) {
+                    entries.add(entry);
+                    return;
+                }
+            }
+            // the request has already failed, so nobody will release this reader but us.
+            entry.release();
         }
 
         void complete() {
+            int numConsumedEntries;
+            synchronized (this) {
+                if (failed) {
+                    return;
+                }
+                completed = true;
+                numConsumedEntries = entries.size();
+            }
             FutureUtils.complete(promise, entries);
-            onEntriesConsumed(entries.size());
+            onEntriesConsumed(numConsumedEntries);
         }
 
-        boolean hasReadEntries() {
+        synchronized boolean hasReadEntries() {
             return entries.size() > 0;
         }
 
-        boolean hasReadEnoughEntries() {
-            return entries.size() >= numEntries;
+        synchronized boolean hasReadEnoughEntries() {
+            return failed || entries.size() >= numEntries;
         }
     }
 
