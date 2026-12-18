@@ -926,4 +926,68 @@ public class CreateNewLogTest {
         Assert.assertEquals("For a given ledger lock should be the same before and after removal", firstLedgersLock,
                 lockForThatLedgerAfterRemoval);
     }
+
+    /*
+     * In this testcase the background entry log preallocation fails because
+     * the entry log directory is removed before the preallocation task runs.
+     * After the failed preallocation is reported once, createNewLog must
+     * allocate a new entry log instead of rethrowing the same failure on
+     * every later call.
+     *
+     * {@link https://github.com/apache/bookkeeper/issues/5079}
+     */
+    @Test
+    public void testCreateNewLogRecoversAfterFailedPreallocation() throws Exception {
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+
+        // Creating a new configuration with a number of ledger directories.
+        conf.setLedgerDirNames(ledgerDirs);
+        // pre-allocation is enabled
+        conf.setEntryLogFilePreAllocationEnabled(true);
+        LedgerDirsManager ledgerDirsManager = new LedgerDirsManager(conf, conf.getLedgerDirs(),
+                new DiskChecker(conf.getDiskUsageThreshold(), conf.getDiskUsageWarnThreshold()));
+        DefaultEntryLogger entryLogger = new DefaultEntryLogger(conf, ledgerDirsManager);
+        EntryLoggerAllocator entryLoggerAllocator = entryLogger.getEntryLoggerAllocator();
+        // run the preallocation tasks on the calling thread so that the
+        // order of events in this testcase is fixed
+        setSameThreadExecutorForEntryLoggerAllocator(entryLoggerAllocator);
+
+        File dir = new File(ledgerDirs[0], "current");
+        Assert.assertTrue(dir.isDirectory());
+
+        // The first call allocates a new log directly and the preallocation
+        // task it schedules runs synchronously and succeeds.
+        DefaultEntryLogger.BufferedLogChannel firstLogChannel = entryLoggerAllocator.createNewLog(dir);
+        Assert.assertNotNull("The first createNewLog should allocate a new entry log", firstLogChannel);
+
+        // Remove the directory so that the next preallocation task fails.
+        deleteRecursive(dir);
+
+        // This call returns the preallocated log channel, but the
+        // preallocation it schedules fails because the directory is gone.
+        DefaultEntryLogger.BufferedLogChannel secondLogChannel = entryLoggerAllocator.createNewLog(dir);
+        Assert.assertNotNull("The second createNewLog should return the preallocated log channel", secondLogChannel);
+
+        // Restore the directory.
+        Assert.assertTrue(dir.mkdirs());
+
+        // The failed preallocation is reported once.
+        try {
+            entryLoggerAllocator.createNewLog(dir);
+        } catch (IOException expected) {
+            // the failed preallocation is reported here
+        }
+
+        // After the failure was reported, createNewLog must allocate a new
+        // entry log instead of rethrowing the same failure forever.
+        DefaultEntryLogger.BufferedLogChannel recoveredLogChannel = null;
+        try {
+            recoveredLogChannel = entryLoggerAllocator.createNewLog(dir);
+        } catch (IOException e) {
+            Assert.fail("createNewLog rethrew the failed preallocation instead of allocating a new "
+                    + "entry log: " + e);
+        }
+        Assert.assertNotNull("createNewLog should allocate a new entry log after a failed preallocation",
+                recoveredLogChannel);
+    }
 }
