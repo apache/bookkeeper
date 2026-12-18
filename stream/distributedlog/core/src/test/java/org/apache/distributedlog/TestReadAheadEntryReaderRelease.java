@@ -21,7 +21,10 @@ import static org.junit.Assert.assertEquals;
 
 import com.google.common.base.Ticker;
 import com.google.common.collect.Lists;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.common.util.OrderedScheduler;
 import org.apache.bookkeeper.stats.AlertStatsLogger;
@@ -91,9 +94,34 @@ public class TestReadAheadEntryReaderRelease {
         };
     }
 
-    @Test(timeout = 60000)
-    public void testQueuedEntriesAreReleasedOnClose() throws Exception {
-        ReadAheadEntryReader readAheadEntryReader = new ReadAheadEntryReader(
+    /**
+     * A list that closes the given reader the first time it is iterated, which is when
+     * {@code entryQueue.addAll} reads the batch inside {@code onSuccess}.
+     */
+    private static class ClosingList extends ArrayList<Entry.Reader> {
+        private final ReadAheadEntryReader target;
+        private boolean closed = false;
+
+        ClosingList(ReadAheadEntryReader target) {
+            this.target = target;
+        }
+
+        @Override
+        public Iterator<Entry.Reader> iterator() {
+            if (!closed) {
+                closed = true;
+                try {
+                    target.asyncClose().get(30, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+            return super.iterator();
+        }
+    }
+
+    private ReadAheadEntryReader newReadAheadEntryReader() throws Exception {
+        return new ReadAheadEntryReader(
                 "test-stream",
                 DLSN.InitialDLSN,
                 conf,
@@ -102,6 +130,11 @@ public class TestReadAheadEntryReaderRelease {
                 scheduler,
                 Ticker.systemTicker(),
                 new AlertStatsLogger(NullStatsLogger.INSTANCE, "test-alert"));
+    }
+
+    @Test(timeout = 60000)
+    public void testQueuedEntriesAreReleasedOnClose() throws Exception {
+        ReadAheadEntryReader readAheadEntryReader = newReadAheadEntryReader();
 
         final AtomicInteger numReleased = new AtomicInteger(0);
         List<Entry.Reader> entries = Lists.newArrayList();
@@ -115,5 +148,26 @@ public class TestReadAheadEntryReaderRelease {
         Utils.close(readAheadEntryReader);
         assertEquals("all unread queued entries should be released on close",
                 3, numReleased.get());
+    }
+
+    @Test(timeout = 60000)
+    public void testEntriesAddedWhileClosingAreReleased() throws Exception {
+        ReadAheadEntryReader readAheadEntryReader = newReadAheadEntryReader();
+
+        final int numEntries = 3;
+        final AtomicInteger[] numReleased = new AtomicInteger[numEntries];
+        ClosingList entries = new ClosingList(readAheadEntryReader);
+        for (int i = 0; i < numEntries; i++) {
+            numReleased[i] = new AtomicInteger(0);
+            entries.add(newEntryReader(i, numReleased[i]));
+        }
+
+        // the reader is closed while onSuccess is adding the batch to the queue
+        readAheadEntryReader.onSuccess(entries);
+
+        for (int i = 0; i < numEntries; i++) {
+            assertEquals("reader " + i + " should be released exactly once", 1, numReleased[i].get());
+        }
+        assertEquals("no entry should stay cached after close", 0, readAheadEntryReader.getNumCachedEntries());
     }
 }
