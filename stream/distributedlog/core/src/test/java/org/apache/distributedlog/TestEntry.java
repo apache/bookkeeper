@@ -280,6 +280,60 @@ public class TestEntry {
         ReferenceCountUtil.release(buffer);
     }
 
+    @Test(timeout = 20000)
+    public void testReleasePartlyReadRecordSetReleasesEntryBuffer() throws Exception {
+        // Build an entry containing one record set with two records, no compression
+        Writer writer = Entry.newEntry(
+                "test-partially-read-record-set",
+                1024,
+                true,
+                CompressionCodec.Type.NONE);
+
+        LogRecordSet.Writer recordSetWriter =
+                LogRecordSet.newWriter(1024, CompressionCodec.Type.NONE);
+        for (int i = 0; i < 2; i++) {
+            recordSetWriter.writeRecord(
+                    ByteBuffer.wrap(("record-" + i).getBytes(UTF_8)),
+                    new CompletableFuture<DLSN>());
+        }
+        ByteBuf recordSetBuffer = recordSetWriter.getBuffer();
+        LogRecord setRecord = new LogRecord(1L, recordSetBuffer);
+        setRecord.setRecordSet();
+        writer.writeRecord(setRecord, new CompletableFuture<DLSN>());
+        ReferenceCountUtil.release(recordSetBuffer);
+        recordSetWriter.completeTransmit(1L, 0L, 0L);
+
+        ByteBuf buffer = writer.getBuffer();
+        EnvelopedEntryReader reader = (EnvelopedEntryReader) Entry.newBuilder()
+                .setEntry(buffer)
+                .setLogSegmentInfo(1L, 0L)
+                .setEntryId(0L)
+                .setEnvelopeEntry(true)
+                .buildReader();
+        ReferenceCountUtil.release(buffer);
+
+        // Read only the first of the two records, so the record set is only partly read
+        LogRecordWithDLSN record = reader.nextRecord();
+        assertNotNull("first record of the record set should be read", record);
+        assertEquals("record-0", new String(record.getPayload(), UTF_8));
+
+        int refCntAfterRead = reader.getSrcBuf().refCnt();
+
+        // Release the entry reader the way a closing log reader does
+        // (BKSyncLogReader/BKAsyncLogReader#releaseCurrentEntry). Besides the entry
+        // buffer itself, this must release the decompressed buffer of the partly read
+        // record set, which holds a retained view of the entry buffer when no
+        // compression is used.
+        reader.release();
+
+        assertEquals("releasing an entry reader in the middle of a record set must release"
+                        + " both the entry buffer and the decompressed buffer of the partly"
+                        + " read record set",
+                refCntAfterRead - 2, reader.getSrcBuf().refCnt());
+
+        writer.completeTransmit(1L, 0L);
+    }
+
     void verifyReadResult(ByteBuf data,
                           long lssn, long entryId, long startSequenceId,
                           boolean deserializeRecordSet,
