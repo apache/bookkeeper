@@ -862,15 +862,19 @@ public class DefaultEntryLogger implements EntryLogger {
         }
 
         ByteBuf data = allocator.buffer(entrySize, entrySize);
-        int rc = readFromLogChannel(entryLogId, fc, data, pos);
-        if (rc != entrySize) {
+        try {
+            int rc = readFromLogChannel(entryLogId, fc, data, pos);
+            if (rc != entrySize) {
+                throw new IOException("Bad entry read from log file id: " + entryLogId,
+                        new EntryLookupException("Short read for " + ledgerId + "@"
+                                                  + entryId + " in " + entryLogId + "@"
+                                                  + pos + "(" + rc + "!=" + entrySize + ")"));
+            }
+            data.writerIndex(entrySize);
+        } catch (Throwable t) {
             ReferenceCountUtil.release(data);
-            throw new IOException("Bad entry read from log file id: " + entryLogId,
-                    new EntryLookupException("Short read for " + ledgerId + "@"
-                                              + entryId + " in " + entryLogId + "@"
-                                              + pos + "(" + rc + "!=" + entrySize + ")"));
+            throw t;
         }
-        data.writerIndex(entrySize);
 
         return data;
     }
