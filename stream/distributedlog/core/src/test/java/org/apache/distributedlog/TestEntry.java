@@ -28,6 +28,7 @@ import static org.junit.Assert.assertTrue;
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
 import io.netty.util.ReferenceCountUtil;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -278,6 +279,87 @@ public class TestEntry {
                 new DLSN(1L, 1L, 12L), 12L);
 
         ReferenceCountUtil.release(buffer);
+    }
+
+    @Test(timeout = 20000)
+    public void testReleasePartlyReadRecordSetReleasesEntryBuffer() throws Exception {
+        verifyReleasePartlyReadRecordSet(CompressionCodec.Type.NONE);
+    }
+
+    @Test(timeout = 20000)
+    public void testReleasePartlyReadLz4RecordSetReleasesDecompressedBuffer() throws Exception {
+        verifyReleasePartlyReadRecordSet(CompressionCodec.Type.LZ4);
+    }
+
+    private void verifyReleasePartlyReadRecordSet(CompressionCodec.Type recordSetCodec) throws Exception {
+        // Build an entry containing one record set with two records
+        Writer writer = Entry.newEntry(
+                "test-partially-read-record-set",
+                1024,
+                true,
+                CompressionCodec.Type.NONE);
+
+        LogRecordSet.Writer recordSetWriter =
+                LogRecordSet.newWriter(1024, recordSetCodec);
+        for (int i = 0; i < 2; i++) {
+            recordSetWriter.writeRecord(
+                    ByteBuffer.wrap(("record-" + i).getBytes(UTF_8)),
+                    new CompletableFuture<DLSN>());
+        }
+        ByteBuf recordSetBuffer = recordSetWriter.getBuffer();
+        LogRecord setRecord = new LogRecord(1L, recordSetBuffer);
+        setRecord.setRecordSet();
+        writer.writeRecord(setRecord, new CompletableFuture<DLSN>());
+        ReferenceCountUtil.release(recordSetBuffer);
+        recordSetWriter.completeTransmit(1L, 0L, 0L);
+
+        ByteBuf buffer = writer.getBuffer();
+        EnvelopedEntryReader reader = (EnvelopedEntryReader) Entry.newBuilder()
+                .setEntry(buffer)
+                .setLogSegmentInfo(1L, 0L)
+                .setEntryId(0L)
+                .setEnvelopeEntry(true)
+                .buildReader();
+        ReferenceCountUtil.release(buffer);
+
+        // Read only the first of the two records, so the record set is only partly read
+        LogRecordWithDLSN record = reader.nextRecord();
+        assertNotNull("first record of the record set should be read", record);
+        assertEquals("record-0", new String(record.getPayload(), UTF_8));
+
+        // The decompressed buffer is owned by the record set reader: a retained view of the
+        // entry buffer when no compression is used, a separate buffer otherwise.
+        ByteBuf decompressed = getDecompressedBuffer(reader);
+        assertTrue("the decompressed buffer of a partly read record set should be held",
+                decompressed.refCnt() > 0);
+
+        // Release the entry reader the way a closing log reader does
+        // (BKSyncLogReader/BKAsyncLogReader#releaseCurrentEntry). Besides the entry
+        // buffer itself, this must release the decompressed buffer of the partly read
+        // record set.
+        reader.release();
+
+        assertEquals("the entry buffer should be released", 0, reader.getSrcBuf().refCnt());
+        assertEquals("the decompressed buffer of the partly read record set should be released",
+                0, decompressed.refCnt());
+
+        writer.completeTransmit(1L, 0L);
+    }
+
+    /**
+     * Get the decompressed buffer of the record set that is being read by the entry reader.
+     */
+    private static ByteBuf getDecompressedBuffer(EnvelopedEntryReader entryReader) throws Exception {
+        Field readerField = EnvelopedEntryReader.class.getDeclaredField("reader");
+        readerField.setAccessible(true);
+        Object logRecordReader = readerField.get(entryReader);
+        Field recordSetReaderField = LogRecord.Reader.class.getDeclaredField("recordSetReader");
+        recordSetReaderField.setAccessible(true);
+        Object recordSetReader = recordSetReaderField.get(logRecordReader);
+        assertNotNull("a record set should be being read", recordSetReader);
+        Field bufField = recordSetReader.getClass().getDeclaredField("reader");
+        bufField.setAccessible(true);
+        return (ByteBuf) bufField.get(recordSetReader);
     }
 
     void verifyReadResult(ByteBuf data,

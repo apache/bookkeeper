@@ -81,6 +81,8 @@ class EnvelopedEntryReader implements Entry.Reader, RecordStream {
 
     private void releaseBuffer() {
         isExhausted = true;
+        // release the decompressed buffer of a partly read record set before the entry buffer
+        reader.release();
         ReferenceCountUtil.release(this.src);
     }
 

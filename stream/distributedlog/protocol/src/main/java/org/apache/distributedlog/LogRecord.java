@@ -549,6 +549,19 @@ public class LogRecord {
             return null;
         }
 
+        /**
+         * Release the resources held by the record set that is being read, if any.
+         *
+         * <p>It should be called when the reader is abandoned before all the records of the
+         * current record set have been read.
+         */
+        public void release() {
+            if (recordSetReader != null) {
+                recordSetReader.release();
+                recordSetReader = null;
+            }
+        }
+
         public boolean skipTo(long txId, boolean skipControl) throws IOException {
             return skipTo(txId, null, skipControl);
         }
