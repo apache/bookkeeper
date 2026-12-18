@@ -366,8 +366,10 @@ public class AutoRecoveryMain {
             // already closed the stack before propagating
             log.error().exception(e).log("Failed to start the auto recovery server");
             // the process exits right after this; make sure the failure is
-            // visible even if the async log appender has not flushed yet
-            System.err.println(e.getMessage());
+            // visible even if the async log appender has not flushed yet. The
+            // exception of a component is usually only a wrapper, so its cause
+            // is what says why the startup failed.
+            System.err.println(e + (e.getCause() != null ? ", caused by " + e.getCause() : ""));
             return ExitCode.SERVER_EXCEPTION;
         }
         return ExitCode.OK;

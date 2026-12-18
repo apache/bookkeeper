@@ -194,8 +194,10 @@ public class StorageServer {
             Throwable cause = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
             log.error().exception(cause).log("Failed to run the storage server");
             // the process exits right after this; make sure the failure is
-            // visible even if the async log appender has not flushed yet
-            System.err.println(cause.getMessage());
+            // visible even if the async log appender has not flushed yet. The
+            // exception of a component is usually only a wrapper, so its cause
+            // is what says why the startup failed.
+            System.err.println(cause + (cause.getCause() != null ? ", caused by " + cause.getCause() : ""));
             return ExitCode.SERVER_EXCEPTION.code();
         }
         return ExitCode.OK.code();
