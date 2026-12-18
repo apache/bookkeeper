@@ -538,6 +538,10 @@ public class BookieImpl implements Bookie {
         JournalScanner scanner = new JournalScanner() {
             @Override
             public void process(int journalVersion, long offset, ByteBuffer recBuff) throws IOException {
+                if (recBuff.remaining() < 2 * Long.BYTES) {
+                    throw new IOException("Invalid journal record. Record of " + recBuff.remaining()
+                            + " bytes is too short to hold a ledger id and an entry id");
+                }
                 long ledgerId = recBuff.getLong();
                 long entryId = recBuff.getLong();
                 try {
@@ -547,6 +551,9 @@ public class BookieImpl implements Bookie {
                             .log("Replay journal");
                     if (entryId == METAENTRY_ID_LEDGER_KEY) {
                         if (journalVersion >= JournalChannel.V3) {
+                            if (recBuff.remaining() < Integer.BYTES) {
+                                throw new IOException("Invalid journal record. Record has no master key length");
+                            }
                             int masterKeyLen = recBuff.getInt();
                             byte[] masterKey = new byte[masterKeyLen];
 
@@ -575,6 +582,9 @@ public class BookieImpl implements Bookie {
                         }
                     } else if (entryId == METAENTRY_ID_LEDGER_EXPLICITLAC) {
                         if (journalVersion >= JournalChannel.V6) {
+                            if (recBuff.remaining() < Integer.BYTES) {
+                                throw new IOException("Invalid journal record. Record has no explicit LAC length");
+                            }
                             int explicitLacBufLength = recBuff.getInt();
                             ByteBuf explicitLacBuf = Unpooled.buffer(explicitLacBufLength);
                             byte[] explicitLacBufArray = new byte[explicitLacBufLength];

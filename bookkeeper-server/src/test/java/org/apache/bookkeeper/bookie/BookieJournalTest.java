@@ -153,6 +153,28 @@ public class BookieJournalTest {
         }
     }
 
+    /**
+     * Write a journal whose first record has a length field of 4 followed by 4
+     * arbitrary bytes: too short for the 16 bytes the replay scanner reads as
+     * the ledger id and entry id.
+     */
+    private void writeJournalWithTooShortFirstRecord(File journalDir) throws Exception {
+        long logId = System.currentTimeMillis();
+        File fn = new File(journalDir, Long.toHexString(logId) + ".txn");
+
+        FileChannel fc = new RandomAccessFile(fn, "rw").getChannel();
+        try {
+            ByteBuffer lenBuff = ByteBuffer.allocate(4);
+            lenBuff.putInt(4);
+            lenBuff.flip();
+            fc.write(lenBuff);
+            fc.write(ByteBuffer.wrap("Junk".getBytes()));
+            fc.force(true);
+        } finally {
+            fc.close();
+        }
+    }
+
     private void writePreV2Journal(File journalDir, int numEntries) throws Exception {
         long logId = System.currentTimeMillis();
         File fn = new File(journalDir, Long.toHexString(logId) + ".txn");
@@ -959,6 +981,40 @@ public class BookieJournalTest {
             }
         }
 
+        b.shutdown();
+    }
+
+
+    /**
+     * Test that a record shorter than the fields the replay scanner reads is
+     * rejected as an invalid record and skipped when
+     * skipReplayJournalInvalidRecord is enabled, instead of throwing an
+     * unchecked BufferUnderflowException out of Journal#scanJournal and
+     * failing journal replay.
+     */
+    @Test
+    public void testJournalScanTooShortRecordWithSkipFlag() throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        writeJournalWithTooShortFirstRecord(BookieImpl.getCurrentDirectory(journalDir));
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null)
+                .setSkipReplayJournalInvalidRecord(true);
+
+        BookieImpl b = new TestBookieImpl(conf);
+        // The too-short first record must be skipped when
+        // skipReplayJournalInvalidRecord is enabled. Before the fix, the
+        // replay scanner's recBuff.getLong() throws BufferUnderflowException,
+        // which scanJournal does not catch (it only catches IOException), so
+        // it escapes here and journal replay fails.
+        b.readJournal();
         b.shutdown();
     }
 
