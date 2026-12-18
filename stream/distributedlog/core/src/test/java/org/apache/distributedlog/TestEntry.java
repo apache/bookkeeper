@@ -28,6 +28,7 @@ import static org.junit.Assert.assertTrue;
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
 import io.netty.util.ReferenceCountUtil;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -282,7 +283,16 @@ public class TestEntry {
 
     @Test(timeout = 20000)
     public void testReleasePartlyReadRecordSetReleasesEntryBuffer() throws Exception {
-        // Build an entry containing one record set with two records, no compression
+        verifyReleasePartlyReadRecordSet(CompressionCodec.Type.NONE);
+    }
+
+    @Test(timeout = 20000)
+    public void testReleasePartlyReadLz4RecordSetReleasesDecompressedBuffer() throws Exception {
+        verifyReleasePartlyReadRecordSet(CompressionCodec.Type.LZ4);
+    }
+
+    private void verifyReleasePartlyReadRecordSet(CompressionCodec.Type recordSetCodec) throws Exception {
+        // Build an entry containing one record set with two records
         Writer writer = Entry.newEntry(
                 "test-partially-read-record-set",
                 1024,
@@ -290,7 +300,7 @@ public class TestEntry {
                 CompressionCodec.Type.NONE);
 
         LogRecordSet.Writer recordSetWriter =
-                LogRecordSet.newWriter(1024, CompressionCodec.Type.NONE);
+                LogRecordSet.newWriter(1024, recordSetCodec);
         for (int i = 0; i < 2; i++) {
             recordSetWriter.writeRecord(
                     ByteBuffer.wrap(("record-" + i).getBytes(UTF_8)),
@@ -317,21 +327,39 @@ public class TestEntry {
         assertNotNull("first record of the record set should be read", record);
         assertEquals("record-0", new String(record.getPayload(), UTF_8));
 
-        int refCntAfterRead = reader.getSrcBuf().refCnt();
+        // The decompressed buffer is owned by the record set reader: a retained view of the
+        // entry buffer when no compression is used, a separate buffer otherwise.
+        ByteBuf decompressed = getDecompressedBuffer(reader);
+        assertTrue("the decompressed buffer of a partly read record set should be held",
+                decompressed.refCnt() > 0);
 
         // Release the entry reader the way a closing log reader does
         // (BKSyncLogReader/BKAsyncLogReader#releaseCurrentEntry). Besides the entry
         // buffer itself, this must release the decompressed buffer of the partly read
-        // record set, which holds a retained view of the entry buffer when no
-        // compression is used.
+        // record set.
         reader.release();
 
-        assertEquals("releasing an entry reader in the middle of a record set must release"
-                        + " both the entry buffer and the decompressed buffer of the partly"
-                        + " read record set",
-                refCntAfterRead - 2, reader.getSrcBuf().refCnt());
+        assertEquals("the entry buffer should be released", 0, reader.getSrcBuf().refCnt());
+        assertEquals("the decompressed buffer of the partly read record set should be released",
+                0, decompressed.refCnt());
 
         writer.completeTransmit(1L, 0L);
+    }
+
+    /**
+     * Get the decompressed buffer of the record set that is being read by the entry reader.
+     */
+    private static ByteBuf getDecompressedBuffer(EnvelopedEntryReader entryReader) throws Exception {
+        Field readerField = EnvelopedEntryReader.class.getDeclaredField("reader");
+        readerField.setAccessible(true);
+        Object logRecordReader = readerField.get(entryReader);
+        Field recordSetReaderField = LogRecord.Reader.class.getDeclaredField("recordSetReader");
+        recordSetReaderField.setAccessible(true);
+        Object recordSetReader = recordSetReaderField.get(logRecordReader);
+        assertNotNull("a record set should be being read", recordSetReader);
+        Field bufField = recordSetReader.getClass().getDeclaredField("reader");
+        bufField.setAccessible(true);
+        return (ByteBuf) bufField.get(recordSetReader);
     }
 
     void verifyReadResult(ByteBuf data,
