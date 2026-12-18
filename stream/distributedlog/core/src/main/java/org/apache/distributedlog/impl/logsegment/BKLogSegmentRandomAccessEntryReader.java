@@ -92,13 +92,15 @@ class BKLogSegmentRandomAccessEntryReader implements
                 LedgerEntry entry = entries.nextElement();
                 try {
                     entryList.add(processReadEntry(entry));
-                } catch (IOException ioe) {
+                } catch (IOException | RuntimeException e) {
+                    // a corrupted entry can also surface as an unchecked exception, which must not escape
+                    // the callback: the promise would never be completed.
                     // release the buffers
                     while (entries.hasMoreElements()) {
                         LedgerEntry le = entries.nextElement();
                         le.getEntryBuffer().release();
                     }
-                    FutureUtils.completeExceptionally(promise, ioe);
+                    FutureUtils.completeExceptionally(promise, e);
                     return;
                 } finally {
                     entry.getEntryBuffer().release();
