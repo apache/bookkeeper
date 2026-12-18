@@ -321,6 +321,101 @@ public class TestDirectWriter {
 
     }
 
+    @Test
+    public void testWriteDelimitedAfterFailedFlushDoesNotThrowNpe() throws Exception {
+        File ledgerDir = tmpDirs.createNew("failedFlushNullBuffer", "logs");
+        // A NativeIO whose pwrite reports an incomplete write (returns count - 1), so the
+        // submitted write task fails. Implemented without JNI so this stays a unit test.
+        NativeIO io = new NativeIO() {
+            @Override
+            public int open(String pathname, int flags, int mode) {
+                return 1; // a fake fd; no real file is opened
+            }
+
+            @Override
+            public int pwrite(int fd, long pointer, int count, long offset) {
+                return count - 1; // incomplete write -> writeByteBuf throws IOException
+            }
+
+            @Override
+            public int fsync(int fd) {
+                return 0;
+            }
+
+            @Override
+            public int fallocate(int fd, int mode, long offset, long len) {
+                return 0;
+            }
+
+            @Override
+            public int posix_fadvise(int fd, long offset, long len, int flag) {
+                return 0;
+            }
+
+            @Override
+            public long posix_memalign(int alignment, int size) {
+                return 0;
+            }
+
+            @Override
+            public void free(long pointer) {
+                // unused
+            }
+
+            @Override
+            public long lseek(int fd, long offset, int whence) {
+                return 0;
+            }
+
+            @Override
+            public long pread(int fd, long pointer, long size, long offset) {
+                return 0;
+            }
+
+            @Override
+            public int close(int fd) {
+                return 0;
+            }
+        };
+
+        // Run the write task on the calling thread, so the future of the submitted write is
+        // already done (and failed) by the time addOutstandingWrite inspects it.
+        ExecutorService directExecutor = MoreExecutors.newDirectExecutorService();
+        BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 8);
+        DirectWriter writer = new DirectWriter(5678, logFilename(ledgerDir, 5678), 1 << 24,
+                                               directExecutor, buffers, io, LOG);
+        try {
+            ByteBuf bb = Unpooled.buffer(Buffer.ALIGNMENT / 2);
+            TestBuffer.fillByteBuf(bb, 0xdededede);
+            writer.writeDelimited(bb);
+
+            // The failed write is reported to the caller.
+            Assertions.assertThrows(IOException.class, writer::flush);
+
+            // The writer must still hold an active buffer: a later writeDelimited must not
+            // throw NullPointerException. Before the fix, flushBuffer leaves nativeBuffer
+            // null when addOutstandingWrite rethrows the failed write, so this write NPEs.
+            ByteBuf bb2 = Unpooled.buffer(Buffer.ALIGNMENT / 2);
+            TestBuffer.fillByteBuf(bb2, 0xdeadbeef);
+            try {
+                writer.writeDelimited(bb2);
+            } catch (NullPointerException npe) {
+                Assertions.fail("writeDelimited threw NullPointerException after a failed flush "
+                        + "(nativeBuffer was left null): " + npe, npe);
+            } catch (IOException ioe) {
+                // Failing with a clear exception is acceptable; the bug is the NPE.
+            }
+        } finally {
+            // The writer has a failed write outstanding, so closing it would re-report that
+            // failure. Instead, release its buffer directly and clean up pool and executor.
+            if (writer.nativeBuffer != null) {
+                buffers.release(writer.nativeBuffer);
+            }
+            buffers.close();
+            directExecutor.shutdownNow();
+        }
+    }
+
     static ByteBuf readIntoByteBuf(File directory, int logId) throws Exception {
         byte[] bytes = new byte[1024];
         File file = new File(DirectEntryLogger.logFilename(directory, logId));
