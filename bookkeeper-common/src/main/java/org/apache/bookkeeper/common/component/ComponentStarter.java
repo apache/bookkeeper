@@ -62,7 +62,16 @@ public class ComponentStarter {
     /**
      * Start a component and register a shutdown hook.
      *
+     * <p>If the component fails to start, the failure is reported to the exception
+     * handler installed by this method, which starts the shutdown hook. This method
+     * waits for that hook to close the component and then rethrows the failure:
+     * the component is already closed when the caller gets the exception, so the
+     * caller can exit the process without cutting the shutdown short.
+     *
      * @param component component to start.
+     * @throws RuntimeException the unchecked failure raised by
+     *                         {@link LifecycleComponent#start()}, rethrown as is
+     * @throws Error the error raised by {@link LifecycleComponent#start()}, rethrown as is
      */
     public static CompletableFuture<Void> startComponent(LifecycleComponent component) {
         CompletableFuture<Void> future = new CompletableFuture<>();
@@ -94,7 +103,22 @@ public class ComponentStarter {
         component.publishInfo(new ComponentInfoPublisher());
 
         log.info().attr("component", component.getName()).log("Starting component");
-        component.start();
+        try {
+            component.start();
+        } catch (Throwable cause) {
+            // the exception handler installed above has already started the
+            // shutdown hook: wait for the components to be closed before
+            // propagating, otherwise the caller could terminate the process in
+            // the middle of the shutdown. join() returns immediately when the
+            // hook was never started (a NEW thread is not alive).
+            try {
+                shutdownHookThread.join();
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                cause.addSuppressed(ie);
+            }
+            throw cause;
+        }
         log.info().attr("component", component.getName()).log("Started component");
         return future;
     }
