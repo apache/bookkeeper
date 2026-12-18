@@ -20,10 +20,10 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.netty.buffer.ByteBuf;
-import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -220,15 +220,23 @@ public class LedgersIndexRebuildOp {
                 .log("Scanning journal");
         journal.scanJournal(journalId, 0L, new Journal.JournalScanner() {
             @Override
-            public void process(int journalVersion, long offset, ByteBuffer entry) {
-                ByteBuf buf = Unpooled.wrappedBuffer(entry);
-                long ledgerId = buf.readLong();
+            public void process(int journalVersion, long offset, ByteBuffer entry) throws IOException {
+                long ledgerId = readLedgerId(entry);
 
                 if (ledgers.add(ledgerId) && verbose) {
                     log.info().attr("ledgerId", ledgerId).log("Found ledger in journal");
                 }
             }
         }, false);
+    }
+
+    @VisibleForTesting
+    static long readLedgerId(ByteBuffer journalRecord) throws IOException {
+        if (journalRecord.remaining() < Long.BYTES) {
+            throw new IOException("Invalid journal record: " + journalRecord.remaining() + " bytes, but "
+                    + Long.BYTES + " bytes are needed to read the ledger id");
+        }
+        return journalRecord.duplicate().getLong();
     }
 
     private void delete(Path path) {
