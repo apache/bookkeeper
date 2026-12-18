@@ -170,80 +170,103 @@ class JournalChannel implements Closeable {
         }
         channel = provider.open(fn, configuration);
 
-        if (formatVersionToWrite < V4) {
-            throw new IOException("Invalid journal format to write : version = " + formatVersionToWrite);
-        }
-
-        log.info().attr("journal", fn).log("Opening journal");
-        if (!channel.fileExists(fn)) { // create new journal file to write, write version
-            if (!fn.createNewFile()) {
-                log.error().attr("journal", fn)
-                    .log("Journal file, that shouldn't exist, already exists."
-                          + " is there another bookie process running?");
-                throw new IOException("File " + fn
-                        + " suddenly appeared, is another bookie process running?");
+        try {
+            if (formatVersionToWrite < V4) {
+                throw new IOException("Invalid journal format to write : version = " + formatVersionToWrite);
             }
-            fc = channel.getFileChannel();
-            formatVersion = formatVersionToWrite;
-            writeHeader(bcBuilder, writeBufferSize);
-        } else if (reuseFile) { // Open an existing journal to write, it needs fileChannelProvider support reuse file.
-            fc = channel.getFileChannel();
-            formatVersion = formatVersionToWrite;
-            writeHeader(bcBuilder, writeBufferSize);
-        } else {  // open an existing file to read.
-            fc = channel.getFileChannel();
-            // readonly, use fileChannel directly, no need to use BufferedChannel
 
-            ByteBuffer bb = ByteBuffer.allocate(VERSION_HEADER_SIZE);
-            int c = fc.read(bb);
-            bb.flip();
-
-            if (c == VERSION_HEADER_SIZE) {
-                byte[] first4 = new byte[4];
-                bb.get(first4);
-
-                if (Arrays.equals(first4, magicWord)) {
-                    formatVersion = bb.getInt();
-                } else {
-                    // pre magic word journal, reset to 0;
-                    formatVersion = V1;
+            log.info().attr("journal", fn).log("Opening journal");
+            if (!channel.fileExists(fn)) { // create new journal file to write, write version
+                if (!fn.createNewFile()) {
+                    log.error().attr("journal", fn)
+                        .log("Journal file, that shouldn't exist, already exists."
+                              + " is there another bookie process running?");
+                    throw new IOException("File " + fn
+                            + " suddenly appeared, is another bookie process running?");
                 }
-            } else {
-                // no header, must be old version
-                formatVersion = V1;
-            }
+                fc = channel.getFileChannel();
+                formatVersion = formatVersionToWrite;
+                writeHeader(bcBuilder, writeBufferSize);
+            } else if (reuseFile) {
+                // Open an existing journal to write, it needs fileChannelProvider support reuse file.
+                fc = channel.getFileChannel();
+                formatVersion = formatVersionToWrite;
+                writeHeader(bcBuilder, writeBufferSize);
+            } else {  // open an existing file to read.
+                fc = channel.getFileChannel();
+                // readonly, use fileChannel directly, no need to use BufferedChannel
 
-            if (formatVersion < MIN_COMPAT_JOURNAL_FORMAT_VERSION
-                || formatVersion > CURRENT_JOURNAL_FORMAT_VERSION) {
-                String err = String.format("Invalid journal version, unable to read."
-                        + " Expected between (%d) and (%d), got (%d)",
-                        MIN_COMPAT_JOURNAL_FORMAT_VERSION, CURRENT_JOURNAL_FORMAT_VERSION,
-                        formatVersion);
-                log.error(err);
-                throw new IOException(err);
-            }
+                ByteBuffer bb = ByteBuffer.allocate(VERSION_HEADER_SIZE);
+                int c = fc.read(bb);
+                bb.flip();
 
-            try {
-                if (position == START_OF_FILE) {
-                    if (formatVersion >= V5) {
-                        fc.position(HEADER_SIZE);
-                    } else if (formatVersion >= V2) {
-                        fc.position(VERSION_HEADER_SIZE);
+                if (c == VERSION_HEADER_SIZE) {
+                    byte[] first4 = new byte[4];
+                    bb.get(first4);
+
+                    if (Arrays.equals(first4, magicWord)) {
+                        formatVersion = bb.getInt();
                     } else {
-                        fc.position(0);
+                        // pre magic word journal, reset to 0;
+                        formatVersion = V1;
                     }
                 } else {
-                    fc.position(position);
+                    // no header, must be old version
+                    formatVersion = V1;
                 }
-            } catch (IOException e) {
-                log.error().exception(e).log("Bookie journal file can seek to position");
-                throw e;
+
+                if (formatVersion < MIN_COMPAT_JOURNAL_FORMAT_VERSION
+                    || formatVersion > CURRENT_JOURNAL_FORMAT_VERSION) {
+                    String err = String.format("Invalid journal version, unable to read."
+                            + " Expected between (%d) and (%d), got (%d)",
+                            MIN_COMPAT_JOURNAL_FORMAT_VERSION, CURRENT_JOURNAL_FORMAT_VERSION,
+                            formatVersion);
+                    log.error(err);
+                    throw new IOException(err);
+                }
+
+                try {
+                    if (position == START_OF_FILE) {
+                        if (formatVersion >= V5) {
+                            fc.position(HEADER_SIZE);
+                        } else if (formatVersion >= V2) {
+                            fc.position(VERSION_HEADER_SIZE);
+                        } else {
+                            fc.position(0);
+                        }
+                    } else {
+                        fc.position(position);
+                    }
+                } catch (IOException e) {
+                    log.error().exception(e).log("Bookie journal file can seek to position");
+                    throw e;
+                }
             }
+            if (fRemoveFromPageCache) {
+                this.fd = PageCacheUtil.getSysFileDescriptor(channel.getFD());
+            } else {
+                this.fd = -1;
+            }
+        } catch (Throwable t) {
+            // The caller never gets a reference to a constructor that threw, so release the opened channel here.
+            closeOnConstructorFailure(t);
+            throw t;
         }
-        if (fRemoveFromPageCache) {
-            this.fd = PageCacheUtil.getSysFileDescriptor(channel.getFD());
-        } else {
-            this.fd = -1;
+    }
+
+    private void closeOnConstructorFailure(Throwable cause) {
+        try {
+            if (bc != null) {
+                // releases the write buffer and closes the file channel
+                bc.close();
+            }
+        } catch (Throwable t) {
+            cause.addSuppressed(t);
+        }
+        try {
+            channel.close();
+        } catch (Throwable t) {
+            cause.addSuppressed(t);
         }
     }
 
