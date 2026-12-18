@@ -263,12 +263,16 @@ public class ReadUtils {
                             .attr("endEntryId", endEntryId)
                             .attr("metadata", metadata)
                             .log("Finished reading entries");
-                    for (Entry.Reader entry : entries) {
+                    for (int i = 0; i < entries.size(); i++) {
                         try {
-                            visitEntryRecords(entry, context, selector);
+                            visitEntryRecords(entries.get(i), context, selector);
                         } catch (IOException ioe) {
                             // exception is only thrown due to bad ledger entry, so it might be corrupted
                             // we shouldn't do anything beyond this point. throw the exception to application
+                            // the readers after the failed one are never visited, so release them here
+                            for (int j = i + 1; j < entries.size(); j++) {
+                                entries.get(j).release();
+                            }
                             promise.completeExceptionally(ioe);
                             return;
                         }
