@@ -51,13 +51,6 @@ class LegacyHierarchicalLedgerManager extends AbstractHierarchicalLedgerManager 
     private static final String MAX_ID_SUFFIX = "9999";
     private static final String MIN_ID_SUFFIX = "0000";
 
-    private static final ThreadLocal<StringBuilder> threadLocalNodeBuilder = new ThreadLocal<StringBuilder>() {
-        @Override
-        protected StringBuilder initialValue() {
-            return new StringBuilder();
-        }
-    };
-
     /**
      * Constructor.
      *
@@ -256,11 +249,7 @@ class LegacyHierarchicalLedgerManager extends AbstractHierarchicalLedgerManager 
          */
         LedgerRange getLedgerRangeByLevel(final String level1, final String level2)
                 throws IOException {
-            StringBuilder nodeBuilder = threadLocalNodeBuilder.get();
-            nodeBuilder.setLength(0);
-            nodeBuilder.append(ledgerRootPath).append("/")
-                       .append(level1).append("/").append(level2);
-            String nodePath = nodeBuilder.toString();
+            String nodePath = ledgerRootPath + "/" + level1 + "/" + level2;
             List<String> ledgerNodes = null;
             try {
                 ledgerNodes = ZkUtils.getChildrenInSingleNode(zk, nodePath, zkOpTimeoutMs);
