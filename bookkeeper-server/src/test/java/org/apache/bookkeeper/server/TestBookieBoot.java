@@ -21,7 +21,7 @@
 package org.apache.bookkeeper.server;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.hamcrest.MatcherAssert.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
 import java.io.File;
@@ -51,6 +51,7 @@ import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.util.PortManager;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.commons.configuration2.PropertiesConfiguration;
+import org.hamcrest.MatcherAssert;
 import org.junit.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -105,7 +106,7 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
             }
             Thread.sleep(100);
         }
-        assertThat(connected, equalTo(true));
+        MatcherAssert.assertThat(connected, equalTo(true));
 
         long ledgerId;
         try (WriteHandle wh = bkc.newCreateLedgerOp().withEnsembleSize(1)
@@ -122,14 +123,14 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
                 .withPassword(new byte[0])
                 .withRecovery(true)
                 .execute().get()) {
-            assertThat(rh.getLastAddConfirmed(), equalTo(0L));
+            MatcherAssert.assertThat(rh.getLastAddConfirmed(), equalTo(0L));
             try (LedgerEntries entries = rh.read(0, 0)) {
-                assertThat(new String(entries.getEntry(0).getEntryBytes(), UTF_8), equalTo("foobar"));
+                MatcherAssert.assertThat(new String(entries.getEntry(0).getEntryBytes(), UTF_8), equalTo("foobar"));
             }
         }
 
         t.interrupt();
-        assertThat(promise.get(10, TimeUnit.SECONDS), equalTo(ExitCode.OK));
+        MatcherAssert.assertThat(promise.get(10, TimeUnit.SECONDS), equalTo(ExitCode.OK));
     }
 
     /**
@@ -185,7 +186,7 @@ public class TestBookieBoot extends BookKeeperClusterTestCase {
         }, "bookie-main-missing-recovery-log");
         t.start();
 
-        assertThat(promise.get(10, TimeUnit.SECONDS), equalTo(ExitCode.BOOKIE_EXCEPTION));
+        assertThat(promise.get(10, TimeUnit.SECONDS)).isEqualTo(ExitCode.BOOKIE_EXCEPTION);
     }
 
     private static File writeConfFile(ServerConfiguration conf) throws Exception {
