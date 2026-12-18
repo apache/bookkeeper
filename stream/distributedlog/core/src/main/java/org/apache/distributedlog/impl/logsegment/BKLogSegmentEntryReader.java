@@ -243,7 +243,8 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
         }
     }
 
-    private class PendingReadRequest {
+    @VisibleForTesting
+    class PendingReadRequest {
         private final int numEntries;
         private final List<Entry.Reader> entries;
         private final CompletableFuture<List<Entry.Reader>> promise;
@@ -296,9 +297,6 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
         void complete() {
             int numConsumedEntries;
             synchronized (this) {
-                if (failed) {
-                    return;
-                }
                 completed = true;
                 numConsumedEntries = entries.size();
             }

@@ -180,6 +180,85 @@ public class TestBKLogSegmentEntryReaderRelease {
         }
     }
 
+    @Test(timeout = 60000)
+    public void testAddEntryAfterRequestFailedReleasesTheReader() throws Exception {
+        BKLogSegmentEntryReader.PendingReadRequest request = newIdleReader().new PendingReadRequest(2);
+        ReleaseTrackingReader first = newTrackingReader(0L);
+        ReleaseTrackingReader late = newTrackingReader(1L);
+
+        request.addEntry(first);
+        request.completeExceptionally(new ReadCancelledException("test", "cancelled"));
+        assertEquals("The reader collected before the failure must be released once",
+                1, first.getReleaseCount());
+
+        // nobody else owns a reader that is added after the request failed
+        request.addEntry(late);
+        assertEquals("A reader added after the request failed must be released",
+                1, late.getReleaseCount());
+        assertEquals("The reader collected before the failure must not be released twice",
+                1, first.getReleaseCount());
+        assertTrue("A failed request must not ask for more entries", request.hasReadEnoughEntries());
+    }
+
+    @Test(timeout = 60000)
+    public void testCompleteAfterRequestFailedDoesNotHandOverTheReaders() throws Exception {
+        BKLogSegmentEntryReader.PendingReadRequest request = newIdleReader().new PendingReadRequest(1);
+        ReleaseTrackingReader tracked = newTrackingReader(0L);
+
+        request.addEntry(tracked);
+        request.completeExceptionally(new ReadCancelledException("test", "cancelled"));
+        request.complete();
+
+        assertEquals(1, tracked.getReleaseCount());
+        try {
+            request.getPromise().get(10, TimeUnit.SECONDS);
+            fail("Expected the failed request to stay failed");
+        } catch (ExecutionException ee) {
+            assertTrue("Expected ReadCancelledException but got: " + ee.getCause(),
+                    ee.getCause() instanceof ReadCancelledException);
+        }
+    }
+
+    @Test(timeout = 60000)
+    public void testFailingACompletedRequestDoesNotReleaseTheHandedOverReaders() throws Exception {
+        BKLogSegmentEntryReader.PendingReadRequest request = newIdleReader().new PendingReadRequest(1);
+        ReleaseTrackingReader tracked = newTrackingReader(0L);
+
+        request.addEntry(tracked);
+        assertTrue(request.hasReadEnoughEntries());
+        request.complete();
+        // the caller owns the readers now
+        request.completeExceptionally(new ReadCancelledException("test", "cancelled"));
+
+        assertEquals("Readers handed over to the caller must not be released by the reader",
+                0, tracked.getReleaseCount());
+        assertEquals(Collections.singletonList(tracked), request.getPromise().get(10, TimeUnit.SECONDS));
+    }
+
+    private BKLogSegmentEntryReader newIdleReader() throws Exception {
+        LogSegmentMetadata metadata = DLMTestUtil.completedLogSegment(
+                "/ledgers/0/default/testSegment", LEDGER_ID, FIRST_TX_ID, LAST_TX_ID,
+                NUM_ENTRIES, LOG_SEGMENT_SEQ_NO, LAC, -1L);
+        LedgerHandle lh = mock(LedgerHandle.class);
+        when(lh.isClosed()).thenReturn(true);
+        when(lh.getLastAddConfirmed()).thenReturn(LAC);
+        // not started: no entry is prefetched, the pending request is driven by the test directly
+        return new TrackingEntryReader(metadata, lh, null, scheduler, new DistributedLogConfiguration());
+    }
+
+    private static ReleaseTrackingReader newTrackingReader(long entryId) throws IOException {
+        ByteBuf buffer = Unpooled.wrappedBuffer(Long.toString(entryId).getBytes(UTF_8));
+        LedgerEntry entry = mock(LedgerEntry.class);
+        when(entry.getEntryId()).thenReturn(entryId);
+        when(entry.getEntryBuffer()).thenReturn(buffer);
+        return new ReleaseTrackingReader(Entry.newBuilder()
+                .setLogSegmentInfo(LOG_SEGMENT_SEQ_NO, 0L)
+                .setEntryId(entryId)
+                .setEnvelopeEntry(false)
+                .setEntry(buffer)
+                .buildReader());
+    }
+
     private class TrackingEntryReader extends BKLogSegmentEntryReader {
         TrackingEntryReader(LogSegmentMetadata metadata,
                             LedgerHandle lh,
