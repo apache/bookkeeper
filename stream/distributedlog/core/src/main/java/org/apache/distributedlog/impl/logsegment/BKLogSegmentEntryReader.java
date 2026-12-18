@@ -101,6 +101,7 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
             // the reader is already closed
             if (isClosed()) {
                 release(entry);
+                return;
             }
             synchronized (this) {
                 if (done) {
