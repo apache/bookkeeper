@@ -27,7 +27,8 @@ on:
       - branch-*
     paths:
       - 'site3/**'
-      - '.github/workflows/website-pr-validation.yaml'
+      - '.github/workflows/website-pr-validation.yml'
+      - '.github/actions/setup-native-build/**'
 
 jobs:
   website-pull-validation:
