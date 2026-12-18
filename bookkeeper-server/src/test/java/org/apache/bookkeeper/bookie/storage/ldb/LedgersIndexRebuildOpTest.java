@@ -26,6 +26,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.List;
 import org.apache.bookkeeper.bookie.BookieImpl;
 import org.apache.bookkeeper.bookie.CheckpointSource;
@@ -126,5 +127,28 @@ public class LedgersIndexRebuildOpTest {
                 e.printStackTrace();
             }
         });
+    }
+
+    @Test
+    public void testReadLedgerIdFromJournalRecord() throws Exception {
+        ByteBuffer record = ByteBuffer.allocate(12);
+        record.putLong(42L).putInt(7).flip();
+        Assert.assertEquals(42L, LedgersIndexRebuildOp.readLedgerId(record));
+        // the record is left as it was
+        Assert.assertEquals(0, record.position());
+        Assert.assertEquals(12, record.remaining());
+    }
+
+    @Test
+    public void testReadLedgerIdRejectsTruncatedJournalRecord() {
+        for (int len = 0; len < Long.BYTES; len++) {
+            ByteBuffer record = ByteBuffer.allocate(len);
+            try {
+                LedgersIndexRebuildOp.readLedgerId(record);
+                Assert.fail("Expected an IOException for a journal record of " + len + " bytes");
+            } catch (IOException expected) {
+                // expected
+            }
+        }
     }
 }
