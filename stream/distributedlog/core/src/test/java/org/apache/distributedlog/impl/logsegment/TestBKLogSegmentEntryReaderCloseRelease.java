@@ -70,11 +70,10 @@ public class TestBKLogSegmentEntryReaderCloseRelease {
                 cacheEntryClass.getDeclaredConstructor(BKLogSegmentEntryReader.class, long.class);
         cacheEntryConstructor.setAccessible(true);
         Object cacheEntry = cacheEntryConstructor.newInstance(reader, entryId);
-        Field readAheadEntriesField = BKLogSegmentEntryReader.class.getDeclaredField("readAheadEntries");
-        readAheadEntriesField.setAccessible(true);
+        // CacheEntry is private, so the queue returned by the accessor is used as a raw type
         @SuppressWarnings("unchecked")
-        LinkedBlockingQueue<Object> readAheadEntries =
-                (LinkedBlockingQueue<Object>) readAheadEntriesField.get(reader);
+        LinkedBlockingQueue<Object> readAheadEntries = (LinkedBlockingQueue<Object>) (LinkedBlockingQueue<?>)
+                reader.getReadAheadEntries();
         readAheadEntries.add(cacheEntry);
 
         // the ledger entry the bookie read callback delivers, with its buffer at refCnt 1
