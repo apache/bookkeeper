@@ -246,8 +246,10 @@ public class Main {
             // auto recovery daemon or the stats provider).
             log.error().exception(e).log("Failed to start the bookie server");
             // the process exits right after this; make sure the failure is
-            // visible even if the async log appender has not flushed yet
-            System.err.println(e.getMessage());
+            // visible even if the async log appender has not flushed yet. The
+            // exception of a component is usually only a wrapper, so its cause
+            // is what says why the startup failed.
+            System.err.println(e + (e.getCause() != null ? ", caused by " + e.getCause() : ""));
             BookieServer failedServer = server.getBookieService().getServer();
             if (!failedServer.isRunning() && failedServer.getExitCode() != ExitCode.OK) {
                 return failedServer.getExitCode();
