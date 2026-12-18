@@ -263,13 +263,23 @@ public class ReadUtils {
                             .attr("endEntryId", endEntryId)
                             .attr("metadata", metadata)
                             .log("Finished reading entries");
-                    for (Entry.Reader entry : entries) {
+                    for (int i = 0; i < entries.size(); i++) {
                         try {
-                            visitEntryRecords(entry, context, selector);
+                            visitEntryRecords(entries.get(i), context, selector);
                         } catch (IOException ioe) {
                             // exception is only thrown due to bad ledger entry, so it might be corrupted
                             // we shouldn't do anything beyond this point. throw the exception to application
                             promise.completeExceptionally(ioe);
+                            return;
+                        } catch (RuntimeException re) {
+                            // decoding a truncated or corrupted entry can also fail with an unchecked
+                            // exception. it would be dropped with the stage returned by whenCompleteAsync
+                            // and leave the promise incomplete, so complete it here. the reader that failed
+                            // and the ones after it are never drained, so release them.
+                            for (int j = i; j < entries.size(); j++) {
+                                entries.get(j).release();
+                            }
+                            promise.completeExceptionally(re);
                             return;
                         }
                     }
