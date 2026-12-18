@@ -83,11 +83,17 @@ class FormatUtilTest {
         // Data entry: ledgerId, entryId, lastAddConfirmed, digest, payload.
         assertDoesNotThrow(() -> format(Unpooled.buffer()
                 .writeLong(1L).writeLong(0L).writeLong(-1L).writeLong(0L).writeBytes(new byte[] {'a', 'b'}), true));
+        // Data entry with an empty payload: exactly the 8 digest bytes remain after the last add confirmed.
+        assertDoesNotThrow(() -> format(Unpooled.buffer()
+                .writeLong(1L).writeLong(0L).writeLong(-1L).writeLong(0L), true));
         // Without the message option the digest is not read.
         assertDoesNotThrow(() -> format(Unpooled.buffer().writeLong(1L).writeLong(0L).writeLong(-1L), false));
         // Master key record.
         assertDoesNotThrow(() -> format(Unpooled.buffer()
                 .writeLong(1L).writeLong(BookieImpl.METAENTRY_ID_LEDGER_KEY).writeInt(1).writeByte(7), false));
+        // Master key record with an empty key: exactly the 4 length bytes remain after the entry id.
+        assertDoesNotThrow(() -> format(Unpooled.buffer()
+                .writeLong(1L).writeLong(BookieImpl.METAENTRY_ID_LEDGER_KEY).writeInt(0), false));
         // Fence record.
         assertDoesNotThrow(() -> format(Unpooled.buffer()
                 .writeLong(1L).writeLong(BookieImpl.METAENTRY_ID_FENCE_KEY), false));

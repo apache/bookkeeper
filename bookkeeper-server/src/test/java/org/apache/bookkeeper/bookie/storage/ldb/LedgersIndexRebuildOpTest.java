@@ -137,6 +137,11 @@ public class LedgersIndexRebuildOpTest {
         // the record is left as it was
         Assert.assertEquals(0, record.position());
         Assert.assertEquals(12, record.remaining());
+
+        // a record of exactly the 8 bytes of the ledger id is accepted
+        ByteBuffer minimal = ByteBuffer.allocate(Long.BYTES);
+        minimal.putLong(43L).flip();
+        Assert.assertEquals(43L, LedgersIndexRebuildOp.readLedgerId(minimal));
     }
 
     @Test
