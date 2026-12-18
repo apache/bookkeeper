@@ -28,17 +28,23 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.google.common.collect.Sets;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufAllocator;
+import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.util.ReferenceCountUtil;
@@ -62,12 +68,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLongArray;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.Lock;
 import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
 import org.apache.bookkeeper.common.testing.annotations.FlakyTest;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
+import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.IOUtils;
@@ -78,6 +86,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.mockito.AdditionalAnswers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -253,6 +262,45 @@ public class DefaultEntryLogTest {
         assertTrue(meta.getLedgersMap().containsKey(1L));
         assertFalse(meta.getLedgersMap().containsKey(2L));
         assertTrue(meta.getLedgersMap().containsKey(3L));
+    }
+
+    @Test
+    public void testReadEntryReleasesBufferWhenReadThrows() throws Exception {
+        long location = entryLogger.addEntry(1L, generateEntry(1, 1));
+        entryLogger.flush();
+        entryLogger.close();
+        long logId = location >> 32L;
+        // Keep the read buffer smaller than the entry so the entry read has to refill from the channel.
+        conf.setReadBufferBytes(20);
+
+        List<ByteBuf> armedAllocations = new ArrayList<>();
+        AtomicBoolean armed = new AtomicBoolean(false);
+        AtomicReference<DefaultEntryLogger> loggerRef = new AtomicReference<>();
+        ByteBufAllocator allocator = mock(ByteBufAllocator.class,
+                AdditionalAnswers.delegatesTo(PooledByteBufAllocator.DEFAULT));
+        doAnswer(invocation -> {
+            ByteBuf buf = PooledByteBufAllocator.DEFAULT.buffer(
+                    invocation.getArgument(0), invocation.getArgument(1));
+            if (armed.compareAndSet(true, false)) {
+                armedAllocations.add(buf);
+                // Close the log channel after readEntrySize succeeded and before the entry read,
+                // so that the entry read throws BufferedChannelClosedException.
+                loggerRef.get().removeFromChannelsAndClose(logId);
+            }
+            return buf;
+        }).when(allocator).buffer(anyInt(), anyInt());
+
+        DefaultEntryLogger reader = new DefaultEntryLogger(
+                conf, dirsMgr, null, NullStatsLogger.INSTANCE, allocator);
+        entryLogger = reader;
+        loggerRef.set(reader);
+
+        armed.set(true);
+        assertThrows(IOException.class, () -> reader.readEntry(1L, 1L, location));
+
+        assertEquals(1, armedAllocations.size());
+        assertEquals(0, armedAllocations.get(0).refCnt(),
+                "Entry buffer must be released when reading the entry from the log throws");
     }
 
     private static ByteBuf generateEntry(long ledger, long entry) {
