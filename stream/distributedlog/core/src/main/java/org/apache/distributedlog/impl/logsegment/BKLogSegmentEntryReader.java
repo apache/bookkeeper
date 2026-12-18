@@ -793,7 +793,9 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
                         // the reference is retained on `entry.getEntry()`.
                         // Entry.Reader is responsible for releasing it.
                         nextRequest.addEntry(processReadEntry(entry.getEntry()));
-                    } catch (IOException e) {
+                    } catch (IOException | RuntimeException e) {
+                        // an unchecked exception (e.g. from a corrupted entry) must fail the reader as well,
+                        // otherwise it escapes run() and the pending read request is never completed.
                         completeExceptionally(e, false);
                         return;
                     }
