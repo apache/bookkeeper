@@ -77,6 +77,11 @@ public class LogRecordSet {
         checkArgument(record.isRecordSet(),
                 "record is not a recordset");
         ByteBuf buffer = record.getPayloadBuf();
+        if (buffer.readableBytes() < COUNT_OFFSET + Integer.BYTES) {
+            throw new IOException(String.format(
+                "Invalid record set payload: expected at least %d bytes, but only %d available",
+                COUNT_OFFSET + Integer.BYTES, buffer.readableBytes()));
+        }
         int metadata = buffer.getInt(METADATA_OFFSET);
         int version = (metadata & METADATA_VERSION_MASK);
         if (version != VERSION) {

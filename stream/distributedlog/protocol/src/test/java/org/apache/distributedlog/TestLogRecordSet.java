@@ -26,6 +26,8 @@ import static org.junit.Assert.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -168,6 +170,27 @@ public class TestLogRecordSet {
         }
         assertEquals(10, numReads);
         reader.release();
+    }
+
+    @Test(timeout = 20000)
+    public void testNumRecordsRejectsShortPayload() throws Exception {
+        for (int length = 0; length < LogRecordSet.COUNT_OFFSET + Integer.BYTES; length++) {
+            ByteBuf payload = Unpooled.buffer(length);
+            if (length > 0) {
+                payload.writeZero(length);
+            }
+            if (length >= Integer.BYTES) {
+                payload.setInt(LogRecordSet.METADATA_OFFSET, LogRecordSet.VERSION);
+            }
+            LogRecord record = new LogRecord(1L, payload);
+            record.setRecordSet();
+            try {
+                LogRecordSet.numRecords(record);
+                fail("Should reject record set payload with length " + length);
+            } catch (IOException expected) {
+                // expected
+            }
+        }
     }
 
 }
