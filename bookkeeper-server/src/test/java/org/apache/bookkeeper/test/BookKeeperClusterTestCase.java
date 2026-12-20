@@ -86,7 +86,7 @@ import org.apache.zookeeper.ZooKeeper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
@@ -167,11 +167,6 @@ public abstract class BookKeeperClusterTestCase {
         setUp("/ledgers");
     }
 
-    @BeforeEach
-    void setTestName(TestInfo testInfo) {
-        testName = testInfo.getTestMethod().map(Method::getName).orElse(testInfo.getDisplayName());
-    }
-
     protected void setUp(String ledgersRootPath) throws Exception {
         LOG.info("Setting up test {}", getClass());
         InMemoryMetaStore.reset();
@@ -241,9 +236,19 @@ public abstract class BookKeeperClusterTestCase {
     }
 
     /**
-     * Applies the per-test timeout given by the {@code testTimeoutSecs} constructor argument.
+     * Populates {@code testName} before {@code @BeforeEach} methods run and applies the per-test
+     * timeout given by the {@code testTimeoutSecs} constructor argument.
      */
-    static final class TestTimeoutExtension implements InvocationInterceptor {
+    static final class TestTimeoutExtension implements InvocationInterceptor, BeforeEachCallback {
+
+        @Override
+        public void beforeEach(ExtensionContext extensionContext) {
+            BookKeeperClusterTestCase testCase =
+                    (BookKeeperClusterTestCase) extensionContext.getRequiredTestInstance();
+            testCase.testName = extensionContext.getTestMethod()
+                    .map(Method::getName)
+                    .orElse(extensionContext.getDisplayName());
+        }
 
         @Override
         public void interceptTestMethod(Invocation<Void> invocation,
