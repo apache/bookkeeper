@@ -79,9 +79,7 @@ public class BookKeeperCloseInterruptTest extends BookKeeperClusterTestCase {
         assertTrue(error instanceof InterruptedException || interruptRestored.get(),
                 "the interrupt must be rethrown or restored after close()");
 
-        // Expected behaviour: every resource owned by the client is released even though
-        // close() was interrupted. Today close() escapes through
-        // scheduler.awaitTermination(...) and skips the releases after it.
+        // An interrupt in scheduler.awaitTermination() used to skip these releases.
         assertAll(
                 () -> assertTrue(bk.getMainWorkerPool().isShutdown(),
                         "mainWorkerPool was not shut down: close() skipped its release"),
