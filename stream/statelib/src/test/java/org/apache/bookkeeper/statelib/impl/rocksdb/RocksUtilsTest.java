@@ -18,18 +18,17 @@
  */
 package org.apache.bookkeeper.statelib.impl.rocksdb;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.io.File;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.rocksdb.AbstractImmutableNativeReference;
 
 /**
@@ -37,14 +36,13 @@ import org.rocksdb.AbstractImmutableNativeReference;
  */
 public class RocksUtilsTest {
 
-    @Rule
-    public final TestName runtime = new TestName();
-
+    private String methodName;
     private String testPrefix;
 
-    @Before
-    public void setUp() {
-        this.testPrefix = "path/to/" + runtime.getMethodName();
+    @BeforeEach
+    public void setUp(TestInfo testInfo) {
+        this.methodName = testInfo.getTestMethod().get().getName();
+        this.testPrefix = "path/to/" + methodName;
     }
 
     @Test
@@ -72,62 +70,62 @@ public class RocksUtilsTest {
 
     @Test
     public void testGetDestCheckpointsPath() {
-        Assert.assertEquals(testPrefix + "/checkpoints", RocksUtils.getDestCheckpointsPath(testPrefix));
+        assertEquals(testPrefix + "/checkpoints", RocksUtils.getDestCheckpointsPath(testPrefix));
     }
 
     @Test
     public void testGetDestCheckpointPath() {
-        Assert.assertEquals(
-            testPrefix + "/checkpoints/" + runtime.getMethodName(),
-            RocksUtils.getDestCheckpointPath(testPrefix, runtime.getMethodName()));
+        assertEquals(
+            testPrefix + "/checkpoints/" + methodName,
+            RocksUtils.getDestCheckpointPath(testPrefix, methodName));
     }
 
     @Test
     public void testGetDestCheckpointMetadataPath() {
-        Assert.assertEquals(
-            testPrefix + "/checkpoints/" + runtime.getMethodName() + "/metadata",
-            RocksUtils.getDestCheckpointMetadataPath(testPrefix, runtime.getMethodName()));
+        assertEquals(
+            testPrefix + "/checkpoints/" + methodName + "/metadata",
+            RocksUtils.getDestCheckpointMetadataPath(testPrefix, methodName));
     }
 
     @Test
     public void testGetDestSstsPath() {
-        Assert.assertEquals(
+        assertEquals(
             testPrefix + "/ssts",
             RocksUtils.getDestSstsPath(testPrefix));
     }
 
     @Test
     public void testGetDestSStPathFile() {
-        Assert.assertEquals(
-            testPrefix + "/ssts/" + runtime.getMethodName(),
-            RocksUtils.getDestSstPath(testPrefix, new File("/path/to/" + runtime.getMethodName())));
+        assertEquals(
+            testPrefix + "/ssts/" + methodName,
+            RocksUtils.getDestSstPath(testPrefix, new File("/path/to/" + methodName)));
     }
 
     @Test
     public void testGetDestSStPath() {
-        Assert.assertEquals(
-            testPrefix + "/ssts/" + runtime.getMethodName(),
-            RocksUtils.getDestSstPath(testPrefix, runtime.getMethodName()));
+        assertEquals(
+            testPrefix + "/ssts/" + methodName,
+            RocksUtils.getDestSstPath(testPrefix, methodName));
     }
 
     @Test
     public void testGetDestTempSstPath() {
-        Assert.assertEquals(
-            testPrefix + "/checkpoints/" + runtime.getMethodName() + "/" + runtime.getMethodName() + ".sst",
+        assertEquals(
+            testPrefix + "/checkpoints/" + methodName + "/" + methodName + ".sst",
             RocksUtils.getDestTempSstPath(
                 testPrefix,
-                runtime.getMethodName(),
-                new File("/path/to/" + runtime.getMethodName() + ".sst")));
+                methodName,
+                new File("/path/to/" + methodName + ".sst")));
     }
 
     @Test
     public void testGetDestPath() {
-        Assert.assertEquals(
-            testPrefix + "/checkpoints/" + runtime.getMethodName() + "/" + runtime.getMethodName() + ".sst",
+        assertEquals(
+            testPrefix + "/checkpoints/" + methodName + "/" + methodName + ".sst",
             RocksUtils.getDestTempSstPath(
                 testPrefix,
-                runtime.getMethodName(),
-                new File("/path/to/" + runtime.getMethodName() + ".sst")));
+                methodName,
+                new File("/path/to/" + methodName + ".sst")));
     }
 
 }

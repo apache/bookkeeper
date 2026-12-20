@@ -19,8 +19,8 @@
 package org.apache.bookkeeper.common.grpc.proxy;
 
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -48,9 +48,9 @@ import org.bookkeeper.tests.proto.rpc.PingPongServiceGrpc.PingPongServiceBlockin
 import org.bookkeeper.tests.proto.rpc.PingPongServiceGrpc.PingPongServiceStub;
 import org.bookkeeper.tests.proto.rpc.PingRequest;
 import org.bookkeeper.tests.proto.rpc.PongResponse;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test grpc reverse proxy using {@link org.apache.bookkeeper.tests.rpc.PingPongService}.
@@ -73,7 +73,7 @@ public abstract class PingPongServiceTestBase {
         this.useReverseProxy = useReverseProxy;
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         service = new PingPongService(NUM_PONGS_PER_PING);
         ServerServiceDefinition pingPongServiceDef = service.bindService();
@@ -121,7 +121,7 @@ public abstract class PingPongServiceTestBase {
 
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != clientChannel) {
             clientChannel.shutdown();

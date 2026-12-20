@@ -18,15 +18,17 @@
 
 package org.apache.bookkeeper.common.grpc.proxy;
 
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /** Regression tests for mixed RPC completion. */
 public class PingPongRunnerTest {
 
-    @Test(timeout = 5000)
+    @Test
+    @Timeout(5)
     public void testAssertionFailureReleasesMixedWaiter() {
         AssertionError failure = new AssertionError("RPC assertion failed");
         PingPongServiceTestBase service = new PingPongServiceTestBase(false) {
