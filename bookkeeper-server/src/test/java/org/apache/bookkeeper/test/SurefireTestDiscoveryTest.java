@@ -19,10 +19,10 @@
 
 package org.apache.bookkeeper.test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Guards apache/bookkeeper#4984: every test class of this module that is meant to run on its own must
@@ -42,26 +43,48 @@ import org.junit.jupiter.api.Test;
  * {@code *TestCase}; a concrete test class with any other name is silently never executed by
  * {@code mvn test}, no matter which superclass it extends.
  *
- * <p>A test source is meant to run on its own when it declares a {@code @Test} method, the class is not
+ * <p>A test source is meant to run on its own when it declares a JUnit test method, the class is not
  * abstract (abstract bases are executed through their concrete subclasses) and no other test source
- * references it. Sources that are referenced are driven programmatically instead, like
+ * references it in code. This heuristic skips programmatically run fixtures like
  * {@link SleepingJupiterClusterFixture}, which is only executed through the JUnit Platform engine API by
  * {@link BookKeeperClusterTestCaseTimeoutTest}.
  */
 public class SurefireTestDiscoveryTest {
 
-    private static final Pattern TEST_ANNOTATION = Pattern.compile("@Test\\b");
+    private static final Pattern TEST_ANNOTATION = Pattern.compile(
+            "@(?:Test|ParameterizedTest|TestFactory|TestTemplate|RepeatedTest)\\b");
+    // Match quoted literals too, so comment markers inside them cannot hide code.
+    private static final Pattern NON_CODE = Pattern.compile(
+            "//[^\\r\\n]*|/\\*(?s:.*?)\\*/|\"(?:\\\\.|[^\"\\\\])*+\"|'(?:\\\\.|[^'\\\\])*+'");
     private static final Pattern ABSTRACT_CLASS = Pattern.compile("\\babstract\\s+class\\b");
 
     @Test
     public void testEveryStandaloneTestClassMatchesSurefireDefaultIncludes() throws IOException {
-        Path testSourceRoot = findTestSourceRoot();
+        List<String> undiscovered = findUndiscoveredTests(findTestSourceRoot());
+        assertTrue(undiscovered.isEmpty(),
+                "These test classes never run under 'mvn test': their file names match none of Surefire's "
+                        + "default include patterns (Test*, *Test, *Tests, *TestCase) and no other test source "
+                        + "references them, so nothing executes them: " + undiscovered
+                        + ". Rename them to match one of the patterns, see apache/bookkeeper#4984.");
+    }
+
+    @Test
+    public void testOnlyCodeCountsForDiscovery(@TempDir Path root) throws IOException {
+        Files.writeString(root.resolve("Example.java"),
+                "class Example { @ParameterizedTest void run(int n) {} }");
+        Files.writeString(root.resolve("Helper.java"),
+                "/** @Test */ class Helper {} // Example");
+
+        assertEquals(List.of("Example.java"), findUndiscoveredTests(root));
+    }
+
+    private static List<String> findUndiscoveredTests(Path testSourceRoot) throws IOException {
         Map<Path, String> sources = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.walk(testSourceRoot)) {
             for (Path source : walk.collect(Collectors.toList())) {
                 String fileName = source.getFileName().toString();
                 if (fileName.endsWith(".java")) {
-                    sources.put(source, new String(Files.readAllBytes(source), StandardCharsets.UTF_8));
+                    sources.put(source, NON_CODE.matcher(Files.readString(source)).replaceAll(" "));
                 }
             }
         }
@@ -87,11 +110,7 @@ public class SurefireTestDiscoveryTest {
             undiscovered.add(testSourceRoot.relativize(source).toString());
         }
 
-        assertTrue(undiscovered.isEmpty(),
-                "These test classes never run under 'mvn test': their file names match none of Surefire's "
-                        + "default include patterns (Test*, *Test, *Tests, *TestCase) and no other test source "
-                        + "references them, so nothing executes them: " + undiscovered
-                        + ". Rename them to match one of the patterns, see apache/bookkeeper#4984.");
+        return undiscovered;
     }
 
     private static boolean matchesSurefireDefaultInclude(String fileName) {
