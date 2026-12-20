@@ -21,6 +21,11 @@
 
 package org.apache.bookkeeper.util;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -32,9 +37,8 @@ import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.KeeperException.NoNodeException;
 import org.apache.zookeeper.WatchedEvent;
 import org.apache.zookeeper.Watcher;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test the subtree cache.
@@ -70,7 +74,7 @@ public class SubTreeCacheTest {
             Node node = getNode(path);
 
             /* Enforce only one live watch per node */
-            Assert.assertTrue(null == node.watcher);
+            assertTrue(null == node.watcher);
 
             node.watcher = watcher;
             return new ArrayList<String>(node.children.keySet());
@@ -160,11 +164,11 @@ public class SubTreeCacheTest {
     }
 
     void assertFired(TestWatch watch) {
-        Assert.assertTrue(watch.getFired());
+        assertTrue(watch.getFired());
     }
 
     void assertNotFired(TestWatch watch) {
-        Assert.assertFalse(watch.getFired());
+        assertFalse(watch.getFired());
     }
 
     class TestWatchGuard extends TestWatch implements AutoCloseable {
@@ -191,10 +195,10 @@ public class SubTreeCacheTest {
         List<String> returned = cache.getChildren(path);
         SortedSet<String> is = new TreeSet<String>(returned);
         returned.clear(); // trip up implementations which return an internal reference
-        Assert.assertEquals(shouldBe, is);
+        assertEquals(shouldBe, is);
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         String[] preCreate =
                 {"/a"
@@ -279,10 +283,10 @@ public class SubTreeCacheTest {
         }
     }
 
-    @Test(expected = NoNodeException.class)
+    @Test
     public void testNoNode() throws Exception {
         try (TestWatchGuard watch = setWatchWithGuard()) {
-            readAssertChildren("/z/a", new String[]{});
+            assertThrows(NoNodeException.class, () -> readAssertChildren("/z/a", new String[]{}));
         }
     }
 
