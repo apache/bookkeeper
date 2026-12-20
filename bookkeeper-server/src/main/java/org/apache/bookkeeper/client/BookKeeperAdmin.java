@@ -53,7 +53,9 @@ import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import lombok.CustomLog;
@@ -1706,30 +1708,55 @@ public class BookKeeperAdmin implements AutoCloseable {
             LedgerManager ledgerManager) throws InterruptedException, TimeoutException {
         int maxSleepTimeInBetweenChecks = 5 * 60 * 1000; // 5 minutes
         int sleepTimePerLedger = 3 * 1000; // 3 secs
-        Predicate<Long> validateBookieIsNotPartOfEnsemble = ledgerId -> !areEntriesOfLedgerStoredInTheBookie(ledgerId,
-                thisBookieAddress, ledgerManager);
+        int maxSingleReplicaLedgerExamples = 3;
+        LongAdder remainingSingleReplicaLedgers = new LongAdder();
+        List<Long> singleReplicaLedgerExamples = new ArrayList<>();
+        Predicate<Long> validateBookieIsNotPartOfEnsemble = ledgerId -> !areEntriesOfLedgerStoredInTheBookie(
+                ledgerId, thisBookieAddress, ledgerManager, metadata -> {
+                    if (metadata.getWriteQuorumSize() == 1) {
+                        remainingSingleReplicaLedgers.increment();
+                        if (singleReplicaLedgerExamples.size() < maxSingleReplicaLedgerExamples) {
+                            singleReplicaLedgerExamples.add(ledgerId);
+                        }
+                    }
+                });
         ledgers.removeIf(validateBookieIsNotPartOfEnsemble);
 
         while (!ledgers.isEmpty()) {
             int sleepTimeForThisCheck = (long) ledgers.size() * sleepTimePerLedger > maxSleepTimeInBetweenChecks
                     ? maxSleepTimeInBetweenChecks : ledgers.size() * sleepTimePerLedger;
             log.info()
+                    .attr("bookieAddress", thisBookieAddress)
                     .attr("size", ledgers.size())
+                    .attr("remainingSingleReplicaLedgers", remainingSingleReplicaLedgers.longValue())
+                    .attr("singleReplicaLedgerExamples", singleReplicaLedgerExamples)
                     .attr("value", sleepTimeForThisCheck / 1000)
-                    .log("Count of ledgers which need to be rereplicated, waiting for next check");
+                    .log("Count of ledgers which need to be rereplicated, waiting for next check; "
+                            + "single-replica ledgers are not queued for failed-bookie AutoRecovery");
             Thread.sleep(sleepTimeForThisCheck);
 
             log.debug().attr("ledgers", ledgers).log("Making sure ledger replication completes");
 
+            remainingSingleReplicaLedgers.reset();
+            singleReplicaLedgerExamples.clear();
             ledgers.removeIf(validateBookieIsNotPartOfEnsemble);
         }
     }
 
     public static boolean areEntriesOfLedgerStoredInTheBookie(long ledgerId, BookieId bookieAddress,
             LedgerManager ledgerManager) {
+        return areEntriesOfLedgerStoredInTheBookie(ledgerId, bookieAddress, ledgerManager, metadata -> { });
+    }
+
+    private static boolean areEntriesOfLedgerStoredInTheBookie(long ledgerId, BookieId bookieAddress,
+            LedgerManager ledgerManager, Consumer<LedgerMetadata> onStoredLedger) {
         try {
             LedgerMetadata ledgerMetadata = ledgerManager.readLedgerMetadata(ledgerId).get().getValue();
-            return areEntriesOfLedgerStoredInTheBookie(ledgerId, bookieAddress, ledgerMetadata);
+            boolean entriesStored = areEntriesOfLedgerStoredInTheBookie(ledgerId, bookieAddress, ledgerMetadata);
+            if (entriesStored) {
+                onStoredLedger.accept(ledgerMetadata);
+            }
+            return entriesStored;
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             throw new RuntimeException(ie);
