@@ -22,7 +22,6 @@ package org.apache.bookkeeper.replication;
 
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,14 +58,6 @@ public class AuditorElectorShutdownTest {
         when(bkc.getLedgerManagerFactory()).thenReturn(ledgerManagerFactory);
         when(ledgerManagerFactory.newLedgerAuditorManager()).thenReturn(ledgerAuditorManager);
 
-        // Keep the shutdown task busy, so shutdown() is still waiting in
-        // submitShutdownTask().get(10, SECONDS) when the interrupt arrives.
-        CountDownLatch releaseShutdownTask = new CountDownLatch(1);
-        doAnswer(invocation -> {
-            releaseShutdownTask.await(30, TimeUnit.SECONDS);
-            return null;
-        }).when(ledgerAuditorManager).close();
-
         AuditorElector elector = new AuditorElector("bookie-1:3181", new ServerConfiguration(), bkc, true);
 
         // The shutdown task only closes the ledger auditor manager while the
@@ -79,6 +70,10 @@ public class AuditorElectorShutdownTest {
         executorField.setAccessible(true);
         ExecutorService executor = (ExecutorService) executorField.get(elector);
 
+        // Keep the shutdown task queued on the single worker without blocking the synchronous fallback.
+        CountDownLatch releaseWorker = new CountDownLatch(1);
+        executor.submit(() -> releaseWorker.await(30, TimeUnit.SECONDS));
+
         InterruptedException propagated = null;
         try {
             // Interrupt the thread before calling shutdown(): the issue requires
@@ -88,12 +83,13 @@ public class AuditorElectorShutdownTest {
         } catch (InterruptedException e) {
             propagated = e;
         } finally {
-            releaseShutdownTask.countDown();
+            releaseWorker.countDown();
         }
 
         try {
             assertNull("shutdown() propagated the InterruptedException instead of handling it"
                     + " like a timeout", propagated);
+            verify(ledgerAuditorManager).close();
             verify(bkc).close();
             assertTrue("The elector's executor was not shut down", executor.isShutdown());
             assertTrue("The interrupt flag was not restored", Thread.interrupted());
