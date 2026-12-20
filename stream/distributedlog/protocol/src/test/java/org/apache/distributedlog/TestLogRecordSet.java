@@ -193,4 +193,14 @@ public class TestLogRecordSet {
         }
     }
 
+    @Test(timeout = 20000)
+    public void testNumRecordsAcceptsMinimumHeaderPayload() throws Exception {
+        ByteBuf payload = Unpooled.buffer(LogRecordSet.COUNT_OFFSET + Integer.BYTES);
+        payload.writeInt(LogRecordSet.VERSION);
+        payload.writeInt(7);
+        LogRecord record = new LogRecord(1L, payload);
+        record.setRecordSet();
+        assertEquals(7, LogRecordSet.numRecords(record));
+    }
+
 }
