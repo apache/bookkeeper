@@ -18,11 +18,15 @@
  */
 package org.apache.bookkeeper.bookie;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.junit.Assume.assumeTrue;
 
 import io.netty.buffer.ByteBuf;
 import java.io.IOException;
@@ -37,6 +41,10 @@ import java.util.PrimitiveIterator.OfLong;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
@@ -84,13 +92,19 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
     @Before
     public void setUp() throws Exception {
+        this.memTable = newMemTable(TestBKConfiguration.newServerConfiguration());
+    }
+
+    private EntryMemTable newMemTable(ServerConfiguration conf) {
         if (entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class)) {
-            ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
-            this.memTable = new EntryMemTableWithParallelFlusher(conf, this, NullStatsLogger.INSTANCE);
-        } else {
-            this.memTable = new EntryMemTable(TestBKConfiguration.newServerConfiguration(), this,
-                    NullStatsLogger.INSTANCE);
+            return new EntryMemTableWithParallelFlusher(conf, this, NullStatsLogger.INSTANCE);
         }
+        return new EntryMemTable(conf, this, NullStatsLogger.INSTANCE);
+    }
+
+    private void setMemTableSizeLimit(int limit) throws Exception {
+        memTable.close();
+        memTable = newMemTable(TestBKConfiguration.newServerConfiguration().setSkipListSizeLimit(limit));
     }
 
     @After
@@ -281,6 +295,314 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         memTable.flush(flusher, Checkpoint.MAX);
     }
 
+    @Test
+    public void testEntryLogWriteFailurePreservesExceptionType() throws IOException {
+        memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
+        assertNotNull(memTable.snapshot());
+
+        EntryLogWriteException expected = new EntryLogWriteException(
+                "entry log flush failed", new IOException("injected"));
+        try {
+            memTable.flush((ledgerId, entryId, entry) -> {
+                throw expected;
+            }, Checkpoint.MAX);
+            fail("Expected entry log write failure");
+        } catch (EntryLogWriteException actual) {
+            assertSame(expected, actual);
+        }
+    }
+
+    @Test
+    public void testFatalFailureRejectsNewEntriesBeforeSnapshotOrCallback() throws Exception {
+        setMemTableSizeLimit(10);
+        memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
+        EntryMemTable.EntrySkipList originalMap = memTable.kvmap;
+        EntryLogWriteException expected = new EntryLogWriteException("first fatal failure", new IOException());
+        memTable.recordFatalEntryLogWriteFailure(expected);
+        memTable.recordFatalEntryLogWriteFailure(
+                new EntryLogWriteException("later fatal failure", new IOException()));
+
+        ByteBuffer entry = ByteBuffer.wrap(new byte[10]);
+        try {
+            memTable.addEntry(1L, 2L, entry, cp -> fail("Terminal failure must reject before the callback"));
+            fail("Expected the first terminal failure");
+        } catch (EntryLogWriteException actual) {
+            assertSame(expected, actual);
+        }
+        assertSame(originalMap, memTable.kvmap);
+        assertTrue(memTable.snapshot.isEmpty());
+        assertEquals(0, entry.position());
+        assertEquals(10, memTable.skipListSemaphore.availablePermits());
+
+        // Even a successful retry must not make the memtable accept new entries again.
+        memTable.flush(this, Checkpoint.MAX);
+        assertEquals(20, memTable.skipListSemaphore.availablePermits());
+        try {
+            memTable.addEntry(1L, 2L, entry, this);
+            fail("Expected the terminal failure after a successful flush");
+        } catch (EntryLogWriteException actual) {
+            assertSame(expected, actual);
+        }
+        assertEquals(20, memTable.skipListSemaphore.availablePermits());
+    }
+
+    @Test
+    public void testFatalFlushFailureUnblocksThrottledWriters() throws Exception {
+        setMemTableSizeLimit(10);
+        fillMemTableAndSnapshot();
+        AtomicBoolean firstInterrupted = new AtomicBoolean();
+        AtomicBoolean secondInterrupted = new AtomicBoolean();
+        FutureTask<Long> firstAdd = newAddEntryTask(3L, firstInterrupted);
+        FutureTask<Long> secondAdd = newAddEntryTask(4L, secondInterrupted);
+        Thread firstWriter = new Thread(() -> {
+            Thread.currentThread().interrupt();
+            firstAdd.run();
+        });
+        Thread secondWriter = new Thread(secondAdd);
+        firstWriter.setDaemon(true);
+        secondWriter.setDaemon(true);
+        EntryLogWriteException expected = new EntryLogWriteException("fatal flush failure", new IOException());
+        try {
+            firstWriter.start();
+            secondWriter.start();
+            await().atMost(5, TimeUnit.SECONDS).until(() -> memTable.skipListSemaphore.getQueueLength() == 2);
+            secondWriter.interrupt();
+
+            try {
+                memTable.flush((ledgerId, entryId, entry) -> {
+                    throw expected;
+                });
+                fail("Expected a terminal flush failure");
+            } catch (EntryLogWriteException actual) {
+                assertSame(expected, actual);
+            }
+
+            assertAddEntryFailed(firstAdd, expected);
+            assertAddEntryFailed(secondAdd, expected);
+            assertTrue(firstInterrupted.get());
+            assertTrue(secondInterrupted.get());
+            assertEquals(0, memTable.skipListSemaphore.availablePermits());
+            assertEquals(1, memTable.snapshot.size());
+            assertEquals(1, memTable.kvmap.size());
+            assertNull(memTable.getEntry(1L, 3L));
+            assertNull(memTable.getEntry(1L, 4L));
+        } finally {
+            memTable.recordFatalEntryLogWriteFailure(expected);
+            finishWriter(firstWriter);
+            finishWriter(secondWriter);
+        }
+    }
+
+    @Test
+    public void testFatalFailureAfterPermitAcquisitionReturnsPermits() throws Exception {
+        final int initialPermits = memTable.skipListSemaphore.availablePermits();
+        AtomicBoolean interrupted = new AtomicBoolean();
+        FutureTask<Long> add = newAddEntryTask(1L, interrupted);
+        Thread writer = new Thread(add);
+        writer.setDaemon(true);
+        EntryLogWriteException expected = new EntryLogWriteException("fatal insertion failure", new IOException());
+        try {
+            memTable.lock.writeLock().lock();
+            try {
+                writer.start();
+                await().atMost(5, TimeUnit.SECONDS).until(() -> memTable.lock.hasQueuedThread(writer));
+                assertEquals(initialPermits - 10, memTable.skipListSemaphore.availablePermits());
+                memTable.recordFatalEntryLogWriteFailure(expected);
+            } finally {
+                memTable.lock.writeLock().unlock();
+            }
+
+            assertAddEntryFailed(add, expected);
+            assertEquals(initialPermits, memTable.skipListSemaphore.availablePermits());
+            assertTrue(memTable.isEmpty());
+            assertFalse(interrupted.get());
+        } finally {
+            memTable.recordFatalEntryLogWriteFailure(expected);
+            finishWriter(writer);
+        }
+    }
+
+    @Test
+    public void testParallelFatalFailureRejectsWritesBeforeOtherFlushesComplete() throws Exception {
+        assumeTrue(entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class));
+        memTable.close();
+        memTable = newMemTable(TestBKConfiguration.newServerConfiguration()
+                .setSkipListSizeLimit(20).setNumOfMemtableFlushThreads(2));
+        memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
+        memTable.addEntry(2L, 1L, ByteBuffer.wrap(new byte[10]), this);
+        assertNotNull(memTable.snapshot());
+        memTable.addEntry(3L, 1L, ByteBuffer.wrap(new byte[20]), this);
+        assertEquals(0, memTable.skipListSemaphore.availablePermits());
+
+        EntryLogWriteException expected = new EntryLogWriteException("fatal parallel flush failure", new IOException());
+        CountDownLatch slowFlushStarted = new CountDownLatch(1);
+        CountDownLatch releaseSlowFlush = new CountDownLatch(1);
+        FutureTask<Long> flush = new FutureTask<>(() -> memTable.flush((ledgerId, entryId, entry) -> {
+            try {
+                if (ledgerId == 1L) {
+                    assertTrue(slowFlushStarted.await(5, TimeUnit.SECONDS));
+                    throw new IOException("wrapped fatal parallel flush failure", expected);
+                }
+                slowFlushStarted.countDown();
+                releaseSlowFlush.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException(e);
+            }
+        }));
+        Thread flusher = new Thread(flush);
+        flusher.setDaemon(true);
+        FutureTask<Long> add = newAddEntryTask(2L, new AtomicBoolean());
+        Thread writer = new Thread(add);
+        writer.setDaemon(true);
+        try {
+            writer.start();
+            await().atMost(5, TimeUnit.SECONDS).until(() -> memTable.skipListSemaphore.hasQueuedThreads());
+            flusher.start();
+            assertTrue(slowFlushStarted.await(5, TimeUnit.SECONDS));
+
+            assertAddEntryFailed(add, expected);
+            assertFalse("The other ledger must still be flushing", flush.isDone());
+            ByteBuffer entry = ByteBuffer.wrap(new byte[10]);
+            try {
+                memTable.addEntry(3L, 2L, entry, cp -> fail("Terminal failure must reject before the callback"));
+                fail("Expected the terminal failure while another ledger is still flushing");
+            } catch (EntryLogWriteException actual) {
+                assertSame(expected, actual);
+            }
+            assertEquals(0, entry.position());
+            assertEquals(0, memTable.skipListSemaphore.availablePermits());
+            assertEquals(2, memTable.snapshot.size());
+            assertEquals(1, memTable.kvmap.size());
+            assertNull(memTable.getEntry(1L, 2L));
+            assertNull(memTable.getEntry(3L, 2L));
+
+            releaseSlowFlush.countDown();
+            try {
+                flush.get(5, TimeUnit.SECONDS);
+                fail("Expected the terminal parallel flush failure");
+            } catch (ExecutionException actual) {
+                assertSame(expected, actual.getCause());
+            }
+            assertEquals(0, memTable.skipListSemaphore.availablePermits());
+            assertEquals(2, memTable.snapshot.size());
+        } finally {
+            releaseSlowFlush.countDown();
+            memTable.recordFatalEntryLogWriteFailure(expected);
+            finishWriter(writer);
+            finishWriter(flusher);
+        }
+    }
+
+    @Test
+    public void testOrdinaryFlushFailureAllowsRetryAndPreservesInterrupt() throws Exception {
+        setMemTableSizeLimit(10);
+        fillMemTableAndSnapshot();
+        AtomicBoolean interrupted = new AtomicBoolean();
+        FutureTask<Long> add = newAddEntryTask(3L, interrupted);
+        Thread writer = new Thread(() -> {
+            Thread.currentThread().interrupt();
+            add.run();
+        });
+        writer.setDaemon(true);
+        try {
+            writer.start();
+            await().atMost(5, TimeUnit.SECONDS).until(() -> memTable.skipListSemaphore.hasQueuedThreads());
+            IOException expected = new IOException("retryable flush failure");
+            try {
+                memTable.flush((ledgerId, entryId, entry) -> {
+                    throw expected;
+                }, Checkpoint.MAX);
+                fail("Expected a retryable flush failure");
+            } catch (IOException actual) {
+                assertFalse(actual instanceof EntryLogWriteException);
+            }
+            memTable.checkForFatalEntryLogWriteFailure();
+            assertEquals(0, memTable.skipListSemaphore.availablePermits());
+            assertFalse(add.isDone());
+            assertEquals(1, memTable.snapshot.size());
+
+            memTable.flush(this);
+            assertEquals(Long.valueOf(10), add.get(5, TimeUnit.SECONDS));
+            assertTrue(interrupted.get());
+            assertEquals(0, memTable.skipListSemaphore.availablePermits());
+            assertNotNull(memTable.getEntry(1L, 3L));
+            memTable.flush(this, Checkpoint.MAX);
+            assertEquals(20, memTable.skipListSemaphore.availablePermits());
+        } finally {
+            memTable.recordFatalEntryLogWriteFailure(
+                    new EntryLogWriteException("test cleanup", new IOException()));
+            finishWriter(writer);
+        }
+    }
+
+    private void fillMemTableAndSnapshot() throws IOException {
+        memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
+        assertNotNull(memTable.snapshot());
+        memTable.addEntry(1L, 2L, ByteBuffer.wrap(new byte[10]), this);
+        assertEquals(0, memTable.skipListSemaphore.availablePermits());
+    }
+
+    private FutureTask<Long> newAddEntryTask(long entryId, AtomicBoolean interrupted) {
+        return new FutureTask<>(() -> {
+            try {
+                return memTable.addEntry(1L, entryId, ByteBuffer.wrap(new byte[10]), this);
+            } finally {
+                interrupted.set(Thread.currentThread().isInterrupted());
+            }
+        });
+    }
+
+    private static void assertAddEntryFailed(FutureTask<Long> add, EntryLogWriteException expected) throws Exception {
+        try {
+            add.get(5, TimeUnit.SECONDS);
+            fail("Expected the throttled add to fail");
+        } catch (ExecutionException actual) {
+            assertSame(expected, actual.getCause());
+        }
+    }
+
+    private void finishWriter(Thread writer) throws InterruptedException {
+        writer.join(1000);
+        if (writer.isAlive()) {
+            // Let a broken implementation exit too, without leaking a waiting test thread.
+            memTable.skipListSemaphore.release(10);
+            writer.join(5000);
+        }
+        assertFalse("Writer must stop", writer.isAlive());
+    }
+
+    @Test
+    public void testFlushFailsWhenParallelFlushExecutorIsClosed() throws Exception {
+        assumeTrue(entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class));
+        memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
+        memTable.snapshot();
+        memTable.close();
+        try {
+            memTable.flush(this, Checkpoint.MAX);
+            fail("Expected flush to fail after the parallel executor is closed");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Failed to complete the flushSnapshotByParallelizing"));
+        }
+    }
+
+    @Test
+    public void testParallelFlushErrorPreservesSnapshot() throws Exception {
+        assumeTrue(entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class));
+        memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
+        memTable.snapshot();
+
+        try {
+            memTable.flush((ledgerId, entryId, entry) -> {
+                throw new AssertionError("injected worker error");
+            }, Checkpoint.MAX);
+            fail("Expected parallel flush to fail when a worker throws Error");
+        } catch (IOException expected) {
+            // The failed snapshot must remain available for a later retry.
+            assertFalse(memTable.snapshot.isEmpty());
+        }
+    }
+
     private static class TestCheckPoint implements Checkpoint {
 
         LogMark mark;
@@ -469,4 +791,3 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         assertEquals(memTable.skipListSemaphore.availablePermits(), initialPermits);
     }
 }
-

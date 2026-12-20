@@ -48,9 +48,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.PrimitiveIterator.OfLong;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -109,7 +112,7 @@ public class BookieImpl implements Bookie {
     private final LedgerDirsManager indexDirsManager;
     LedgerDirsMonitor dirsMonitor;
 
-    private int exitCode = ExitCode.OK;
+    private volatile int exitCode = ExitCode.OK;
 
     private final ConcurrentLongHashMap<byte[]> masterKeyCache =
             ConcurrentLongHashMap.<byte[]>newBuilder().autoShrink(true).build();
@@ -117,6 +120,7 @@ public class BookieImpl implements Bookie {
     protected StateManager stateManager;
 
     private BookieCriticalThread bookieThread;
+    private CompletableFuture<Void> journalStartResult;
 
     // Expose Stats
     final StatsLogger statsLogger;
@@ -414,97 +418,132 @@ public class BookieImpl implements Bookie {
         this.writeDataToJournal = conf.getJournalWriteData();
         this.allocator = allocator;
         this.registrationManager = registrationManager;
-        stateManager = initializeStateManager();
-        checkEnvironment();
-
-        // register shutdown handler using trigger mode
-        stateManager.setShutdownHandler(exitCode -> triggerBookieShutdown(exitCode));
-        // Initialise dirsMonitor. This would look through all the
-        // configured directories. When disk errors or all the ledger
-        // directories are full, would throws exception and fail bookie startup.
-        List<LedgerDirsManager> dirsManagers = new ArrayList<>();
-        dirsManagers.add(ledgerDirsManager);
-        if (indexDirsManager != ledgerDirsManager) {
-            dirsManagers.add(indexDirsManager);
-        }
-        this.dirsMonitor = new LedgerDirsMonitor(conf, diskChecker, dirsManagers);
-        try {
-            this.dirsMonitor.init();
-        } catch (NoWritableLedgerDirException nle) {
-            // start in read-only mode if no writable dirs and read-only allowed
-            if (!conf.isReadOnlyModeEnabled()) {
-                throw nle;
-            } else {
-                this.stateManager.transitionToReadOnlyMode();
-            }
-        }
-
-        JournalAliveListener journalAliveListener =
-                () -> BookieImpl.this.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
-        // instantiate the journals
-        journals = Lists.newArrayList();
-        for (int i = 0; i < journalDirectories.size(); i++) {
-            journals.add(Journal.newJournal(i, journalDirectories.get(i),
-                    conf, ledgerDirsManager, statsLogger.scope(JOURNAL_SCOPE), allocator, journalAliveListener));
-        }
-
-        this.entryLogPerLedgerEnabled = conf.isEntryLogPerLedgerEnabled();
-        CheckpointSource checkpointSource = new CheckpointSourceList(journals);
-
         this.ledgerStorage = storage;
-        boolean isDbLedgerStorage = ledgerStorage instanceof DbLedgerStorage;
+        this.journals = Lists.newArrayList();
+        try {
+            stateManager = initializeStateManager();
+            checkEnvironment();
 
-        /*
-         * with this change https://github.com/apache/bookkeeper/pull/677,
-         * LedgerStorage drives the checkpoint logic.
-         *
-         * <p>There are two exceptions:
-         *
-         * 1) with multiple entry logs, checkpoint logic based on a entry log is
-         *    not possible, hence it needs to be timebased recurring thing and
-         *    it is driven by SyncThread. SyncThread.start does that and it is
-         *    started in Bookie.start method.
-         *
-         * 2) DbLedgerStorage
-         */
-        if (entryLogPerLedgerEnabled || isDbLedgerStorage) {
-            syncThread = new SyncThread(conf, getLedgerDirsListener(), ledgerStorage, checkpointSource, statsLogger) {
-                @Override
-                public void startCheckpoint(Checkpoint checkpoint) {
-                    /*
-                     * in the case of entryLogPerLedgerEnabled, LedgerStorage
-                     * dont drive checkpoint logic, but instead it is done
-                     * periodically by SyncThread. So startCheckpoint which
-                     * will be called by LedgerStorage will be no-op.
-                     */
+            // register shutdown handler using trigger mode
+            stateManager.setShutdownHandler(exitCode -> triggerBookieShutdown(exitCode));
+            // GC can write entry logs during directory checks or journal replay.
+            // Register its fatal callback before either can run; disk-state callbacks stay deferred.
+            if (ledgerStorage instanceof DbLedgerStorage) {
+                ((DbLedgerStorage) ledgerStorage).setFatalErrorListener(getLedgerDirsListener());
+            } else if (ledgerStorage instanceof SortedLedgerStorage
+                    || ledgerStorage instanceof InterleavedLedgerStorage) {
+                DefaultEntryLogger entryLogger = ledgerStorage instanceof SortedLedgerStorage
+                        ? ((SortedLedgerStorage) ledgerStorage).getEntryLogger()
+                        : ((InterleavedLedgerStorage) ledgerStorage).getEntryLogger();
+                entryLogger.getLedgerDirsManager().addLedgerDirsListener(new LedgerDirsListener() {
+                    @Override
+                    public void fatalError() {
+                        triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+                    }
+                });
+            }
+            // Initialise dirsMonitor. This would look through all the
+            // configured directories. When disk errors or all the ledger
+            // directories are full, would throws exception and fail bookie startup.
+            List<LedgerDirsManager> dirsManagers = new ArrayList<>();
+            dirsManagers.add(ledgerDirsManager);
+            if (indexDirsManager != ledgerDirsManager) {
+                dirsManagers.add(indexDirsManager);
+            }
+            this.dirsMonitor = new LedgerDirsMonitor(conf, diskChecker, dirsManagers);
+            try {
+                this.dirsMonitor.init();
+            } catch (NoWritableLedgerDirException nle) {
+                // start in read-only mode if no writable dirs and read-only allowed
+                if (!conf.isReadOnlyModeEnabled()) {
+                    throw nle;
+                } else {
+                    this.stateManager.transitionToReadOnlyMode();
                 }
+            }
 
+            // instantiate the journals
+            for (int i = 0; i < journalDirectories.size(); i++) {
+                final int journalIndex = i;
+                JournalAliveListener journalAliveListener = () -> {
+                    // Journals remain active while the final storage flush runs. Only
+                    // that journal's successful, explicitly requested stop is expected.
+                    if (journals.get(journalIndex).hasUnexpectedExit()) {
+                        BookieImpl.this.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+                    }
+                };
+                journals.add(Journal.newJournal(i, journalDirectories.get(i),
+                        conf, ledgerDirsManager, statsLogger.scope(JOURNAL_SCOPE), allocator, journalAliveListener));
+            }
+
+            this.entryLogPerLedgerEnabled = conf.isEntryLogPerLedgerEnabled();
+            CheckpointSource checkpointSource = new CheckpointSourceList(journals);
+
+            boolean isDbLedgerStorage = ledgerStorage instanceof DbLedgerStorage;
+
+            /*
+             * with this change https://github.com/apache/bookkeeper/pull/677,
+             * LedgerStorage drives the checkpoint logic.
+             *
+             * <p>There are two exceptions:
+             *
+             * 1) with multiple entry logs, checkpoint logic based on a entry log is
+             *    not possible, hence it needs to be timebased recurring thing and
+             *    it is driven by SyncThread. SyncThread.start does that and it is
+             *    started in Bookie.start method.
+             *
+             * 2) DbLedgerStorage
+             */
+            if (entryLogPerLedgerEnabled || isDbLedgerStorage) {
+                syncThread = new SyncThread(conf, getLedgerDirsListener(), ledgerStorage,
+                        checkpointSource, statsLogger) {
+                    @Override
+                    public void startCheckpoint(Checkpoint checkpoint) {
+                        /*
+                         * in the case of entryLogPerLedgerEnabled, LedgerStorage
+                         * dont drive checkpoint logic, but instead it is done
+                         * periodically by SyncThread. So startCheckpoint which
+                         * will be called by LedgerStorage will be no-op.
+                         */
+                    }
+
+                    @Override
+                    public void start() {
+                        executor.scheduleAtFixedRate(() -> {
+                            doCheckpoint(checkpointSource.newCheckpoint());
+                        }, conf.getFlushInterval(), conf.getFlushInterval(), TimeUnit.MILLISECONDS);
+                    }
+                };
+            } else {
+                syncThread = new SyncThread(conf, getLedgerDirsListener(), ledgerStorage,
+                        checkpointSource, statsLogger);
+            }
+
+            LedgerStorage.LedgerDeletionListener ledgerDeletionListener = new LedgerStorage.LedgerDeletionListener() {
                 @Override
-                public void start() {
-                    executor.scheduleAtFixedRate(() -> {
-                        doCheckpoint(checkpointSource.newCheckpoint());
-                    }, conf.getFlushInterval(), conf.getFlushInterval(), TimeUnit.MILLISECONDS);
+                public void ledgerDeleted(long ledgerId) {
+                    masterKeyCache.remove(ledgerId);
                 }
             };
-        } else {
-            syncThread = new SyncThread(conf, getLedgerDirsListener(), ledgerStorage, checkpointSource, statsLogger);
-        }
 
-        LedgerStorage.LedgerDeletionListener ledgerDeletionListener = new LedgerStorage.LedgerDeletionListener() {
-            @Override
-            public void ledgerDeleted(long ledgerId) {
-                masterKeyCache.remove(ledgerId);
+            ledgerStorage.setStateManager(stateManager);
+            ledgerStorage.setCheckpointSource(checkpointSource);
+            ledgerStorage.setCheckpointer(syncThread);
+            ledgerStorage.registerLedgerDeletionListener(ledgerDeletionListener);
+            handles = new HandleFactoryImpl(ledgerStorage);
+
+            // Expose Stats
+            this.bookieStats = new BookieStats(statsLogger, journalDirectories.size(), conf.getJournalQueueSize());
+        } finally {
+            // A fatal callback can arrive while the constructor is still assigning resources.
+            // Publish that initialization has quiesced before handing off any deferred cleanup,
+            // including when construction fails and the caller will never be able to start us.
+            initializationInProgress.set(false);
+            ShutdownRequest request = shutdownRequest.get();
+            if (request != null && !startupInProgress.get() && !shutdownStarted.get()) {
+                startShutdownThread(request);
             }
-        };
-
-        ledgerStorage.setStateManager(stateManager);
-        ledgerStorage.setCheckpointSource(checkpointSource);
-        ledgerStorage.setCheckpointer(syncThread);
-        ledgerStorage.registerLedgerDeletionListener(ledgerDeletionListener);
-        handles = new HandleFactoryImpl(ledgerStorage);
-
-        // Expose Stats
-        this.bookieStats = new BookieStats(statsLogger, journalDirectories.size(), conf.getJournalQueueSize());
+        }
     }
 
     @VisibleForTesting
@@ -673,9 +712,29 @@ public class BookieImpl implements Bookie {
 
     @Override
     public synchronized void start() {
-        bookieThread = new BookieCriticalThread(() -> run(), "Bookie-" + conf.getBookiePort());
-        bookieThread.setDaemon(true);
+        startupInProgress.set(true);
+        try {
+            doStart();
+        } finally {
+            startupInProgress.set(false);
+            ShutdownRequest request = shutdownRequest.get();
+            if (request != null && !shutdownStarted.get()) {
+                log.info()
+                        .attr("bookiePort", conf.getBookiePort())
+                        .attr("exitCode", request.exitCode)
+                        .log("Handing off bookie shutdown requested during startup");
+                // Startup has quiesced, so the shutdown no longer needs to run on the start
+                // thread; hand it off so a slow storage cleanup cannot block start() itself.
+                startShutdownThread(request);
+            }
+        }
+    }
 
+    private void doStart() {
+        if (shutdownRequest.get() != null || shutdownStarted.get()) {
+            log.info("Bookie shutdown was requested before startup; skipping startup");
+            return;
+        }
         ThreadRegistry.register("BookieThread", true);
         log.debug(e -> e
                 .attr("journals", journalDirectories.stream()
@@ -689,7 +748,20 @@ public class BookieImpl implements Bookie {
             readJournal();
         } catch (IOException | BookieException ioe) {
             log.error().exception(ioe).log("Exception while replaying journals, shutting down");
-            shutdown(ExitCode.BOOKIE_EXCEPTION);
+            // Memtable cancellation preserves interruption; let fatal replay cleanup drain first.
+            boolean interrupted = Thread.interrupted();
+            try {
+                shutdown(ExitCode.BOOKIE_EXCEPTION);
+            } finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return;
+        }
+
+        if (shutdownRequest.get() != null) {
+            log.info("Bookie shutdown was requested during journal replay; aborting startup");
             return;
         }
 
@@ -702,6 +774,15 @@ public class BookieImpl implements Bookie {
         } catch (ExecutionException e) {
             log.error("Error on executing a fully flush after replaying journals.");
             shutdown(ExitCode.BOOKIE_EXCEPTION);
+            return;
+        } catch (RejectedExecutionException e) {
+            log.warn().exception(e).log("SyncThread is already shut down; aborting startup");
+            shutdown(ExitCode.BOOKIE_EXCEPTION);
+            return;
+        }
+
+        if (shutdownRequest.get() != null) {
+            log.info("Bookie shutdown was requested during startup flush; aborting startup");
             return;
         }
 
@@ -729,6 +810,11 @@ public class BookieImpl implements Bookie {
             }
         }
 
+        if (shutdownRequest.get() != null) {
+            log.info("Bookie shutdown was requested during startup checks; aborting startup");
+            return;
+        }
+
         log.info("Finished reading journal, starting bookie");
 
         /*
@@ -739,7 +825,7 @@ public class BookieImpl implements Bookie {
         syncThread.start();
 
         // start bookie thread
-        bookieThread.start();
+        startJournalWorkers();
 
         // After successful bookie startup, register listener for disk
         // error/full notifications.
@@ -749,6 +835,10 @@ public class BookieImpl implements Bookie {
         }
 
         ledgerStorage.start();
+        if (shutdownRequest.get() != null) {
+            log.info("Bookie shutdown was requested during ledger storage startup; aborting startup");
+            return;
+        }
 
         // check the bookie status to start with, and set running.
         // since bookie server use running as a flag to tell bookie server whether it is alive
@@ -760,6 +850,28 @@ public class BookieImpl implements Bookie {
         } catch (Exception e) {
             log.error().exception(e).log("Couldn't register bookie with metadata store, shutting down");
             shutdown(ExitCode.ZK_REG_FAIL);
+        }
+    }
+
+    private void startJournalWorkers() {
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        bookieThread = new BookieCriticalThread(() -> {
+            try {
+                run();
+                result.complete(null);
+            } catch (RuntimeException | Error e) {
+                // Publish failure before the uncaught exception handler calls Runtime.exit().
+                result.completeExceptionally(e);
+                throw e;
+            }
+        }, "Bookie-" + conf.getBookiePort());
+        bookieThread.setDaemon(true);
+        journalStartResult = result;
+        try {
+            bookieThread.start();
+        } catch (RuntimeException | Error e) {
+            result.completeExceptionally(e);
+            throw e;
         }
     }
 
@@ -857,7 +969,10 @@ public class BookieImpl implements Bookie {
     }
 
     public boolean isRunning() {
-        return stateManager.isRunning();
+        // A triggered shutdown makes the bookie unavailable immediately, even if cleanup is
+        // still running on another thread (e.g. a deferred startup shutdown). Direct shutdown
+        // keeps its historical behavior and is reflected by stateManager.close().
+        return shutdownRequest.get() == null && stateManager.isRunning();
     }
 
     public void run() {
@@ -867,22 +982,76 @@ public class BookieImpl implements Bookie {
         }
     }
 
+    // Startup flush runs before stateManager.initState(), so isRunning() is false if it fails.
+    // Track shutdown independently to ensure the cleanup path still runs exactly once.
+    private final AtomicBoolean shutdownStarted = new AtomicBoolean(false);
+    private final CountDownLatch shutdownFinished = new CountDownLatch(1);
+    // Constructor callbacks must not clean up resources that are still being initialized.
+    private final AtomicBoolean initializationInProgress = new AtomicBoolean(true);
+    private final Thread initializationThread = Thread.currentThread();
+    // Fatal errors reported while start() is running must not race startup from a
+    // separate shutdown thread; record the request and let start() hand it off.
+    private final AtomicBoolean startupInProgress = new AtomicBoolean(false);
+    // The request is both the trigger flag and the exit-code carrier, published atomically
+    // so start() can never observe a triggered shutdown without its requested exit code.
+    private final AtomicReference<ShutdownRequest> shutdownRequest = new AtomicReference<>();
+    private final AtomicBoolean shutdownThreadStarted = new AtomicBoolean(false);
+
+    private static final class ShutdownRequest {
+        private final int exitCode;
+        private final boolean duringInitialization;
+
+        ShutdownRequest(int exitCode, boolean duringInitialization) {
+            this.exitCode = exitCode;
+            this.duringInitialization = duringInitialization;
+        }
+    }
+
+    void triggerBookieShutdown(final int exitCode) {
+        ShutdownRequest request;
+        while (true) {
+            ShutdownRequest previous = shutdownRequest.get();
+            // A graceful request can become fatal during cleanup; preserve the first failure.
+            if (previous != null && (previous.exitCode != ExitCode.OK || exitCode == ExitCode.OK)) {
+                return;
+            }
+            request = new ShutdownRequest(exitCode,
+                    previous != null ? previous.duringInitialization : initializationInProgress.get());
+            if (shutdownRequest.compareAndSet(previous, request)) {
+                break;
+            }
+        }
+        if (initializationInProgress.get() || startupInProgress.get()) {
+            log.warn()
+                    .attr("bookiePort", conf.getBookiePort())
+                    .attr("exitCode", exitCode)
+                    .log("Deferring shutdown of Bookie until initialization or startup completes");
+            return;
+        }
+        startShutdownThread(request);
+    }
+
     // Triggering the Bookie shutdown in its own thread,
     // because shutdown can be called from sync thread which would be
     // interrupted by shutdown call.
-    AtomicBoolean shutdownTriggered = new AtomicBoolean(false);
-    void triggerBookieShutdown(final int exitCode) {
-        if (!shutdownTriggered.compareAndSet(false, true)) {
+    private void startShutdownThread(final ShutdownRequest request) {
+        if (!shutdownThreadStarted.compareAndSet(false, true)) {
             return;
         }
         log.info()
                 .attr("bookiePort", conf.getBookiePort())
-                .attr("exitCode", exitCode)
+                .attr("exitCode", request.exitCode)
                 .log("Triggering shutdown of Bookie");
         BookieThread th = new BookieThread("BookieShutdownTrigger") {
             @Override
             public void run() {
-                BookieImpl.this.shutdown(exitCode);
+                if (request.duringInitialization) {
+                    // Subclass fields may not be assigned until after this constructor returns.
+                    // Constructor cleanup must therefore avoid the overridable shutdown hook.
+                    doShutdown(request.exitCode);
+                } else {
+                    BookieImpl.this.shutdown(request.exitCode);
+                }
             }
         };
         th.start();
@@ -891,57 +1060,184 @@ public class BookieImpl implements Bookie {
     // provided a public shutdown method for other caller
     // to shut down bookie gracefully
     public int shutdown() {
-        return shutdown(ExitCode.OK);
+        shutdown(ExitCode.OK);
+        // An initialization callback or a recursive cleanup must let its current owner finish.
+        if ((initializationInProgress.get() && Thread.currentThread() == initializationThread)
+                || lock.isHeldByCurrentThread()) {
+            return getExitCode();
+        }
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    shutdownFinished.await();
+                    return getExitCode();
+                } catch (InterruptedException e) {
+                    // Public close must not let its caller dispose of metadata while cleanup runs.
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
     // internal shutdown method to let shutdown bookie gracefully
     // when encountering exception
     ReentrantLock lock = new ReentrantLock(true);
     int shutdown(int exitCode) {
+        if (initializationInProgress.get()) {
+            triggerBookieShutdown(exitCode);
+            return getExitCode();
+        }
+        // start() owns this monitor until resources stop being initialized or used by replay.
+        synchronized (this) {
+            return doShutdown(exitCode);
+        }
+    }
+
+    private int doShutdown(int exitCode) {
+        boolean interrupted = false;
+        boolean shutdownOwner = false;
+        Throwable failure = null;
         lock.lock();
         try {
-            if (isRunning()) {
-                // the exitCode only set when first shutdown usually due to exception found
+            interrupted = Thread.interrupted();
+            if (shutdownStarted.compareAndSet(false, true)) {
+                shutdownOwner = true;
+                // Prefer a previously published failure, but an OK request is not a failure.
+                ShutdownRequest request = shutdownRequest.get();
+                int shutdownExitCode = request != null && request.exitCode != ExitCode.OK
+                        ? request.exitCode : exitCode;
                 log.info()
                         .attr("bookiePort", conf.getBookiePort())
-                        .attr("exitCode", exitCode)
+                        .attr("exitCode", shutdownExitCode)
                         .log("Shutting down Bookie");
                 if (this.exitCode == ExitCode.OK) {
-                    this.exitCode = exitCode;
+                    this.exitCode = shutdownExitCode;
                 }
 
-                stateManager.forceToShuttingDown();
+                if (stateManager != null) {
+                    interrupted |= shutdownResource("state manager transition", () -> {
+                        stateManager.forceToShuttingDown();
+                        log.info("Turning bookie to read only during shut down");
+                        stateManager.forceToReadOnly();
+                    });
+                }
 
-                // turn bookie to read only during shutting down process
-                log.info("Turning bookie to read only during shut down");
-                stateManager.forceToReadOnly();
-
+                // A failed constructor may not have created all of these resources.
                 // Shutdown Sync thread
-                syncThread.shutdown();
+                if (syncThread != null) {
+                    interrupted |= shutdownResource("sync thread", syncThread::shutdown);
+                    // A failed final-flush submission must not leave a worker using storage
+                    // while the following cleanup stages dispose of it.
+                    interrupted |= shutdownResource("sync executor", () -> {
+                        syncThread.executor.shutdown();
+                        while (!syncThread.executor.awaitTermination(5, TimeUnit.MINUTES)) {
+                            log.info("Waiting for SyncThread executor to terminate");
+                        }
+                    });
+                }
 
                 // Shutdown journals
+                if (journalStartResult != null && Thread.currentThread() != bookieThread) {
+                    // The startup worker may be in Runtime.exit() waiting for this shutdown hook.
+                    interrupted |= shutdownResource("journal startup", journalStartResult::get);
+                }
                 for (Journal journal : journals) {
-                    journal.shutdown();
+                    interrupted |= shutdownResource("journal", journal::shutdown);
                 }
 
                 // Shutdown the EntryLogger which has the GarbageCollector Thread running
-                ledgerStorage.shutdown();
+                if (ledgerStorage != null) {
+                    interrupted |= shutdownResource("ledger storage", ledgerStorage::shutdown);
+                }
 
                 //Shutdown disk checker
-                dirsMonitor.shutdown();
+                if (dirsMonitor != null) {
+                    interrupted |= shutdownResource("directory monitor", dirsMonitor::shutdown);
+                }
             }
-        } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            log.error().exception(ie).log("Interrupted during shutting down bookie");
-        } catch (Exception e) {
-            log.error().exception(e).log("Got Exception while trying to shutdown Bookie");
+        } catch (RuntimeException | Error e) {
+            if (shutdownOwner) {
+                failure = e;
+                recordShutdownFailure();
+            }
             throw e;
         } finally {
-            lock.unlock();
-            // setting running to false here, so watch thread
-            // in bookie server know it only after bookie shut down
-            stateManager.close();
+            try {
+                if (shutdownOwner) {
+                    interrupted |= finishShutdown(failure);
+                }
+            } finally {
+                lock.unlock();
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
-        return this.exitCode;
+        return getExitCode();
+    }
+
+    private boolean finishShutdown(Throwable failure) {
+        boolean interrupted = Thread.interrupted();
+        try {
+            return interrupted | (stateManager != null && shutdownResource("state manager", stateManager::close));
+        } catch (RuntimeException | Error e) {
+            recordShutdownFailure();
+            if (failure == null) {
+                throw e;
+            }
+            if (failure != e) {
+                failure.addSuppressed(e);
+            }
+            return interrupted | Thread.interrupted();
+        } finally {
+            // Wake waiters after cleanup has either completed or failed.
+            shutdownFinished.countDown();
+        }
+    }
+
+    @FunctionalInterface
+    private interface ShutdownAction {
+        void run() throws Exception;
+    }
+
+    private boolean shutdownResource(String resource, ShutdownAction action) {
+        boolean interrupted = false;
+        while (true) {
+            try {
+                action.run();
+                return interrupted | Thread.interrupted();
+            } catch (InterruptedException e) {
+                interrupted = true;
+                Thread.interrupted();
+            } catch (Exception e) {
+                recordShutdownFailure();
+                log.error().exception(e).attr("resource", resource).log("Failed to shut down bookie resource");
+                return interrupted | Thread.interrupted();
+            } catch (Error e) {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                throw e;
+            }
+        }
+    }
+
+    private void recordShutdownFailure() {
+        if (this.exitCode == ExitCode.OK) {
+            ShutdownRequest request = shutdownRequest.get();
+            this.exitCode = request != null && request.exitCode != ExitCode.OK
+                    ? request.exitCode : ExitCode.BOOKIE_EXCEPTION;
+        }
+    }
+
+    private void checkAcceptingWrites() throws IOException {
+        if (shutdownRequest.get() != null || shutdownStarted.get()) {
+            throw new IOException("Bookie is shutting down");
+        }
     }
 
     /**
@@ -1027,12 +1323,16 @@ public class BookieImpl implements Bookie {
         boolean success = false;
         int entrySize = 0;
         try {
+            checkAcceptingWrites();
             LedgerDescriptor handle = getLedgerForEntry(entry, masterKey);
             synchronized (handle) {
                 entrySize = entry.readableBytes();
                 addEntryInternal(handle, entry, false /* ackBeforeSync */, cb, ctx, masterKey);
             }
             success = true;
+        } catch (EntryLogWriteException e) {
+            triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+            throw e;
         } catch (NoWritableLedgerDirException e) {
             stateManager.transitionToReadOnlyMode();
             throw new IOException(e);
@@ -1115,6 +1415,7 @@ public class BookieImpl implements Bookie {
         boolean success = false;
         int entrySize = 0;
         try {
+            checkAcceptingWrites();
             LedgerDescriptor handle = getLedgerForEntry(entry, masterKey);
             synchronized (handle) {
                 if (handle.isFenced()) {
@@ -1125,6 +1426,9 @@ public class BookieImpl implements Bookie {
                 addEntryInternal(handle, entry, ackBeforeSync, cb, ctx, masterKey);
             }
             success = true;
+        } catch (EntryLogWriteException e) {
+            triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
+            throw e;
         } catch (NoWritableLedgerDirException e) {
             stateManager.transitionToReadOnlyMode();
             throw new IOException(e);
@@ -1315,6 +1619,10 @@ public class BookieImpl implements Bookie {
      * @return {@link ExitCode}
      */
     public int getExitCode() {
+        ShutdownRequest request = shutdownRequest.get();
+        if (request != null && exitCode == ExitCode.OK) {
+            return request.exitCode;
+        }
         return exitCode;
     }
 

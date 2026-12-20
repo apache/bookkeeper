@@ -69,11 +69,13 @@ public class BookieServer {
     final ServerConfiguration conf;
     BookieNettyServer nettyServer;
     private volatile boolean running = false;
+    private boolean shutdownComplete = false;
+    private volatile boolean startupRegistered = false;
     private final Bookie bookie;
     DeathWatcher deathWatcher;
     UncleanShutdownDetection uncleanShutdownDetection;
 
-    int exitCode = ExitCode.OK;
+    volatile int exitCode = ExitCode.OK;
 
     // request processor
     private final RequestProcessor requestProcessor;
@@ -149,6 +151,7 @@ public class BookieServer {
         }
 
         this.uncleanShutdownDetection.registerStartUp();
+        startupRegistered = true;
         this.nettyServer.start();
 
         running = true;
@@ -200,13 +203,16 @@ public class BookieServer {
     public synchronized void shutdown() {
         log.info("Shutting down BookieServer");
         this.nettyServer.shutdown();
-        if (!running) {
+        if (shutdownComplete) {
             return;
         }
         this.requestProcessor.close();
         exitCode = bookie.shutdown();
-        uncleanShutdownDetection.registerCleanShutdown();
+        if (startupRegistered && exitCode == ExitCode.OK && bookie.getExitCode() == ExitCode.OK) {
+            uncleanShutdownDetection.registerCleanShutdown();
+        }
         running = false;
+        shutdownComplete = true;
     }
 
     /**

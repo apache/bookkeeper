@@ -115,7 +115,7 @@ public class WriteCache implements Closeable {
         cacheSegments[segmentsCount - 1] = Unpooled.directBuffer(lastSegmentSize, lastSegmentSize);
     }
 
-    public void clear() {
+    public synchronized void clear() {
         cacheSize.set(0L);
         cacheOffset.set(0L);
         cacheCount.reset();
@@ -215,6 +215,14 @@ public class WriteCache implements Closeable {
 
     public void deleteLedger(long ledgerId) {
         deletedLedgers.add(ledgerId);
+    }
+
+    synchronized void deleteLedgerFromFlushingCache(long ledgerId) {
+        // An empty cache has already been drained. Do not carry its deletion
+        // marker into the next generation when the cache is reused.
+        if (!isEmpty()) {
+            deleteLedger(ledgerId);
+        }
     }
 
     public void forEach(EntryConsumer consumer) throws IOException {
