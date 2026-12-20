@@ -40,12 +40,12 @@ import org.junit.jupiter.api.io.TempDir;
  * Guards apache/bookkeeper#4984: every test class of this module that is meant to run on its own must
  * have a file name that Maven Surefire discovers with its default include patterns. Surefire scans the
  * test classes for file names matching one of {@code Test*}, {@code *Test}, {@code *Tests} or
- * {@code *TestCase}; a concrete test class with any other name is silently never executed by
- * {@code mvn test}, no matter which superclass it extends.
+ * {@code *TestCase}; Surefire skips other names during default discovery regardless of the superclass.
  *
- * <p>A test source is meant to run on its own when it declares a JUnit test method, the class is not
+ * <p>This check assumes a test source runs on its own when it declares a JUnit test method, the class is not
  * abstract (abstract bases are executed through their concrete subclasses) and no other test source
- * references it in code. This heuristic skips programmatically run fixtures like
+ * references it in code. The scan ignores comments and string literals, so it can flag fixtures
+ * loaded only by name through reflection. It skips fixtures referenced directly, such as
  * {@link SleepingJupiterClusterFixture}, which is only executed through the JUnit Platform engine API by
  * {@link BookKeeperClusterTestCaseTimeoutTest}.
  */
@@ -62,10 +62,9 @@ public class SurefireTestDiscoveryTest {
     public void testEveryStandaloneTestClassMatchesSurefireDefaultIncludes() throws IOException {
         List<String> undiscovered = findUndiscoveredTests(findTestSourceRoot());
         assertTrue(undiscovered.isEmpty(),
-                "These test classes never run under 'mvn test': their file names match none of Surefire's "
-                        + "default include patterns (Test*, *Test, *Tests, *TestCase) and no other test source "
-                        + "references them, so nothing executes them: " + undiscovered
-                        + ". Rename them to match one of the patterns, see apache/bookkeeper#4984.");
+                "Surefire's default include patterns (Test*, *Test, *Tests, *TestCase) miss these classes: "
+                        + undiscovered + ". Check for indirect execution such as reflection. "
+                        + "Rename standalone tests to match a pattern (see apache/bookkeeper#4984).");
     }
 
     @Test
