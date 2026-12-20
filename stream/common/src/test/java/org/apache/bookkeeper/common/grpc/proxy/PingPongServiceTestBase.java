@@ -32,15 +32,16 @@ import io.grpc.util.MutableHandlerRegistry;
 import java.util.Iterator;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.IntStream;
-import lombok.Data;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
-import org.apache.bookkeeper.common.util.ExceptionalFunction;
 import org.apache.bookkeeper.tests.rpc.PingPongService;
 import org.bookkeeper.tests.proto.rpc.PingPongServiceGrpc;
 import org.bookkeeper.tests.proto.rpc.PingPongServiceGrpc.PingPongServiceBlockingStub;
@@ -262,80 +263,40 @@ public abstract class PingPongServiceTestBase {
         assertEquals(numPings, count);
     }
 
-    @Data
-    static class Runner implements Runnable {
-
-        private final CountDownLatch startLatch;
-        private final CountDownLatch doneLatch;
-        private final AtomicReference<Exception> exceptionHolder;
-        private final ExceptionalFunction<Void, Void> func;
-
-        @Override
-        public void run() {
-            try {
-                startLatch.await();
-            } catch (InterruptedException e) {
-            }
-            int numIters = ThreadLocalRandom.current().nextInt(10, 100);
-            IntStream.of(numIters).forEach(idx -> {
-                if (null != exceptionHolder.get()) {
-                    // break if exception occurs
-                    return;
-                }
-                try {
-                    func.apply(null);
-                } catch (Exception e) {
-                    exceptionHolder.set(e);
-                    doneLatch.countDown();
-                }
-            });
-            if (null == exceptionHolder.get()) {
-                doneLatch.countDown();
-            }
-        }
+    @FunctionalInterface
+    private interface RpcTest {
+        void run() throws Exception;
     }
 
     @Test
-    public void testMixed() throws Exception {
-        int numTypes = 4;
+    public void testMixed() throws Throwable {
+        RpcTest[] tests = {this::testUnary, this::testClientStreaming, this::testServerStreaming,
+                this::testBidiStreaming};
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(tests.length);
+        try {
+            ExecutorCompletionService<Void> completed = new ExecutorCompletionService<>(executor);
+            for (RpcTest test : tests) {
+                completed.submit(() -> {
+                    start.await();
+                    test.run();
+                    return null;
+                });
+            }
 
-        final CountDownLatch startLatch = new CountDownLatch(1);
-        final CountDownLatch doneLatch = new CountDownLatch(numTypes);
-        final AtomicReference<Exception> exception = new AtomicReference<>();
-
-        ExecutorService executor = Executors.newFixedThreadPool(numTypes);
-        // start unmary test
-        executor.submit(new Runner(startLatch, doneLatch, exception, ignored -> {
-            testUnary();
-            return null;
-        }));
-
-        // start client streaming tests
-        executor.submit(new Runner(startLatch, doneLatch, exception, ignored -> {
-            testClientStreaming();
-            return null;
-        }));
-
-        // start server streaming tests
-        executor.submit(new Runner(startLatch, doneLatch, exception, ignored -> {
-            testServerStreaming();
-            return null;
-        }));
-
-        // start bidi streaming tests
-        executor.submit(new Runner(startLatch, doneLatch, exception, ignored -> {
-            testBidiStreaming();
-            return null;
-        }));
-
-        // start the tests
-        startLatch.countDown();
-
-        // wait for tests to complete
-        doneLatch.await();
-
-        // make sure all succeed
-        assertNull("Exception found : " + exception.get(), exception.get());
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            start.countDown();
+            for (int i = 0; i < tests.length; i++) {
+                Future<Void> result = completed.poll(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                if (result == null) {
+                    throw new TimeoutException("Timed out waiting for mixed RPC tests");
+                }
+                result.get();
+            }
+        } catch (ExecutionException e) {
+            throw e.getCause();
+        } finally {
+            executor.shutdownNow();
+        }
     }
-
 }
