@@ -14,8 +14,8 @@
 
 package org.apache.bookkeeper.stream.server.grpc;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import io.grpc.util.MutableHandlerRegistry;
@@ -24,27 +24,23 @@ import org.apache.bookkeeper.stream.server.StorageServer;
 import org.apache.bookkeeper.stream.server.conf.StorageServerConfiguration;
 import org.apache.bookkeeper.stream.storage.impl.StorageContainerStoreImpl;
 import org.apache.commons.configuration2.CompositeConfiguration;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test of {@link GrpcServer}.
  */
 public class TestGrpcServer {
 
-    @Rule
-    public TestName name = new TestName();
-
     private final CompositeConfiguration compConf = new CompositeConfiguration();
 
     @Test
-    public void testCreateLocalServer() {
+    public void testCreateLocalServer(TestInfo testInfo) {
         GrpcServer server = new GrpcServer(
             mock(StorageContainerStoreImpl.class),
             StorageServerConfiguration.of(compConf),
             null,
-            name.getMethodName(),
+            testInfo.getTestMethod().get().getName(),
             new MutableHandlerRegistry(),
             NullStatsLogger.INSTANCE);
         server.start();
