@@ -20,10 +20,10 @@
  */
 package org.apache.bookkeeper.common.util.affinity.impl;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.google.common.collect.Sets;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for {@link IsolatedProcessors}.

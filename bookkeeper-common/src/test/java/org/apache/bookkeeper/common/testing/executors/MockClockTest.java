@@ -18,11 +18,11 @@
  */
 package org.apache.bookkeeper.common.testing.executors;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Duration;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test {@link MockClock}.
@@ -31,7 +31,7 @@ public class MockClockTest {
 
     private MockClock clock;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.clock = new MockClock();
     }

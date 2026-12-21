@@ -25,4 +25,17 @@ import java.util.function.Consumer;
  */
 public interface ByteBufAllocatorWithOomHandler extends ByteBufAllocator {
     void setOomHandler(Consumer<OutOfMemoryError> handler);
+
+    /**
+     * Returns the cumulative number of direct buffer allocation failures that were recovered by allocating a heap
+     * buffer instead.
+     *
+     * <p>The count increases only when the fallback heap allocation succeeds. Implementations that do not track this
+     * statistic return {@code 0}.
+     *
+     * @return the number of successful direct-to-heap fallbacks since this allocator was created
+     */
+    default long getHeapFallbackCount() {
+        return 0;
+    }
 }

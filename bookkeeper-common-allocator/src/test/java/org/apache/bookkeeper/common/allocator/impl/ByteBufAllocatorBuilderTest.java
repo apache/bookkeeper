@@ -17,10 +17,10 @@
  */
 package org.apache.bookkeeper.common.allocator.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -34,10 +34,11 @@ import io.netty.util.ReferenceCountUtil;
 import java.lang.reflect.Constructor;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.bookkeeper.common.allocator.ByteBufAllocatorBuilder;
+import org.apache.bookkeeper.common.allocator.ByteBufAllocatorWithOomHandler;
 import org.apache.bookkeeper.common.allocator.OutOfMemoryPolicy;
 import org.apache.bookkeeper.common.allocator.PoolingPolicy;
 import org.apache.bookkeeper.common.util.ShutdownUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -91,7 +92,7 @@ public class ByteBufAllocatorBuilderTest {
         assertEquals(outOfDirectMemException, receivedException.get());
     }
 
-    @Test()
+    @Test
     public void testOomExit() {
         ByteBufAllocator baseAlloc = mock(ByteBufAllocator.class);
         when(baseAlloc.directBuffer(anyInt(), anyInt())).thenThrow(outOfDirectMemException);
@@ -122,7 +123,7 @@ public class ByteBufAllocatorBuilderTest {
 
         AtomicReference<OutOfMemoryError> receivedException = new AtomicReference<>();
 
-        ByteBufAllocator alloc = ByteBufAllocatorBuilder.create()
+        ByteBufAllocatorWithOomHandler alloc = ByteBufAllocatorBuilder.create()
                 .pooledAllocator(baseAlloc)
                 .unpooledAllocator(UnpooledByteBufAllocator.DEFAULT)
                 .outOfMemoryPolicy(OutOfMemoryPolicy.FallbackToHeap)
@@ -131,9 +132,13 @@ public class ByteBufAllocatorBuilderTest {
                 })
                 .build();
 
+        assertEquals(0, alloc.getHeapFallbackCount());
+
         // Should not throw exception
         ByteBuf buf = alloc.buffer();
         assertEquals(UnpooledByteBufAllocator.DEFAULT, buf.alloc());
+        assertEquals(1, alloc.getHeapFallbackCount());
+        ReferenceCountUtil.release(buf);
 
         // No notification should have been triggered
         assertEquals(null, receivedException.get());
@@ -150,7 +155,7 @@ public class ByteBufAllocatorBuilderTest {
 
         AtomicReference<OutOfMemoryError> receivedException = new AtomicReference<>();
 
-        ByteBufAllocator alloc = ByteBufAllocatorBuilder.create()
+        ByteBufAllocatorWithOomHandler alloc = ByteBufAllocatorBuilder.create()
                 .pooledAllocator(baseAlloc)
                 .unpooledAllocator(heapAlloc)
                 .outOfMemoryPolicy(OutOfMemoryPolicy.FallbackToHeap)
@@ -159,6 +164,7 @@ public class ByteBufAllocatorBuilderTest {
                 })
                 .build();
 
+        assertEquals(0, alloc.getHeapFallbackCount());
         try {
             alloc.buffer();
             fail("Should have thrown exception");
@@ -169,6 +175,7 @@ public class ByteBufAllocatorBuilderTest {
 
         // Ensure the notification was triggered even when exception is thrown
         assertEquals(noHeapError, receivedException.get());
+        assertEquals(0, alloc.getHeapFallbackCount());
     }
 
     @Test

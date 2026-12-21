@@ -15,7 +15,7 @@
  ******************************************************************************/
 package com.scurrilous.circe.impl;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -23,8 +23,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.nio.ByteBuffer;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 @SuppressWarnings("javadoc")
@@ -32,7 +32,7 @@ public class AbstractStatelessLongHashTest {
 
     private AbstractStatelessLongHash hash;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.hash = mock(AbstractStatelessLongHash.class, Mockito.CALLS_REAL_METHODS);
     }

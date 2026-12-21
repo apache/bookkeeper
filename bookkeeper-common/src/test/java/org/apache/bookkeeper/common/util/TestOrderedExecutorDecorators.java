@@ -21,10 +21,10 @@
 
 package org.apache.bookkeeper.common.util;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItem;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -41,9 +41,9 @@ import org.apache.logging.log4j.ThreadContext;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.NullAppender;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test that decorators applied by OrderedExecutor/Scheduler are correctly applied.
@@ -59,7 +59,7 @@ public class TestOrderedExecutorDecorators {
         return String.format("[%s:%s] %s", MDC_KEY, mdc, message);
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         ThreadContext.clearMap();
         LoggerContext lc = (LoggerContext) org.apache.logging.log4j.LogManager.getContext(false);
@@ -76,7 +76,7 @@ public class TestOrderedExecutorDecorators {
                 })).when(mockAppender).append(any());
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         LoggerContext lc = (LoggerContext) org.apache.logging.log4j.LogManager.getContext(false);
         lc.getRootLogger().removeAppender(lc.getConfiguration().getAppender(mockAppender.getName()));

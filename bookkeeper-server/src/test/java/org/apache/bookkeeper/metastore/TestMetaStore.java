@@ -21,12 +21,12 @@ import static org.apache.bookkeeper.metastore.MetastoreScannableTable.EMPTY_END_
 import static org.apache.bookkeeper.metastore.MetastoreScannableTable.EMPTY_START_KEY;
 import static org.apache.bookkeeper.metastore.MetastoreTable.ALL_FIELDS;
 import static org.apache.bookkeeper.metastore.MetastoreTable.NON_FIELDS;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.MapDifference;
 import com.google.common.collect.Maps;
@@ -44,9 +44,9 @@ import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.configuration2.CompositeConfiguration;
 import org.apache.commons.configuration2.Configuration;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -198,7 +198,7 @@ public class TestMetaStore {
         return v1.compare(v2) == Version.Occurred.CONCURRENTLY;
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         metastore = MetastoreFactory.createMetaStore(getMetaStoreName());
         Configuration config = getConfiguration();
@@ -211,7 +211,7 @@ public class TestMetaStore {
         clearTable();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         // also clear table after test
         clearTable();
