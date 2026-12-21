@@ -19,10 +19,10 @@
 package org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.fs;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import java.io.File;
@@ -30,11 +30,10 @@ import java.io.OutputStream;
 import java.nio.file.NoSuchFileException;
 import java.util.Collections;
 import java.util.List;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Unit test of {@link FSCheckpointManager}.
@@ -43,29 +42,30 @@ public class FSCheckpointManagerTest {
 
     private static final byte[] TEST_BYTES = "fs-checkpoint-manager".getBytes(UTF_8);
 
-    @Rule
-    public final TemporaryFolder testFolder = new TemporaryFolder();
-    @Rule
-    public final TestName runtime = new TestName();
+    @TempDir
+    File testFolder;
 
+    private String methodName;
     private File rootDir;
     private FSCheckpointManager cm;
 
-    @Before
-    public void setUp() throws Exception {
-        this.rootDir = testFolder.newFolder("checkpoints");
+    @BeforeEach
+    public void setUp(TestInfo testInfo) throws Exception {
+        this.methodName = testInfo.getTestMethod().get().getName();
+        this.rootDir = new File(testFolder, "checkpoints");
+        assertTrue(this.rootDir.mkdir());
         this.cm = new FSCheckpointManager(rootDir);
     }
 
     @Test
     public void testListFilesEmpty() throws Exception {
-        new File(rootDir, runtime.getMethodName()).mkdir();
-        assertTrue(cm.listFiles(runtime.getMethodName()).isEmpty());
+        new File(rootDir, methodName).mkdir();
+        assertTrue(cm.listFiles(methodName).isEmpty());
     }
 
     @Test
     public void testListFilesNotFound() throws Exception {
-        assertTrue(cm.listFiles(runtime.getMethodName()).isEmpty());
+        assertTrue(cm.listFiles(methodName).isEmpty());
     }
 
     @Test
@@ -73,14 +73,14 @@ public class FSCheckpointManagerTest {
         int numFiles = 3;
         List<String> expectedFiles = Lists.newArrayListWithExpectedSize(3);
 
-        File testDir = new File(rootDir, runtime.getMethodName());
+        File testDir = new File(rootDir, methodName);
         testDir.mkdir();
         for (int i = 0; i < numFiles; ++i) {
-            String filename = runtime.getMethodName() + "-" + i;
+            String filename = methodName + "-" + i;
             expectedFiles.add(filename);
             new File(testDir, filename).mkdir();
         }
-        List<String> files = cm.listFiles(runtime.getMethodName());
+        List<String> files = cm.listFiles(methodName);
         Collections.sort(files);
 
         assertEquals(expectedFiles, files);
@@ -88,10 +88,10 @@ public class FSCheckpointManagerTest {
 
     @Test
     public void testFileExists() throws Exception {
-        File testDir = new File(new File(rootDir, runtime.getMethodName()), "test");
+        File testDir = new File(new File(rootDir, methodName), "test");
         testDir.mkdirs();
-        assertTrue(cm.fileExists(runtime.getMethodName() + "/test"));
-        assertFalse(cm.fileExists(runtime.getMethodName() + "/test2"));
+        assertTrue(cm.fileExists(methodName + "/test"));
+        assertFalse(cm.fileExists(methodName + "/test2"));
     }
 
     @Test
@@ -101,8 +101,8 @@ public class FSCheckpointManagerTest {
         File destDir = new File(rootDir, "dest");
         destDir.mkdir();
 
-        String srcFilePath = "src/" + runtime.getMethodName();
-        String destFilePath = "dest/" + runtime.getMethodName();
+        String srcFilePath = "src/" + methodName;
+        String destFilePath = "dest/" + methodName;
         OutputStream os = cm.openOutputStream(srcFilePath);
         os.write(TEST_BYTES);
         os.flush();
@@ -118,8 +118,8 @@ public class FSCheckpointManagerTest {
         File srcDir = new File(rootDir, "src");
         srcDir.mkdir();
 
-        String srcFilePath = "src/" + runtime.getMethodName();
-        String destFilePath = "dest/" + runtime.getMethodName();
+        String srcFilePath = "src/" + methodName;
+        String destFilePath = "dest/" + methodName;
         OutputStream os = cm.openOutputStream(srcFilePath);
         os.write(TEST_BYTES);
         os.flush();

@@ -20,11 +20,11 @@
 package org.apache.bookkeeper.common.conf;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.io.BufferedReader;
@@ -37,7 +37,7 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.common.conf.validators.ClassValidator;
 import org.apache.bookkeeper.common.conf.validators.RangeValidator;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ConfigDef}.

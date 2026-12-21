@@ -21,10 +21,10 @@
 
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.File;
 import java.util.Collections;
@@ -47,7 +47,8 @@ import org.apache.bookkeeper.proto.BookieServer;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.TestUtils;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test BookieStorage with a threshold.
@@ -71,7 +72,7 @@ public class BookieStorageThresholdTest extends BookKeeperClusterTestCase {
         msg = msgSB.toString();
     }
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         // Set up the configuration properties needed.
@@ -206,8 +207,8 @@ public class BookieStorageThresholdTest extends BookKeeperClusterTestCase {
         bkc.deleteLedger(lhs[2].getId());
 
         // validating that LedgerDirsListener are not triggered yet
-        assertTrue("Disk Full shouldn't have been triggered yet", diskFull.getCount() == 1);
-        assertTrue("Disk writable shouldn't have been triggered yet", diskWritable.getCount() == 1);
+        assertTrue(diskFull.getCount() == 1, "Disk Full shouldn't have been triggered yet");
+        assertTrue(diskWritable.getCount() == 1, "Disk writable shouldn't have been triggered yet");
         // set exception injection to true, so that next time when checkDir of DiskChecker (ThresholdTestDiskChecker) is
         // called it will throw DiskOutOfSpaceException
         thresholdTestDiskChecker.setInjectDiskOutOfSpaceException(true);
@@ -218,20 +219,20 @@ public class BookieStorageThresholdTest extends BookKeeperClusterTestCase {
         // called.
         diskFull.await(baseConf.getDiskCheckInterval() + 500, TimeUnit.MILLISECONDS);
         // verifying that diskFull of all LedgerDirsListener are invoked, so countdown of diskFull should come down to 0
-        assertTrue("Disk Full should have been triggered", diskFull.getCount() == 0);
+        assertTrue(diskFull.getCount() == 0, "Disk Full should have been triggered");
         // making sure diskWritable of LedgerDirsListener are not invoked yet
-        assertTrue("Disk writable shouldn't have been triggered yet", diskWritable.getCount() == 1);
+        assertTrue(diskWritable.getCount() == 1, "Disk writable shouldn't have been triggered yet");
         // waiting momentarily, because transition to Readonly mode happens asynchronously when there are no more
         // writableLedgerDirs
         Thread.sleep(500);
-        assertTrue("Bookie should be transitioned to ReadOnly", bookie.isReadOnly());
+        assertTrue(bookie.isReadOnly(), "Bookie should be transitioned to ReadOnly");
         // since we set isForceGCAllowWhenNoSpace to true, when the disk is full (or when all disks are full) it does
         // force GC.
         // Because of getWritableLedgerDirsForNewLog, compaction would be able to create newlog and compact even though
         // there are no writableLedgerDirs
         for (File ledgerDir : bookie.getLedgerDirsManager().getAllLedgerDirs()) {
-            assertFalse("Found entry log file ([0,1,2].log. They should have been compacted" + ledgerDir,
-                    TestUtils.hasLogFiles(ledgerDir.getParentFile(), true, 0, 1, 2));
+            assertFalse(TestUtils.hasLogFiles(ledgerDir.getParentFile(), true, 0, 1, 2),
+                    "Found entry log file ([0,1,2].log. They should have been compacted" + ledgerDir);
         }
 
         try {
@@ -251,14 +252,14 @@ public class BookieStorageThresholdTest extends BookKeeperClusterTestCase {
         diskWritable.await(baseConf.getDiskCheckInterval() + 500, TimeUnit.MILLISECONDS);
         // verifying that diskWritable of all LedgerDirsListener are invoked, so countdown of diskWritable should come
         // down to 0
-        assertTrue("Disk writable should have been triggered", diskWritable.getCount() == 0);
+        assertTrue(diskWritable.getCount() == 0, "Disk writable should have been triggered");
         // waiting momentarily, because transition to ReadWrite mode happens asynchronously when there is new
         // writableLedgerDirectory
         Thread.sleep(500);
-        assertFalse("Bookie should be transitioned to ReadWrite", bookie.isReadOnly());
+        assertFalse(bookie.isReadOnly(), "Bookie should be transitioned to ReadWrite");
     }
 
-    @org.junit.Test
+    @Test
     public void testStopGCOnCorrespondingDiskWhenDiskFull() throws Exception {
         // 1. Create test directories
         File ledgerDir1 = tmpDirs.createNew("ledger", "test1");
@@ -316,39 +317,39 @@ public class BookieStorageThresholdTest extends BookKeeperClusterTestCase {
         });
 
         // 7. Wait for state update (ensure event is triggered)
-        assertTrue("dir1 did not trigger full state", dir1Full.await(30, TimeUnit.SECONDS));
+        assertTrue(dir1Full.await(30, TimeUnit.SECONDS), "dir1 did not trigger full state");
 
         // 8. Verify directory status
         List<File> fullDirs = ledgerDirsManager.getFullFilledLedgerDirs();
         List<File> writableDirs = ledgerDirsManager.getWritableLedgerDirs();
 
-        assertTrue("dir1 should be marked as full", fullDirs.contains(currentDirectories[0]));
-        assertTrue("dir2 should remain writable", writableDirs.contains(currentDirectories[1]));
-        assertEquals("Only 1 writable directory should remain", 1, writableDirs.size());
+        assertTrue(fullDirs.contains(currentDirectories[0]), "dir1 should be marked as full");
+        assertTrue(writableDirs.contains(currentDirectories[1]), "dir2 should remain writable");
+        assertEquals(1, writableDirs.size(), "Only 1 writable directory should remain");
 
         // 9. Verify GC status
         ((DbLedgerStorage) bookieImpl.ledgerStorage).getLedgerStorageList().forEach(storage -> {
             if (Objects.equals(storage.getLedgerBaseDir(), currentDirectories[0].getPath())) {
-                assertTrue("dir1 should suspend minor GC", storage.isMinorGcSuspended());
-                assertTrue("dir1 should suspend major GC", storage.isMajorGcSuspended());
+                assertTrue(storage.isMinorGcSuspended(), "dir1 should suspend minor GC");
+                assertTrue(storage.isMajorGcSuspended(), "dir1 should suspend major GC");
             } else {
-                assertFalse("dir2 should not suspend minor GC", storage.isMinorGcSuspended());
-                assertFalse("dir2 should not suspend major GC", storage.isMajorGcSuspended());
+                assertFalse(storage.isMinorGcSuspended(), "dir2 should not suspend minor GC");
+                assertFalse(storage.isMajorGcSuspended(), "dir2 should not suspend major GC");
             }
         });
 
         // 10. Restore dir1 status
         diskChecker.setUsageMap(currentDirectories[0], 0.5f);  // 50% usage
-        assertTrue("dir1 did not become writable again", dir1Writable.await(3, TimeUnit.SECONDS));
+        assertTrue(dir1Writable.await(3, TimeUnit.SECONDS), "dir1 did not become writable again");
 
         // 11. Verify GC status after recovery
         ((DbLedgerStorage) bookieImpl.ledgerStorage).getLedgerStorageList().forEach(storage -> {
             if (Objects.equals(storage.getLedgerBaseDir(), currentDirectories[0].getPath())) {
-                assertFalse("dir1 should not suspend minor GC", storage.isMinorGcSuspended());
-                assertFalse("dir1 should not suspend major GC", storage.isMajorGcSuspended());
+                assertFalse(storage.isMinorGcSuspended(), "dir1 should not suspend minor GC");
+                assertFalse(storage.isMajorGcSuspended(), "dir1 should not suspend major GC");
             } else {
-                assertFalse("dir2 should not suspend minor GC", storage.isMinorGcSuspended());
-                assertFalse("dir2 should not suspend major GC", storage.isMajorGcSuspended());
+                assertFalse(storage.isMinorGcSuspended(), "dir2 should not suspend minor GC");
+                assertFalse(storage.isMajorGcSuspended(), "dir2 should not suspend major GC");
             }
         });
 

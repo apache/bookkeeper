@@ -21,7 +21,7 @@
 package org.apache.bookkeeper.http.servlet;
 
 import static org.hamcrest.CoreMatchers.containsString;
-import static org.junit.Assert.assertThat;
+import static org.hamcrest.MatcherAssert.assertThat;
 
 import java.io.IOException;
 import java.net.URI;
@@ -31,9 +31,9 @@ import java.util.List;
 import javax.servlet.Servlet;
 import org.apache.bookkeeper.http.NullHttpServiceProvider;
 import org.apache.commons.io.IOUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 /**
  * Test bookie http service servlet.
  **/
@@ -43,7 +43,7 @@ public class TestBookieHttpServiceServlet {
   private String host = "localhost";
   private int port = 8080;
   private BookieServletHttpServer bookieServletHttpServer;
-  @Before
+  @BeforeEach
   public void setUp() throws Exception {
     this.bookieServletHttpServer = new BookieServletHttpServer();
     this.bookieServletHttpServer.initialize(new NullHttpServiceProvider());
@@ -60,7 +60,7 @@ public class TestBookieHttpServiceServlet {
                                                                                   containsString("OK"));
   }
 
-  @After
+  @AfterEach
   public void stop() throws Exception{
     jettyHttpServer.stopServer();
   }

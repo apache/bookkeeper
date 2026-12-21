@@ -20,13 +20,13 @@
  */
 package org.apache.bookkeeper.replication;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -54,7 +54,9 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.zookeeper.ZooKeeper;
 import org.awaitility.Awaitility;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -76,6 +78,7 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         super(6);
     }
 
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -85,6 +88,7 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
             + "/underreplication/auditorelection";
     }
 
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         stopAuditorElectors();
@@ -119,8 +123,9 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         // grace period for the auditor re-election if any
         BookieServer newAuditor = waitForNewAuditor(auditor);
         assertSame(
-                "Auditor re-election is not happened for auditor failure!",
-                auditor, newAuditor);
+                auditor,
+                newAuditor,
+                "Auditor re-election is not happened for auditor failure!");
     }
 
     /**
@@ -136,8 +141,9 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         shutdownBookie(newAuditor1);
         BookieServer newAuditor2 = waitForNewAuditor(newAuditor1);
         assertNotSame(
-                "Auditor re-election is not happened for auditor failure!",
-                auditor, newAuditor2);
+                auditor,
+                newAuditor2,
+                "Auditor re-election is not happened for auditor failure!");
     }
 
     /**
@@ -148,8 +154,9 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
     public void testBookieClusterRestart() throws Exception {
         BookieServer auditor = verifyAuditor();
         for (AuditorElector auditorElector : auditorElectors.values()) {
-            assertTrue("Auditor elector is not running!", auditorElector
-                    .isRunning());
+            assertTrue(auditorElector
+                    .isRunning(),
+                    "Auditor elector is not running!");
         }
         stopBKCluster();
         stopAuditorElectors();
@@ -158,8 +165,9 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         startAuditorElectors();
         BookieServer newAuditor = waitForNewAuditor(auditor);
         assertNotSame(
-                "Auditor re-election is not happened for auditor failure!",
-                auditor, newAuditor);
+                auditor,
+                newAuditor,
+                "Auditor re-election is not happened for auditor failure!");
     }
 
     /**
@@ -173,16 +181,18 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         // waiting for new auditor
         BookieServer newAuditor = waitForNewAuditor(auditor);
         assertNotSame(
-                "Auditor re-election is not happened for auditor failure!",
-                auditor, newAuditor);
+                auditor,
+                newAuditor,
+                "Auditor re-election is not happened for auditor failure!");
 
         List<String> children = zkc.getChildren(electionPath, false);
         for (String child : children) {
             byte[] data = zkc.getData(electionPath + '/' + child, false, null);
             String bookieIP = new String(data);
             String addr = auditor.getBookieId().toString();
-            assertFalse("AuditorElection cleanup fails", bookieIP
-                    .contains(addr));
+            assertFalse(bookieIP
+                    .contains(addr),
+                    "AuditorElection cleanup fails");
         }
     }
 
@@ -207,8 +217,8 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         // well below the 10 seconds shutdown() gives the election before interrupting it
         shutdown.get(5, TimeUnit.SECONDS);
 
-        assertFalse("Vote of the stopped elector is still there", hasVote(addr));
-        assertSame("Auditor changed", auditor, verifyAuditor());
+        assertFalse(hasVote(addr), "Vote of the stopped elector is still there");
+        assertSame(auditor, verifyAuditor(), "Auditor changed");
     }
 
     /**
@@ -234,9 +244,9 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
             election.get(5, TimeUnit.SECONDS);
             fail("A closed candidate became the auditor");
         } catch (ExecutionException e) {
-            assertTrue("Unexpected failure: " + e.getCause(), e.getCause() instanceof IllegalStateException);
+            assertTrue(e.getCause() instanceof IllegalStateException, "Unexpected failure: " + e.getCause());
         }
-        assertFalse("Vote of the closed candidate is still there", hasVote(candidate));
+        assertFalse(hasVote(candidate), "Vote of the closed candidate is still there");
     }
 
     /**
@@ -273,10 +283,10 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
             election.get(5, TimeUnit.SECONDS);
             fail("A closed candidate became the auditor");
         } catch (ExecutionException e) {
-            assertTrue("Unexpected failure: " + e.getCause(), e.getCause() instanceof IllegalStateException);
+            assertTrue(e.getCause() instanceof IllegalStateException, "Unexpected failure: " + e.getCause());
         }
-        assertFalse("A closed candidate published itself as the auditor",
-                new String(zkc.getData(electionPath, false, null)).contains(candidate));
+        assertFalse(new String(zkc.getData(electionPath, false, null)).contains(candidate),
+                "A closed candidate published itself as the auditor");
     }
 
     /**
@@ -301,9 +311,9 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
             }
         }).start();
         Throwable failure = shutdown.get(30, TimeUnit.SECONDS);
-        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
+        assertTrue(failure instanceof InterruptedException, "Unexpected result: " + failure);
 
-        assertFalse("Auditor still running", auditor.isRunning());
+        assertFalse(auditor.isRunning(), "Auditor still running");
         Awaitility.await().until(() -> !hasVote(addr));
     }
 
@@ -321,8 +331,8 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         Awaitility.await().until(() -> hasVote(candidate));
 
         Throwable failure = shutdownInterrupted(follower);
-        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
-        assertFalse("Vote of the interrupted elector is still there", hasVote(candidate));
+        assertTrue(failure instanceof InterruptedException, "Unexpected result: " + failure);
+        assertFalse(hasVote(candidate), "Vote of the interrupted elector is still there");
     }
 
     /**
@@ -339,8 +349,8 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         Awaitility.await().until(() -> elector.getAuditor() != null);
 
         Throwable failure = shutdownInterrupted(elector);
-        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
-        assertFalse("Vote of the interrupted auditor elector is still there", hasVote(addr));
+        assertTrue(failure instanceof InterruptedException, "Unexpected result: " + failure);
+        assertFalse(hasVote(addr), "Vote of the interrupted auditor elector is still there");
     }
 
     /**
@@ -379,9 +389,9 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         assertTrue(electing.await(10, TimeUnit.SECONDS));
 
         Throwable failure = shutdownInterrupted(elector);
-        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
-        assertTrue("The shutdown interrupted the election before it deleted its vote",
-                voteDeleted.get(5, TimeUnit.SECONDS));
+        assertTrue(failure instanceof InterruptedException, "Unexpected result: " + failure);
+        assertTrue(voteDeleted.get(5, TimeUnit.SECONDS),
+                "The shutdown interrupted the election before it deleted its vote");
     }
 
     /**
@@ -432,7 +442,7 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
             shutdownThread.interrupt();
 
             Throwable failure = shutdown.get(5, TimeUnit.SECONDS);
-            assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
+            assertTrue(failure instanceof InterruptedException, "Unexpected result: " + failure);
             // well below the 10 seconds after which shutdown() interrupts the close anyway
             closeInterrupted.get(5, TimeUnit.SECONDS);
         } finally {
@@ -511,12 +521,12 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         }
 
         Throwable failure = shutdown.get(30, TimeUnit.SECONDS);
-        assertTrue("Unexpected result: " + failure, failure instanceof InterruptedException);
-        assertFalse("The second interrupt came after the shutdown stopped waiting for the election",
-                electionInterrupted.get(5, TimeUnit.SECONDS));
-        assertFalse("The client was closed with the interrupt flag set",
-                interruptedAtClientClose.get(5, TimeUnit.SECONDS));
-        assertTrue("The second interrupt was lost", interruptedAfterShutdown.get(5, TimeUnit.SECONDS));
+        assertTrue(failure instanceof InterruptedException, "Unexpected result: " + failure);
+        assertFalse(electionInterrupted.get(5, TimeUnit.SECONDS),
+                "The second interrupt came after the shutdown stopped waiting for the election");
+        assertFalse(interruptedAtClientClose.get(5, TimeUnit.SECONDS),
+                "The client was closed with the interrupt flag set");
+        assertTrue(interruptedAfterShutdown.get(5, TimeUnit.SECONDS), "The second interrupt was lost");
     }
 
     /**
@@ -544,10 +554,12 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
         // waiting for new auditor to come
         BookieServer newAuditor = waitForNewAuditor(auditor);
         assertNotSame(
-                "Auditor re-election is not happened for auditor failure!",
-                auditor, newAuditor);
-        assertFalse("No relection after old auditor rejoins", auditor
-                .getBookieId().equals(newAuditor.getBookieId()));
+                auditor,
+                newAuditor,
+                "Auditor re-election is not happened for auditor failure!");
+        assertFalse(auditor
+                .getBookieId().equals(newAuditor.getBookieId()),
+                "No relection after old auditor rejoins");
     }
 
     private void startAuditorElector(String addr) throws Exception {
@@ -577,8 +589,10 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
 
     private BookieServer verifyAuditor() throws Exception {
         List<BookieServer> auditors = getAuditorBookie();
-        assertEquals("Multiple Bookies acting as Auditor!", 1, auditors
-                .size());
+        assertEquals(1,
+                auditors
+                .size(),
+                "Multiple Bookies acting as Auditor!");
         if (LOG.isDebugEnabled()) {
             LOG.debug("Bookie running as Auditor:" + auditors.get(0));
         }
@@ -588,7 +602,7 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
     private List<BookieServer> getAuditorBookie() throws Exception {
         List<BookieServer> auditors = new LinkedList<BookieServer>();
         byte[] data = zkc.getData(electionPath, false, null);
-        assertNotNull("Auditor election failed", data);
+        assertNotNull(data, "Auditor election failed");
         for (int i = 0; i < bookieCount(); i++) {
             BookieServer bks = serverByIndex(i);
             if (new String(data).contains(bks.getBookieId() + "")) {
@@ -659,8 +673,8 @@ public class AuditorBookieTest extends BookKeeperClusterTestCase {
             retryCount--;
         }
         assertNotNull(
-                "New Auditor is not reelected after auditor crashes",
-                newAuditor);
+                newAuditor,
+                "New Auditor is not reelected after auditor crashes");
         verifyAuditor();
         return newAuditor;
     }

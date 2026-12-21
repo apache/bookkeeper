@@ -18,13 +18,13 @@
 
 package org.apache.bookkeeper.common.util;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotSame;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.Uninterruptibles;
@@ -46,7 +46,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.Cleanup;
 import org.awaitility.Awaitility;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Unit test for {@link SingleThreadExecutor}.
@@ -356,17 +357,18 @@ public class TestSingleThreadExecutor {
             ste.execute(() -> Uninterruptibles.awaitUninterruptibly(taskCanFinish));
             ste.shutdown();
 
-            assertFalse("Terminated while running a task", ste.awaitTermination(100, TimeUnit.MILLISECONDS));
+            assertFalse(ste.awaitTermination(100, TimeUnit.MILLISECONDS), "Terminated while running a task");
 
             taskCanFinish.countDown();
-            assertTrue("Not terminated", ste.awaitTermination(10, TimeUnit.SECONDS));
+            assertTrue(ste.awaitTermination(10, TimeUnit.SECONDS), "Not terminated");
             assertTrue(ste.isTerminated());
         } finally {
             taskCanFinish.countDown();
         }
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testAwaitTerminationWithTimeoutUnderOneMillisecond() throws Exception {
         SingleThreadExecutor ste = new SingleThreadExecutor(THREAD_FACTORY);
         CountDownLatch taskCanFinish = new CountDownLatch(1);
