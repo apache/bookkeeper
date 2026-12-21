@@ -17,10 +17,11 @@
  */
 package org.apache.distributedlog.util;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -28,7 +29,8 @@ import org.junit.Test;
  */
 public class TestTimeSequencer {
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNonDecreasingId() {
         TimeSequencer sequencer = new TimeSequencer();
         long lastId = System.currentTimeMillis() + 3600000;
@@ -40,8 +42,7 @@ public class TestTimeSequencer {
         long prevId = 15;
         for (int i = 0; i < 10; i++) {
             long newId = sequencer.nextId();
-            assertTrue("id should not decrease",
-                    newId >= prevId);
+            assertTrue(newId >= prevId, "id should not decrease");
             prevId = newId;
         }
     }
