@@ -21,7 +21,8 @@ package org.apache.bookkeeper.clients.utils;
 import static org.apache.bookkeeper.clients.utils.NetUtils.createEndpoint;
 import static org.apache.bookkeeper.clients.utils.NetUtils.parseEndpoint;
 import static org.apache.bookkeeper.clients.utils.NetUtils.parseEndpoints;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.common.collect.Lists;
 import java.net.InetSocketAddress;
@@ -30,7 +31,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.apache.bookkeeper.stream.proto.common.Endpoint;
 import org.apache.commons.lang3.StringUtils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link NetUtils}.
@@ -54,29 +55,29 @@ public class TestNetUtils {
         assertEquals(12345, endpoint.getPort());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testParseInvalidEndpoint1() {
-        parseEndpoint("10.138.10.56");
+        assertThrows(IllegalArgumentException.class, () -> parseEndpoint("10.138.10.56"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testParseInvalidEndpoint2() {
-        parseEndpoint("10.138.10.56:");
+        assertThrows(IllegalArgumentException.class, () -> parseEndpoint("10.138.10.56:"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testParseInvalidEndpoint3() {
-        parseEndpoint("10.138.10.56:123456:123456");
+        assertThrows(IllegalArgumentException.class, () -> parseEndpoint("10.138.10.56:123456:123456"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testParseInvalidEndpointPort() {
-        parseEndpoint("10.138.10.56:abcd");
+        assertThrows(IllegalArgumentException.class, () -> parseEndpoint("10.138.10.56:abcd"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testParseEmptyEndpoints() {
-        parseEndpoint("");
+        assertThrows(IllegalArgumentException.class, () -> parseEndpoint(""));
     }
 
     @Test
