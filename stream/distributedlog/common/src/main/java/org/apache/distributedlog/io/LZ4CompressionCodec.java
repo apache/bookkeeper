@@ -45,6 +45,9 @@ public class LZ4CompressionCodec implements CompressionCodec {
     private static final LZ4Compressor compressor = factory.fastCompressor();
     // Used to decompress when the size of the output is known
     private static final LZ4SafeDecompressor decompressor = factory.safeDecompressor();
+    // An lz4 block can expand each compressed byte into at most 255 bytes (a run of 255-valued
+    // length bytes extends a match by 255 bytes each), so a larger declared size can not be valid.
+    private static final int MAX_EXPANSION_RATIO = 255;
 
     @Override
     public ByteBuf compress(ByteBuf uncompressed, int headerLen) {
@@ -69,11 +72,14 @@ public class LZ4CompressionCodec implements CompressionCodec {
     }
 
     @Override
-    // length parameter is ignored here because of the way the safeDecompressor works.
+    // the declared size is only used to size the output buffer, so it is validated against the
+    // compressed length before allocating.
     public ByteBuf decompress(ByteBuf compressed, int decompressedSize) {
         checkNotNull(compressed);
         checkArgument(compressed.readableBytes() >= 0);
         checkArgument(decompressedSize >= 0);
+        checkArgument((long) decompressedSize <= (long) compressed.readableBytes() * MAX_EXPANSION_RATIO,
+                "Invalid decompressed size %s for %s compressed bytes", decompressedSize, compressed.readableBytes());
 
         ByteBuf uncompressed = PooledByteBufAllocator.DEFAULT.buffer(decompressedSize, decompressedSize);
         ByteBuffer uncompressedNio = uncompressed.nioBuffer(0, decompressedSize);

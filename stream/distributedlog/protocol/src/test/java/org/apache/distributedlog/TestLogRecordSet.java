@@ -22,10 +22,13 @@ import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
 import static org.apache.distributedlog.LogRecordSet.HEADER_LEN;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -62,6 +65,24 @@ public class TestLogRecordSet {
         assertNull("Empty record set should return null",
                 reader.nextRecord());
         reader.release();
+    }
+
+    @Test(timeout = 60000)
+    public void testCorruptedRecordSetWithHugeDeclaredDecompressedSize() throws Exception {
+        ByteBuf buffer = Unpooled.buffer();
+        buffer.writeInt(LogRecordSet.VERSION | Type.LZ4.code());
+        buffer.writeInt(1); // number of records
+        buffer.writeInt(Integer.MAX_VALUE); // declared decompressed length
+        buffer.writeInt(4); // compressed length
+        buffer.writeBytes(new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF});
+
+        LogRecordWithDLSN record = new LogRecordWithDLSN(
+                new DLSN(1L, 0L, 0L),
+                1L,
+                buffer,
+                1L);
+        record.setRecordSet();
+        assertThrows(IOException.class, () -> LogRecordSet.of(record));
     }
 
     @Test(timeout = 60000)
