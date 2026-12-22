@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -73,12 +74,15 @@ import org.apache.commons.cli.ParseException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Unit test for {@link BookieShell}.
  */
+@ExtendWith(MockitoExtension.class)
 public class BookieShellTest {
 
     private ClientConfiguration clientConf;
@@ -104,7 +108,7 @@ public class BookieShellTest {
         listBookiesCommandflagsMockedStatic.when(() -> ListBookiesCommand.Flags.newFlags())
                 .thenReturn(mockListBookiesFlags);
         this.mockListBookiesCommand = spy(new ListBookiesCommand());
-        doReturn(true).when(mockListBookiesCommand)
+        lenient().doReturn(true).when(mockListBookiesCommand)
                 .apply(any(ServerConfiguration.class), any(ListBookiesCommand.Flags.class));
         listBookiesCommandMockedStatic = mockStatic(ListBookiesCommand.class);
         listBookiesCommandMockedStatic.when(() -> ListBookiesCommand.newListBookiesCommand(mockListBookiesFlags))
@@ -118,7 +122,7 @@ public class BookieShellTest {
                 .thenReturn(admin);
         this.clientConf = new ClientConfiguration();
         this.clientConf.setMetadataServiceUri("zk://127.0.0.1/path/to/ledgers");
-        when(admin.getConf()).thenReturn(this.clientConf);
+        lenient().when(admin.getConf()).thenReturn(this.clientConf);
         this.rm = mock(RegistrationManager.class);
         this.cookie = Cookie.newBuilder()
             .setBookieId("127.0.0.1:3181")
@@ -128,7 +132,7 @@ public class BookieShellTest {
             .setLayoutVersion(Cookie.CURRENT_COOKIE_LAYOUT_VERSION)
             .build();
         this.version = new LongVersion(1L);
-        when(rm.readCookie(any(BookieId.class)))
+        lenient().when(rm.readCookie(any(BookieId.class)))
             .thenReturn(new Versioned<>(cookie.toString().getBytes(UTF_8), version));
 
         metadataDriversMockedStatic = mockStatic(MetadataDrivers.class);

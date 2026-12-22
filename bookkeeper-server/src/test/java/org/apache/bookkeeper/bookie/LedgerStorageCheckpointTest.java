@@ -26,6 +26,7 @@ import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import io.netty.buffer.PooledByteBufAllocator;
 import java.io.File;
@@ -65,13 +66,17 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.quality.Strictness;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * LedgerStorageCheckpointTest.
  */
+@ExtendWith(MockitoExtension.class)
 public class LedgerStorageCheckpointTest {
     private static final Logger LOG = LoggerFactory
             .getLogger(LedgerStorageCheckpointTest.class);
@@ -102,7 +107,8 @@ public class LedgerStorageCheckpointTest {
         }
 
         sortedLedgerStorageMockedStatic = mockStatic(SortedLedgerStorage.class);
-        ScheduledExecutorService scheduledExecutorService = mock(ScheduledExecutorService.class);
+        ScheduledExecutorService scheduledExecutorService =
+                mock(ScheduledExecutorService.class, withSettings().strictness(Strictness.LENIENT));
         executorController = new MockExecutorController()
                 .controlSubmit(scheduledExecutorService)
                 .controlExecute(scheduledExecutorService)

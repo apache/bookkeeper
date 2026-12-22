@@ -53,14 +53,17 @@ import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.WriteCallback;
 import org.apache.bookkeeper.stats.Counter;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.invocation.InvocationOnMock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 
 /**
  * Test the bookie journal.
  */
 @Slf4j
+@ExtendWith(MockitoExtension.class)
 public class BookieJournalForceTest {
 
     private static final ByteBuf DATA = Unpooled.wrappedBuffer(new byte[]{});

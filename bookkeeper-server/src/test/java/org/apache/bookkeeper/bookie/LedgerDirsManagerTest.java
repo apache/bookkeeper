@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.withSettings;
 
 import java.io.File;
 import java.io.IOException;
@@ -53,11 +54,15 @@ import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.quality.Strictness;
 
 /**
  * Test LedgerDirsManager.
  */
+@ExtendWith(MockitoExtension.class)
 public class LedgerDirsManagerTest {
 
     ServerConfiguration conf;
@@ -99,7 +104,7 @@ public class LedgerDirsManagerTest {
         conf.setIsForceGCAllowWhenNoSpace(true);
         conf.setMinUsableSizeForEntryLogCreation(Long.MIN_VALUE);
 
-        executor = mock(ScheduledExecutorService.class);
+        executor = mock(ScheduledExecutorService.class, withSettings().strictness(Strictness.LENIENT));
         executorController = new MockExecutorController()
             .controlScheduleAtFixedRate(executor, 10);
         executorsMockedStatic.when(()->Executors.newSingleThreadScheduledExecutor(any())).thenReturn(executor);

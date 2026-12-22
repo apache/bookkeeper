@@ -39,12 +39,15 @@ import org.apache.bookkeeper.common.util.MemoryLimitController;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Test the bookie journal max memory controller.
  */
 @Slf4j
+@ExtendWith(MockitoExtension.class)
 public class BookieJournalMaxMemoryTest {
 
     private static final ByteBuf DATA = Unpooled.wrappedBuffer(new byte[1024 * 1024]);
