@@ -208,6 +208,7 @@ Apache Software License, Version 2.
 - lib/com.fasterxml.jackson.core-jackson-annotations-2.17.1.jar [1]
 - lib/com.fasterxml.jackson.core-jackson-core-2.17.1.jar [2]
 - lib/com.fasterxml.jackson.core-jackson-databind-2.17.1.jar [3]
+- lib/com.github.ben-manes.caffeine-caffeine-3.2.3.jar [64]
 - lib/com.google.guava-guava-32.0.1-jre.jar [4]
 - lib/com.google.guava-failureaccess-1.0.1.jar [4]
 - lib/com.google.guava-listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar [4]
@@ -392,6 +393,7 @@ Apache Software License, Version 2.
 [60] Source available at https://github.com/apache/commons-text/tree/rel/commons-text-1.15.0
 [61] Source available at https://github.com/apache/commons-beanutils/tree/rel/commons-beanutils-1.11.0
 [63] Source available at https://github.com/merlimat/slog/tree/v0.9.9
+[64] Source available at https://github.com/ben-manes/caffeine/tree/v3.2.3
 ------------------------------------------------------------------------------------
 lib/io.netty-netty-codec-base-4.2.15.Final.jar bundles some 3rd party dependencies
 
