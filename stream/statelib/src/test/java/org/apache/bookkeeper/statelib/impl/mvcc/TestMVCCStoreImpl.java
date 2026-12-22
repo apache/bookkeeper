@@ -24,6 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 import java.io.File;
 import java.io.IOException;
@@ -194,6 +198,42 @@ public class TestMVCCStoreImpl {
             ++idx;
         }
         assertEquals(80, idx);
+    }
+
+    @Test
+    public void testRangeAdvancesPastExpiredRecord() throws Exception {
+        class TtlStore extends MVCCStoreImpl<String, String> {
+            void enableTtl() {
+                // Keep both keys in plain RocksDB and exercise expiry in the MVCC scan.
+                ttlSeconds = 60;
+            }
+        }
+        @Cleanup TtlStore ttlStore = new TtlStore();
+        ttlStore.init(spec);
+        ttlStore.enableTtl();
+        ttlStore.put(getKey(0), getValue(0), 1L);
+        ttlStore.put(getKey(1), getValue(1), 1L);
+        @Cleanup RangeOp<String, String> op = ttlStore.getOpFactory().newRange(
+            getKey(0),
+            ttlStore.getOpFactory().optionFactory().newRangeOption()
+                .endKey(getKey(1))
+                .limit(1)
+                .build());
+
+        // Control expiry by decode order so a stalled scan returns the repeated key instead of hanging.
+        MVCCRecord expired = mock(MVCCRecord.class, delegatesTo(MVCCRecord.newRecord()));
+        MVCCRecord live = mock(MVCCRecord.class, delegatesTo(MVCCRecord.newRecord()));
+        doReturn(true).when(expired).expired();
+        doReturn(false).when(live).expired();
+        try (var records = mockStatic(MVCCRecord.class)) {
+            records.when(MVCCRecord::newRecord).thenReturn(expired, live);
+            @Cleanup RangeResult<String, String> result = ttlStore.range(op);
+            assertEquals(Code.OK, result.code());
+            assertEquals(1, result.count());
+            assertEquals(getKey(1), result.kvs().get(0).key());
+            assertEquals(getValue(1), result.kvs().get(0).value());
+            assertFalse(result.more());
+        }
     }
 
     @Test
