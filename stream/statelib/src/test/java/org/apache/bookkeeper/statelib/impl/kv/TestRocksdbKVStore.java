@@ -18,7 +18,9 @@
 
 package org.apache.bookkeeper.statelib.impl.kv;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -28,6 +30,7 @@ import org.apache.bookkeeper.common.coder.StringUtf8Coder;
 import org.apache.bookkeeper.common.kv.KV;
 import org.apache.bookkeeper.statelib.api.StateStoreSpec;
 import org.apache.bookkeeper.statelib.api.exceptions.InvalidStateStoreException;
+import org.apache.bookkeeper.statelib.api.exceptions.StateStoreException;
 import org.apache.bookkeeper.statelib.api.exceptions.StateStoreRuntimeException;
 import org.apache.bookkeeper.statelib.api.kv.KVIterator;
 import org.apache.bookkeeper.statelib.api.kv.KVMulti;
@@ -36,6 +39,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.rocksdb.ColumnFamilyHandle;
 
 /**
  * Unit test of {@link RocksdbKVStore}.
@@ -50,14 +56,19 @@ public class TestRocksdbKVStore {
     public void setUp(TestInfo testInfo) throws Exception {
         String methodName = testInfo.getTestMethod().get().getName();
         tempDir = java.nio.file.Files.createTempDirectory("test").toFile();
-        spec = StateStoreSpec.builder()
+        spec = newSpec(methodName, 0);
+        store = new RocksdbKVStore<>();
+    }
+
+    private StateStoreSpec newSpec(String methodName, int ttlSeconds) {
+        return StateStoreSpec.builder()
             .name(methodName)
             .keyCoder(StringUtf8Coder.of())
             .valCoder(StringUtf8Coder.of())
             .localStateStoreDir(tempDir)
             .stream(methodName)
+            .ttlSeconds(ttlSeconds)
             .build();
-        store = new RocksdbKVStore<>();
     }
 
     @AfterEach
@@ -269,6 +280,38 @@ public class TestRocksdbKVStore {
         store.init(spec);
         store.put("key", "value");
         assertEquals("value", store.get("key"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, default", "3600, default_ttl"})
+    public void testReopenPreservesValueAndRevision(int ttlSeconds, String dataColumnFamily) throws Exception {
+        StateStoreSpec reopenSpec = newSpec(spec.getName(), ttlSeconds);
+        store.init(reopenSpec);
+        ColumnFamilyHandle metaHandle = store.metaCfHandle;
+        ColumnFamilyHandle dataHandle = store.dataCfHandle;
+        ColumnFamilyHandle defaultHandle = store.getDb().getDefaultColumnFamily();
+        assertEquals(".meta", new String(metaHandle.getName(), UTF_8));
+        assertEquals(dataColumnFamily, new String(dataHandle.getName(), UTF_8));
+        store.put("key", "value", 42L);
+        store.close();
+        assertFalse(metaHandle.isOwningHandle());
+        assertFalse(dataHandle.isOwningHandle());
+        assertFalse(defaultHandle.isOwningHandle());
+
+        store = new RocksdbKVStore<>();
+        store.init(reopenSpec);
+        assertEquals("value", store.get("key"));
+        assertEquals(42L, store.getLastRevision());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 3600", "3600, 0"})
+    public void testRejectReopenWithDifferentTtlMode(int originalTtl, int newTtl) throws Exception {
+        store.init(newSpec(spec.getName(), originalTtl));
+        store.close();
+
+        store = new RocksdbKVStore<>();
+        assertThrows(StateStoreException.class, () -> store.init(newSpec(spec.getName(), newTtl)));
     }
 
     private void writeKVs(int numPairs) {

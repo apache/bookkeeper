@@ -116,6 +116,7 @@ public class RocksdbKVStore<K, V> implements KVStore<K, V> {
     // rocksdb state
     protected File dbDir;
     protected RocksDB db;
+    private List<ColumnFamilyHandle> cfHandles = Collections.emptyList();
     protected ColumnFamilyHandle metaCfHandle;
     protected ColumnFamilyHandle dataCfHandle;
 
@@ -352,8 +353,9 @@ public class RocksdbKVStore<K, V> implements KVStore<K, V> {
         this.dbDir = spec.getLocalStateStoreDir();
         Pair<RocksDB, List<ColumnFamilyHandle>> dbPair = openLocalDB(dbDir, dbOpts, cfOpts);
         this.db = dbPair.getLeft();
-        this.metaCfHandle = dbPair.getRight().get(0);
-        this.dataCfHandle = dbPair.getRight().get(1);
+        this.cfHandles = dbPair.getRight();
+        this.metaCfHandle = cfHandles.get(0);
+        this.dataCfHandle = cfHandles.get(1);
     }
 
     protected Pair<RocksDB, List<ColumnFamilyHandle>> openLocalDB(File dir,
@@ -385,29 +387,26 @@ public class RocksdbKVStore<K, V> implements KVStore<K, V> {
                     Paths.get(dbDir.getAbsolutePath()),
                     checkpointPath);
             } else {
-                // For an existing database, ensure we open with a TTL if it was created that way: values in a TTLDB
-                // are prefixed with the ttl, and therefore incompatible with a plain RocksDB.  If the new TTL value
-                // does not match the previous TTL, it will apply to any new or updated keys
-
-                try (Options opts = new org.rocksdb.Options(options, cfOpts)) {
-                    byte[] wanted = haveTtl ? DATA_TTL_CF : DATA_CF;
-                    byte[] other = haveTtl ? DATA_CF : DATA_TTL_CF;
+                // Both formats have a default family. Only TTL stores have default_ttl.
+                try (Options opts = new Options(options, cfOpts)) {
                     List<byte[]> cfNames = RocksDB.listColumnFamilies(opts, dbDir.getAbsolutePath());
-                    if (!cfNames.contains(wanted) && cfNames.contains(other)) {
-                        throw new StateStoreException(String.format("%s: expected %s column family, found %s",
-                                dbDir.getAbsolutePath(), Arrays.toString(wanted), Arrays.toString(other)));
+                    boolean hasTtlData = cfNames.stream().anyMatch(cf -> Arrays.equals(cf, DATA_TTL_CF));
+                    if (!cfNames.isEmpty() && hasTtlData != haveTtl) {
+                        throw new StateStoreException("Cannot " + (haveTtl ? "enable" : "disable")
+                                + " TTL for existing store " + dbDir.getAbsolutePath());
                     }
                 }
             }
 
-            List<ColumnFamilyHandle> cfHandles = Lists.newArrayListWithExpectedSize(2);
+            // Keep metadata and data first. TtlDB also requires the default family, even though it is unused.
+            List<ColumnFamilyHandle> cfHandles = Lists.newArrayListWithExpectedSize(haveTtl ? 3 : 2);
             final RocksDB db = haveTtl
                     ? TtlDB.open(
                         options,
                         dbDir.getAbsolutePath(),
-                        Lists.newArrayList(metaDesc, dataDesc),
+                        Lists.newArrayList(metaDesc, dataDesc, new ColumnFamilyDescriptor(DATA_CF, cfOpts)),
                         cfHandles,
-                        Lists.newArrayList(0, ttlSeconds),
+                        Lists.newArrayList(0, ttlSeconds, 0),
                         false)
                     : RocksDB.open(
                         options,
@@ -432,7 +431,7 @@ public class RocksdbKVStore<K, V> implements KVStore<K, V> {
             return;
         }
         try {
-            db.flush(flushOpts);
+            db.flush(flushOpts, cfHandles);
         } catch (RocksDBException e) {
             throw new StateStoreException("Exception on flushing rocksdb from store " + name, e);
         }
@@ -483,8 +482,7 @@ public class RocksdbKVStore<K, V> implements KVStore<K, V> {
             // flush() already logs this exception.
         }
 
-        RocksUtils.close(metaCfHandle);
-        RocksUtils.close(dataCfHandle);
+        cfHandles.forEach(RocksUtils::close);
         RocksUtils.close(db);
     }
 
