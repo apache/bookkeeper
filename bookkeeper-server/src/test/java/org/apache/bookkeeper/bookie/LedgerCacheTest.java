@@ -24,6 +24,7 @@ package org.apache.bookkeeper.bookie;
 import static org.apache.bookkeeper.bookie.BookieException.Code.OK;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -33,7 +34,9 @@ import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.PrimitiveIterator;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -156,6 +159,89 @@ public class LedgerCacheTest {
             LOG.error("Got IOException.", e);
             fail("Failed to add entry.");
         }
+    }
+
+    /**
+     * Test that the entries iterator returned by LedgerCache#getEntriesIterator
+     * releases every LedgerEntryPage it takes, so that the page use count is back
+     * to its previous value once the iterator has been consumed.
+     * {@link https://github.com/apache/bookkeeper/issues/5035}
+     */
+    @Test
+    public void testGetEntriesIteratorReleasesLedgerEntryPage() throws Exception {
+        final long ledgerId = 1L;
+        byte[] masterKey = "blah".getBytes();
+        ledgerCache.setMasterKey(ledgerId, masterKey);
+        ledgerCache.putEntryOffset(ledgerId, 0, 8);
+        ledgerCache.putEntryOffset(ledgerId, 1, 16);
+        ledgerCache.flushLedger(true);
+
+        // Take the ledger's index page. getLedgerEntryPageFromCache increments the use
+        // count, so release the reference taken here right away; from then on page.inUse()
+        // reports the page's own use state without changing it.
+        LedgerCacheImpl cache = (LedgerCacheImpl) ledgerCache;
+        LedgerEntryPage page =
+            cache.getIndexPageManager().getLedgerEntryPageFromCache(ledgerId, 0L, false);
+        assertNotNull("Ledger should have an index page", page);
+        page.releasePage();
+        assertFalse("Index page should not be in use before the entries iterator runs",
+                    page.inUse());
+
+        // Consume the entries iterator completely
+        PrimitiveIterator.OfLong entriesIterator = ledgerCache.getEntriesIterator(ledgerId);
+        List<Long> entries = new ArrayList<>();
+        while (entriesIterator.hasNext()) {
+            entries.add(entriesIterator.nextLong());
+        }
+        assertEquals(Arrays.asList(0L, 1L), entries);
+
+        assertFalse("LedgerEntryPage use count must be back to 0 after the entries iterator "
+                        + "is fully consumed",
+                    page.inUse());
+    }
+
+    /**
+     * Test that an entries iterator that is abandoned before it is exhausted does not leave any of
+     * the LedgerEntryPages of the ledger in use.
+     * {@link https://github.com/apache/bookkeeper/issues/5035}
+     */
+    @Test
+    public void testAbandonedEntriesIteratorDoesNotPinLedgerEntryPages() throws Exception {
+        final long ledgerId = 1L;
+        byte[] masterKey = "blah".getBytes();
+        ledgerCache.setMasterKey(ledgerId, masterKey);
+        // the second entry lives on the second index page
+        final long secondPageFirstEntry = conf.getPageSize() / LedgerEntryPage.getIndexEntrySize();
+        ledgerCache.putEntryOffset(ledgerId, 0, 8);
+        ledgerCache.putEntryOffset(ledgerId, secondPageFirstEntry, 16);
+        ledgerCache.flushLedger(true);
+
+        IndexInMemPageMgr pageMgr = ((LedgerCacheImpl) ledgerCache).getIndexPageManager();
+        LedgerEntryPage firstPage = pageMgr.getLedgerEntryPageFromCache(ledgerId, 0L, false);
+        assertNotNull("Ledger should have a first index page", firstPage);
+        firstPage.releasePage();
+        LedgerEntryPage secondPage = pageMgr.getLedgerEntryPageFromCache(ledgerId, secondPageFirstEntry, false);
+        assertNotNull("Ledger should have a second index page", secondPage);
+        secondPage.releasePage();
+        assertFalse(firstPage.inUse());
+        assertFalse(secondPage.inUse());
+
+        // read a single entry and abandon the iterator
+        PrimitiveIterator.OfLong entriesIterator = ledgerCache.getEntriesIterator(ledgerId);
+        assertTrue(entriesIterator.hasNext());
+        assertEquals(0L, entriesIterator.nextLong());
+
+        assertFalse("First index page must not be in use by an abandoned entries iterator",
+                    firstPage.inUse());
+        assertFalse("Second index page must not be in use by an abandoned entries iterator",
+                    secondPage.inUse());
+
+        // the abandoned iterator must not have disturbed the entries it still returns
+        assertTrue(entriesIterator.hasNext());
+        assertEquals(secondPageFirstEntry, entriesIterator.nextLong());
+        assertFalse(entriesIterator.hasNext());
+        assertFalse(firstPage.inUse());
+        assertFalse(secondPage.inUse());
     }
 
     @Test
