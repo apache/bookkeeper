@@ -20,8 +20,8 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -35,6 +35,8 @@ import static org.mockito.Mockito.verify;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
@@ -45,25 +47,21 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.WriteCallback;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.invocation.InvocationOnMock;
-import org.mockito.junit.MockitoJUnitRunner;
 import org.mockito.stubbing.Answer;
 
 /**
  * Test the bookie journal PageCache flush interval.
  */
-@RunWith(MockitoJUnitRunner.class)
 @Slf4j
 public class BookieJournalPageCacheFlushTest {
 
     private static final ByteBuf DATA = Unpooled.wrappedBuffer(new byte[]{});
 
-    @Rule
-    public TemporaryFolder tempDir = new TemporaryFolder();
+    @TempDir
+    public Path tempDir;
 
     @SuppressWarnings("unchecked")
     private BatchedArrayBlockingQueue<ForceWriteRequest> enableForceWriteThreadSuspension(
@@ -86,7 +84,7 @@ public class BookieJournalPageCacheFlushTest {
 
     @Test
     public void testAckAfterSyncPageCacheFlush() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
@@ -154,7 +152,7 @@ public class BookieJournalPageCacheFlushTest {
 
     @Test
     public void testAckBeforeSyncPageCacheFlush() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
@@ -219,7 +217,7 @@ public class BookieJournalPageCacheFlushTest {
 
     @Test
     public void testAckBeforeUnSyncPageCacheFlush() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()

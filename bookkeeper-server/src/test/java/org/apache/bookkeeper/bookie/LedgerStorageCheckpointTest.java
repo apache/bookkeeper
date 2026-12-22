@@ -61,28 +61,20 @@ import org.apache.bookkeeper.test.ZooKeeperUtil;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.bookkeeper.util.PortManager;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * LedgerStorageCheckpointTest.
  */
-@RunWith(MockitoJUnitRunner.class)
 public class LedgerStorageCheckpointTest {
     private static final Logger LOG = LoggerFactory
             .getLogger(LedgerStorageCheckpointTest.class);
-
-    @Rule
-    public final TestName runtime = new TestName();
 
     // ZooKeeper related variables
     protected final ZooKeeperUtil zkUtil = new ZooKeeperUtil();
@@ -96,7 +88,7 @@ public class LedgerStorageCheckpointTest {
     private MockedStatic<GarbageCollectorThread> garbageCollectorThreadMockedStatic;
     private MockedStatic<SortedLedgerStorage> sortedLedgerStorageMockedStatic;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         ThreadRegistry.clear();
         LOG.info("Setting up test {}", getClass());
@@ -128,7 +120,7 @@ public class LedgerStorageCheckpointTest {
                 .thenReturn(scheduledExecutorService);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         ThreadRegistry.clear();
         LOG.info("TearDown");
@@ -234,7 +226,7 @@ public class LedgerStorageCheckpointTest {
                 // entrylog per ledger is enabled
                 .setEntryLogPerLedgerEnabled(true)
                 .setLedgerStorageClass(ledgerStorageClassName);
-        Assert.assertEquals("Number of JournalDirs", 1, conf.getJournalDirs().length);
+        Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
         BookieServer server = new BookieServer(
@@ -266,8 +258,8 @@ public class LedgerStorageCheckpointTest {
         File lastMarkFile = new File(ledgerDir, "lastMark");
         // lastMark file should be zero, because checkpoint hasn't happened
         LogMark logMarkFileBeforeCheckpoint = readLastMarkFile(lastMarkFile);
-        Assert.assertEquals("lastMarkFile before checkpoint should be zero", 0,
-                logMarkFileBeforeCheckpoint.compare(new LogMark()));
+        Assertions.assertEquals(0, logMarkFileBeforeCheckpoint.compare(new LogMark()),
+                "lastMarkFile before checkpoint should be zero");
 
         // wait for flushInterval for SyncThread to do next iteration of checkpoint
         executorController.advance(Duration.ofMillis(conf.getFlushInterval()));
@@ -278,27 +270,27 @@ public class LedgerStorageCheckpointTest {
          * entrylogperledger is enabled, then we checkpoint for every
          * flushInterval period
          */
-        Assert.assertTrue("lastMark file must be existing, because checkpoint should have happened",
-                lastMarkFile.exists());
+        Assertions.assertTrue(lastMarkFile.exists(),
+                "lastMark file must be existing, because checkpoint should have happened");
 
         LastLogMark lastLogMarkAfterCheckpoint = ((BookieImpl) server.getBookie()).journals.get(0).getLastLogMark();
         LogMark curMarkAfterCheckpoint = lastLogMarkAfterCheckpoint.getCurMark();
 
         LogMark rolledLogMark = readLastMarkFile(lastMarkFile);
-        Assert.assertNotEquals("rolledLogMark should not be zero, since checkpoint has happened", 0,
-                rolledLogMark.compare(new LogMark()));
+        Assertions.assertNotEquals(0, rolledLogMark.compare(new LogMark()),
+                "rolledLogMark should not be zero, since checkpoint has happened");
         /*
          * Curmark should be equal before and after checkpoint, because we didnt
          * add new entries during this period
          */
-        Assert.assertTrue("Curmark should be equal before and after checkpoint",
-                curMarkAfterCheckpoint.compare(curMarkAfterFirstSetOfAdds) == 0);
+        Assertions.assertTrue(curMarkAfterCheckpoint.compare(curMarkAfterFirstSetOfAdds) == 0,
+                "Curmark should be equal before and after checkpoint");
         /*
          * Curmark after checkpoint should be equal to rolled logmark, because
          * we checkpointed
          */
-        Assert.assertTrue("Curmark after first set of adds should be equal to rolled logmark",
-                curMarkAfterCheckpoint.compare(rolledLogMark) == 0);
+        Assertions.assertTrue(curMarkAfterCheckpoint.compare(rolledLogMark) == 0,
+                "Curmark after first set of adds should be equal to rolled logmark");
 
         // add more ledger/entries
         for (int i = numOfLedgers; i < 2 * numOfLedgers; i++) {
@@ -323,8 +315,8 @@ public class LedgerStorageCheckpointTest {
          * Curmark after checkpoint should be equal to rolled logmark, because
          * we checkpointed
          */
-        Assert.assertTrue("Curmark after second set of adds should be equal to rolled logmark",
-                curMarkAfterSecondSetOfAdds.compare(rolledLogMark) == 0);
+        Assertions.assertTrue(curMarkAfterSecondSetOfAdds.compare(rolledLogMark) == 0,
+                "Curmark after second set of adds should be equal to rolled logmark");
 
         server.shutdown();
         bkClient.close();
@@ -366,7 +358,7 @@ public class LedgerStorageCheckpointTest {
                 .setEntryLogPerLedgerEnabled(entryLogPerLedgerEnabled)
                 .setLedgerStorageClass(InterleavedLedgerStorage.class.getName());
 
-        Assert.assertEquals("Number of JournalDirs", 1, conf.getJournalDirs().length);
+        Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
         BookieServer server = new BookieServer(
@@ -397,13 +389,13 @@ public class LedgerStorageCheckpointTest {
         File lastMarkFile = new File(ledgerDir, "lastMark");
         LogMark rolledLogMark = readLastMarkFile(lastMarkFile);
         if (entryLogPerLedgerEnabled) {
-            Assert.assertEquals(
+            Assertions.assertEquals(0, rolledLogMark.compare(new LogMark()),
                     "rolledLogMark should be zero, since checkpoint"
-                            + "shouldn't have happened when entryLog is rotated",
-                    0, rolledLogMark.compare(new LogMark()));
+                            + "shouldn't have happened when entryLog is rotated");
         } else {
-            Assert.assertNotEquals("rolledLogMark shouldn't be zero, since checkpoint"
-                    + "should have happened when entryLog is rotated", 0, rolledLogMark.compare(new LogMark()));
+            Assertions.assertNotEquals(0, rolledLogMark.compare(new LogMark()),
+                    "rolledLogMark shouldn't be zero, since checkpoint"
+                            + "should have happened when entryLog is rotated");
         }
         bkClient.close();
         server.shutdown();
@@ -448,7 +440,7 @@ public class LedgerStorageCheckpointTest {
                 .setSkipListSizeLimit(1 * 1000 * 1000)
                 .setEntryLogSizeLimit(2 * 1000 * 1000);
 
-        Assert.assertEquals("Number of JournalDirs", 1, conf.getJournalDirs().length);
+        Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
         BookieServer server = new BookieServer(
@@ -477,13 +469,13 @@ public class LedgerStorageCheckpointTest {
         File lastMarkFile = new File(ledgerDir, "lastMark");
         LogMark rolledLogMark = readLastMarkFile(lastMarkFile);
         if (entryLogPerLedgerEnabled) {
-            Assert.assertEquals(
+            Assertions.assertEquals(0, rolledLogMark.compare(new LogMark()),
                     "rolledLogMark should be zero, since checkpoint"
-                            + "shouldn't have happened when entryLog is rotated",
-                    0, rolledLogMark.compare(new LogMark()));
+                            + "shouldn't have happened when entryLog is rotated");
         } else {
-            Assert.assertNotEquals("rolledLogMark shouldn't be zero, since checkpoint"
-                    + "should have happened when entryLog is rotated", 0, rolledLogMark.compare(new LogMark()));
+            Assertions.assertNotEquals(0, rolledLogMark.compare(new LogMark()),
+                    "rolledLogMark shouldn't be zero, since checkpoint"
+                            + "should have happened when entryLog is rotated");
         }
         bkClient.close();
         server.shutdown();
@@ -514,7 +506,7 @@ public class LedgerStorageCheckpointTest {
                 // set setFlushIntervalInBytes to some very high number
                 .setFlushIntervalInBytes(10000000);
 
-        Assert.assertEquals("Number of JournalDirs", 1, conf.getJournalDirs().length);
+        Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
         BookieServer server = new BookieServer(
@@ -549,11 +541,11 @@ public class LedgerStorageCheckpointTest {
 
         Set<BufferedLogChannelWithDirInfo> copyOfCurrentLogsWithDirInfo = entryLogManager.getCopyOfCurrentLogs();
         for (BufferedLogChannelWithDirInfo currentLogWithDirInfo : copyOfCurrentLogsWithDirInfo) {
-            Assert.assertNotEquals("bytesWrittenSinceLastFlush shouldn't be zero", 0,
-                    currentLogWithDirInfo.getLogChannel().getUnpersistedBytes());
+            Assertions.assertNotEquals(0, currentLogWithDirInfo.getLogChannel().getUnpersistedBytes(),
+                    "bytesWrittenSinceLastFlush shouldn't be zero");
         }
-        Assert.assertNotEquals("There should be logChannelsToFlush", 0,
-                entryLogManager.getRotatedLogChannels().size());
+        Assertions.assertNotEquals(0, entryLogManager.getRotatedLogChannels().size(),
+                "There should be logChannelsToFlush");
 
         /*
          * wait for atleast flushInterval period, so that checkpoint can happen.
@@ -565,13 +557,13 @@ public class LedgerStorageCheckpointTest {
          * and bytesWrittenSinceLastFlush should be zero.
          */
         List<DefaultEntryLogger.BufferedLogChannel> copyOfRotatedLogChannels = entryLogManager.getRotatedLogChannels();
-        Assert.assertTrue("There shouldn't be logChannelsToFlush",
-                ((copyOfRotatedLogChannels == null) || (copyOfRotatedLogChannels.size() == 0)));
+        Assertions.assertTrue(((copyOfRotatedLogChannels == null) || (copyOfRotatedLogChannels.size() == 0)),
+                "There shouldn't be logChannelsToFlush");
 
         copyOfCurrentLogsWithDirInfo = entryLogManager.getCopyOfCurrentLogs();
         for (BufferedLogChannelWithDirInfo currentLogWithDirInfo : copyOfCurrentLogsWithDirInfo) {
-            Assert.assertEquals("bytesWrittenSinceLastFlush should be zero", 0,
-                    currentLogWithDirInfo.getLogChannel().getUnpersistedBytes());
+            Assertions.assertEquals(0, currentLogWithDirInfo.getLogChannel().getUnpersistedBytes(),
+                    "bytesWrittenSinceLastFlush should be zero");
         }
     }
 
@@ -621,7 +613,7 @@ public class LedgerStorageCheckpointTest {
                 .setEntryLogPerLedgerEnabled(true)
                 .setLedgerStorageClass(MockInterleavedLedgerStorage.class.getName());
 
-        Assert.assertEquals("Number of JournalDirs", 1, conf.getJournalDirs().length);
+        Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
         BookieServer server = new BookieServer(
@@ -664,20 +656,19 @@ public class LedgerStorageCheckpointTest {
             }
         });
 
-        Assert.assertFalse(
-                "There shouldn't be any exceptions while creating writeHandle and adding entries to writeHandle",
-                receivedExceptionForAdd.get());
+        Assertions.assertFalse(receivedExceptionForAdd.get(),
+                "There shouldn't be any exceptions while creating writeHandle and adding entries to writeHandle");
 
         executorController.advance(Duration.ofMillis(conf.getFlushInterval()));
         // since we have waited for more than flushInterval SyncThread should have checkpointed.
         // if entrylogperledger is not enabled, then we checkpoint only when currentLog in EntryLogger
         // is rotated. but if entrylogperledger is enabled, then we checkpoint for every flushInterval period
         File lastMarkFile = new File(ledgerDir, "lastMark");
-        Assert.assertTrue("lastMark file must be existing, because checkpoint should have happened",
-                lastMarkFile.exists());
+        Assertions.assertTrue(lastMarkFile.exists(),
+                "lastMark file must be existing, because checkpoint should have happened");
         LogMark rolledLogMark = readLastMarkFile(lastMarkFile);
-        Assert.assertNotEquals("rolledLogMark should not be zero, since checkpoint has happened", 0,
-                rolledLogMark.compare(new LogMark()));
+        Assertions.assertNotEquals(0, rolledLogMark.compare(new LogMark()),
+                "rolledLogMark should not be zero, since checkpoint has happened");
 
         bkClient.close();
         // here we are calling shutdown, but MockInterleavedLedgerStorage shudown/flush
@@ -722,8 +713,8 @@ public class LedgerStorageCheckpointTest {
                 while (entries.hasMoreElements()) {
                     LedgerEntry entry = entries.nextElement();
                     byte[] readData = entry.getEntry();
-                    Assert.assertEquals("Ledger Entry Data should match", new String("data".getBytes()),
-                            new String(readData));
+                    Assertions.assertEquals(new String("data".getBytes()), new String(readData),
+                            "Ledger Entry Data should match");
                 }
                 lh.close();
             } catch (BKException | InterruptedException e) {
@@ -731,8 +722,9 @@ public class LedgerStorageCheckpointTest {
                 LOG.error("Got Exception while trying to read entries of ledger, ledgerId: " + ledgerId, e);
             }
         });
-        Assert.assertFalse("There shouldn't be any exceptions while creating readHandle and while reading"
-                + "entries using readHandle", receivedExceptionForRead.get());
+        Assertions.assertFalse(receivedExceptionForRead.get(),
+                "There shouldn't be any exceptions while creating readHandle and while reading"
+                        + "entries using readHandle");
 
         newBKClient.close();
         server.shutdown();

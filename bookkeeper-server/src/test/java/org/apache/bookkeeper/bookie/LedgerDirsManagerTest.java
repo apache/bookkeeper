@@ -20,12 +20,12 @@
  */
 package org.apache.bookkeeper.bookie;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -50,17 +50,14 @@ import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Test LedgerDirsManager.
  */
-@RunWith(MockitoJUnitRunner.class)
 public class LedgerDirsManagerTest {
 
     ServerConfiguration conf;
@@ -87,7 +84,7 @@ public class LedgerDirsManagerTest {
         return dir;
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         executorsMockedStatic = mockStatic(Executors.class);
 
@@ -117,7 +114,7 @@ public class LedgerDirsManagerTest {
         ledgerMonitor.init();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         executorsMockedStatic.close();
         ledgerMonitor.shutdown();
@@ -131,7 +128,7 @@ public class LedgerDirsManagerTest {
     public void testGetWritableDir() throws Exception {
         try {
             List<File> writeDirs = dirsManager.getWritableLedgerDirs();
-            assertTrue("Must have a writable ledgerDir", writeDirs.size() > 0);
+            assertTrue(writeDirs.size() > 0, "Must have a writable ledgerDir");
         } catch (NoWritableLedgerDirException nwlde) {
             fail("We should have a writable ledgerDir");
         }
@@ -156,8 +153,8 @@ public class LedgerDirsManagerTest {
             fail("Should not reach here due to there is no writable ledger dir.");
         } catch (NoWritableLedgerDirException nwlde) {
             // expected to fail with no writable ledger dir
-            assertEquals("Should got NoWritableLedgerDirException w/ 'All ledger directories are non writable'.",
-                         "All ledger directories are non writable", nwlde.getMessage());
+            assertEquals("All ledger directories are non writable", nwlde.getMessage(),
+                    "Should got NoWritableLedgerDirException w/ 'All ledger directories are non writable'.");
         }
     }
 
@@ -173,7 +170,7 @@ public class LedgerDirsManagerTest {
             // Now make sure we can get one for log
             try {
                 writeDirs = dirsManager.getWritableLedgerDirsForNewLog();
-                assertTrue("Must have a writable ledgerDir", writeDirs.size() > 0);
+                assertTrue(writeDirs.size() > 0, "Must have a writable ledgerDir");
             } catch (NoWritableLedgerDirException e) {
                 fail("We should have a writeble ledgerDir");
             }
@@ -439,13 +436,13 @@ public class LedgerDirsManagerTest {
         // should goto readwrite
         setUsageAndThenVerify(curDir1, lwm - 0.17f, curDir2, nospace + 0.03f, mockDiskChecker, mockLedgerDirsListener,
                 true);
-        assertEquals("Only one LedgerDir should be writable", 1, dirsManager.getWritableLedgerDirs().size());
+        assertEquals(1, dirsManager.getWritableLedgerDirs().size(), "Only one LedgerDir should be writable");
 
         // bring both the dirs below lwm
         // should still be readwrite
         setUsageAndThenVerify(curDir1, lwm - 0.03f, curDir2, lwm - 0.02f, mockDiskChecker, mockLedgerDirsListener,
                 false);
-        assertEquals("Both the LedgerDirs should be writable", 2, dirsManager.getWritableLedgerDirs().size());
+        assertEquals(2, dirsManager.getWritableLedgerDirs().size(), "Both the LedgerDirs should be writable");
 
         // bring both the dirs above lwm but < threshold
         // should still be readwrite

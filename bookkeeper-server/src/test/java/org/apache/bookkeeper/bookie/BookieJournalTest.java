@@ -20,10 +20,10 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -49,18 +49,15 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Test the bookie journal.
  */
-@RunWith(MockitoJUnitRunner.class)
 public class BookieJournalTest {
     private static final Logger LOG = LoggerFactory.getLogger(BookieJournalTest.class);
 
@@ -74,7 +71,7 @@ public class BookieJournalTest {
         return dir;
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         for (File dir : tempDirs) {
             FileUtils.deleteDirectory(dir);
@@ -682,17 +679,17 @@ public class BookieJournalTest {
 
         // still able to read last entry, but it's junk
         ByteBuf buf = b.readEntry(1, 100);
-        assertEquals("Ledger Id is wrong", buf.readLong(), 1);
-        assertEquals("Entry Id is wrong", buf.readLong(), 100);
-        assertEquals("Last confirmed is wrong", buf.readLong(), 99);
-        assertEquals("Length is wrong", buf.readLong(), 100 * 1024);
+        assertEquals(buf.readLong(), 1, "Ledger Id is wrong");
+        assertEquals(buf.readLong(), 100, "Entry Id is wrong");
+        assertEquals(buf.readLong(), 99, "Last confirmed is wrong");
+        assertEquals(buf.readLong(), 100 * 1024, "Length is wrong");
         buf.readLong(); // skip checksum
         boolean allX = true;
         for (int i = 0; i < 1024; i++) {
             byte x = buf.readByte();
             allX = allX && x == (byte) 'X';
         }
-        assertFalse("Some of buffer should have been zeroed", allX);
+        assertFalse(allX, "Some of buffer should have been zeroed");
 
         try {
             b.readEntry(1, 101);

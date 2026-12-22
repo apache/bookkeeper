@@ -20,9 +20,9 @@
 package org.apache.bookkeeper.bookie;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
@@ -70,18 +70,15 @@ import org.apache.commons.cli.BasicParser;
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.MissingArgumentException;
 import org.apache.commons.cli.ParseException;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Unit test for {@link BookieShell}.
  */
-@RunWith(MockitoJUnitRunner.class)
 public class BookieShellTest {
 
     private ClientConfiguration clientConf;
@@ -98,7 +95,7 @@ public class BookieShellTest {
     private MockedStatic<BookKeeperAdmin> bookKeeperAdminMockedStatic;
     private MockedStatic<ListBookiesCommand.Flags> listBookiesCommandflagsMockedStatic;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         this.shell = new BookieShell(LedgerIdFormatter.LONG_LEDGERID_FORMATTER, EntryFormatter.STRING_FORMATTER);
 
@@ -145,7 +142,7 @@ public class BookieShellTest {
                 });
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         listBookiesCommandMockedStatic.close();
         listBookiesCommandflagsMockedStatic.close();
@@ -271,8 +268,8 @@ public class BookieShellTest {
                 verify(rm, times(0)).readCookie(any(BookieId.class));
                 verify(rm, times(0)).removeCookie(any(BookieId.class), eq(version));
             }
-            assertFalse("invalid value for option detected:\n" + outContent,
-                    outContent.toString().contains("invalid value for option"));
+            assertFalse(outContent.toString().contains("invalid value for option"),
+                    "invalid value for option detected:\n" + outContent);
         } finally {
             System.setErr(oldPs);
         }
@@ -360,8 +357,8 @@ public class BookieShellTest {
                 verify(rm, times(0)).readCookie(any(BookieId.class));
                 verify(rm, times(0)).removeCookie(any(BookieId.class), eq(version));
             }
-            assertFalse("invalid value for option detected:\n" + outContent,
-                    outContent.toString().contains("invalid value for option"));
+            assertFalse(outContent.toString().contains("invalid value for option"),
+                    "invalid value for option detected:\n" + outContent);
         } finally {
             System.setErr(oldPs);
         }
