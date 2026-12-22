@@ -17,13 +17,21 @@
  */
 package org.apache.distributedlog;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.google.common.io.Closer;
 import java.io.File;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.CustomLog;
 import org.apache.bookkeeper.shims.zk.ZooKeeperServerShim;
-import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.zookeeper.server.persistence.FileTxnSnapLog.DatadirException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Test Case for {@link LocalDLMEmulator}.
@@ -39,27 +47,27 @@ public class TestDLMTestUtil {
 
     @Test
     @Timeout(60)
-    public void testRunZookeeperOnAnyPort() throws Exception {
-        Pair<ZooKeeperServerShim, Integer> serverAndPort1 = null;
-        Pair<ZooKeeperServerShim, Integer> serverAndPort2 = null;
-        Pair<ZooKeeperServerShim, Integer> serverAndPort3 = null;
-        try {
-            File zkTmpDir1 = IOUtils.createTempDir("zookeeper1", "distrlog");
-            serverAndPort1 = LocalDLMEmulator.runZookeeperOnAnyPort(7000, zkTmpDir1);
-            File zkTmpDir2 = IOUtils.createTempDir("zookeeper2", "distrlog");
-            serverAndPort2 = LocalDLMEmulator.runZookeeperOnAnyPort(7000, zkTmpDir2);
-            File zkTmpDir3 = IOUtils.createTempDir("zookeeper3", "distrlog");
-            serverAndPort3 = LocalDLMEmulator.runZookeeperOnAnyPort(7000, zkTmpDir3);
-        } catch (Exception ex) {
-            if (null != serverAndPort1) {
-                serverAndPort1.getLeft().stop();
-            }
-            if (null != serverAndPort2) {
-                serverAndPort2.getLeft().stop();
-            }
-            if (null != serverAndPort3) {
-                serverAndPort3.getLeft().stop();
+    public void testRunZookeeperOnAnyPort(@TempDir File dir1, @TempDir File dir2, @TempDir File dir3) throws Exception {
+        Set<Integer> ports = runZookeeperServers(dir1, dir2, dir3);
+        assertEquals(3, ports.size(), () -> "Expected three distinct ports, got " + ports);
+    }
+
+    @Test
+    @Timeout(60)
+    public void testRunZookeeperOnAnyPortPropagatesStartupFailure(@TempDir File dir) throws IOException {
+        File invalidDir = File.createTempFile("zookeeper", ".tmp", dir);
+        assertThrows(DatadirException.class, () -> runZookeeperServers(dir, invalidDir));
+    }
+
+    private static Set<Integer> runZookeeperServers(File... dirs) throws Exception {
+        Set<Integer> ports = new HashSet<>();
+        try (Closer closer = Closer.create()) {
+            for (File dir : dirs) {
+                Pair<ZooKeeperServerShim, Integer> serverAndPort = LocalDLMEmulator.runZookeeperOnAnyPort(7000, dir);
+                closer.register(serverAndPort.getLeft()::stop);
+                ports.add(serverAndPort.getRight());
             }
         }
+        return ports;
     }
 }
