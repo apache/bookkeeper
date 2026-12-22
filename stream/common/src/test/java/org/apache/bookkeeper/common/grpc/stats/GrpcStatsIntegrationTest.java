@@ -19,7 +19,7 @@
 
 package org.apache.bookkeeper.common.grpc.stats;
 
-import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
+import static org.apache.bookkeeper.common.grpc.PingPongTestUtils.awaitResponseCompletion;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -238,8 +238,7 @@ public class GrpcStatsIntegrationTest {
         }
         pinger.onCompleted();
 
-        // wait for response to be received.
-        result(respFuture);
+        awaitResponseCompletion("LotsOfPings", respFuture);
 
         assertEquals(1, respQueue.size());
 
@@ -291,8 +290,7 @@ public class GrpcStatsIntegrationTest {
         }
         pinger.onCompleted();
 
-        // wait for response to be received
-        result(respFuture);
+        awaitResponseCompletion("BidiPingPong", respFuture);
 
         assertEquals(numPings, respQueue.size());
 
