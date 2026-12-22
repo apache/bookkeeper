@@ -20,13 +20,25 @@
  */
 package org.apache.bookkeeper.bookie;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
+import io.netty.buffer.Unpooled;
+import java.io.File;
 import java.io.IOException;
 import java.util.EnumSet;
 import java.util.PrimitiveIterator.OfLong;
@@ -40,15 +52,22 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.bookie.CheckpointSource.Checkpoint;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
+import org.apache.bookkeeper.bookie.storage.EntryLogger;
+import org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage;
+import org.apache.bookkeeper.bookie.storage.ldb.KeyValueStorage;
+import org.apache.bookkeeper.bookie.storage.ldb.SingleDirectoryDbLedgerStorage;
 import org.apache.bookkeeper.common.util.Watcher;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.stats.StatsLogger;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,6 +76,9 @@ import org.slf4j.LoggerFactory;
  */
 public class SyncThreadTest {
     private static final Logger LOG = LoggerFactory.getLogger(SyncThreadTest.class);
+
+    @Rule
+    public final TemporaryFolder tempDir = new TemporaryFolder();
 
     ExecutorService executor = null;
 
@@ -253,6 +275,143 @@ public class SyncThreadTest {
         t.startCheckpoint(Checkpoint.MAX);
         assertTrue("Should have disk full error", diskFullLatch.await(10, TimeUnit.SECONDS));
         t.shutdown();
+    }
+
+    @Test
+    public void testCheckpointRetriesFailedWriteCache() throws Exception {
+        ServerConfiguration testConf = newDbLedgerStorageConfiguration(FlushFailingDbLedgerStorage.class);
+
+        TestBookieImpl bookie = new TestBookieImpl(testConf);
+        FlushFailingDbLedgerStorage testStorage = (FlushFailingDbLedgerStorage) bookie.getLedgerStorage();
+        CheckpointSource checkpointSource = mock(CheckpointSource.class);
+        when(checkpointSource.newCheckpoint()).thenReturn(Checkpoint.MAX);
+        testStorage.setCheckpointSource(checkpointSource);
+        SyncThread syncThread = new SyncThread(testConf, new LedgerDirsListener() {},
+                testStorage, checkpointSource, NullStatsLogger.INSTANCE);
+
+        long ledgerId = 2;
+        ByteBuf entry = Unpooled.buffer(3 * Long.BYTES).writeLong(ledgerId).writeLong(0).writeLong(-1);
+        try {
+            EntryLogger entryLogger = testStorage.spiedEntryLogger;
+            doThrow(new IOException("injected entry log failure"))
+                    .doThrow(new IOException("injected entry log failure"))
+                    .doCallRealMethod().when(entryLogger).addEntry(anyLong(), any(ByteBuf.class));
+
+            testStorage.setMasterKey(ledgerId, new byte[0]);
+            testStorage.addEntry(entry);
+            syncThread.checkpoint(Checkpoint.MAX);
+            verify(checkpointSource, never()).checkpointComplete(Checkpoint.MAX, true);
+
+            // The first checkpoint swapped the caches. The active cache is still empty.
+            syncThread.checkpoint(Checkpoint.MAX);
+            verify(checkpointSource, never()).checkpointComplete(Checkpoint.MAX, true);
+            assertEquals(0L, testStorage.getLocation(ledgerId, 0));
+
+            entry.setLong(Long.BYTES, 1);
+            testStorage.addEntry(entry);
+            syncThread.checkpoint(Checkpoint.MAX);
+            assertTrue(testStorage.getLocation(ledgerId, 0) != 0);
+            assertTrue(testStorage.getLocation(ledgerId, 1) != 0);
+            verify(checkpointSource).checkpointComplete(Checkpoint.MAX, true);
+        } finally {
+            entry.release();
+            testStorage.shutdown();
+        }
+    }
+
+    @Test
+    public void testCheckpointRetriesFailedLedgerMetadata() throws Exception {
+        ServerConfiguration testConf = newDbLedgerStorageConfiguration(DbLedgerStorage.class);
+        TestBookieImpl bookie = new TestBookieImpl(testConf);
+        DbLedgerStorage storage = (DbLedgerStorage) bookie.getLedgerStorage();
+        CheckpointSource checkpointSource = new CheckpointSourceList(bookie.getJournals());
+        SyncThread syncThread = new SyncThread(testConf, new LedgerDirsListener() {},
+                storage, checkpointSource, NullStatsLogger.INSTANCE);
+
+        long ledgerId = 2;
+        byte[] masterKey = {1, 2, 3};
+        ByteBuf entry = Unpooled.buffer(3 * Long.BYTES + 1)
+                .writeLong(ledgerId).writeLong(0).writeLong(-1).writeByte(42);
+        try {
+            try {
+                Object ledgerIndex = FieldUtils.readField(storage.getLedgerStorageList().get(0), "ledgerIndex", true);
+                KeyValueStorage ledgersDb = spy((KeyValueStorage) FieldUtils.readField(ledgerIndex, "ledgersDb", true));
+                FieldUtils.writeField(ledgerIndex, "ledgersDb", ledgersDb, true);
+                doThrow(new IOException("injected metadata put failure")).doCallRealMethod()
+                        .when(ledgersDb).put(any(byte[].class), any(byte[].class));
+                doThrow(new IOException("injected metadata sync failure")).doCallRealMethod()
+                        .when(ledgersDb).sync();
+
+                storage.setMasterKey(ledgerId, masterKey);
+                storage.addEntry(entry);
+                bookie.getJournals().get(0).getLastLogMark().getCurMark().setLogMark(1, 2);
+                Checkpoint checkpoint = checkpointSource.newCheckpoint();
+                File lastMark = new File(bookie.getLedgerDirsManager().getAllLedgerDirs().get(0), "lastMark");
+
+                syncThread.checkpoint(checkpoint);
+                assertTrue(storage.getLocation(ledgerId, 0) != 0);
+                assertFalse("Metadata put failed but lastMark was persisted", lastMark.exists());
+
+                syncThread.checkpoint(checkpoint);
+                verify(ledgersDb).sync();
+                assertFalse("Metadata sync failed but lastMark was persisted", lastMark.exists());
+
+                syncThread.checkpoint(checkpoint);
+                verify(ledgersDb, times(3)).put(any(byte[].class), any(byte[].class));
+                verify(ledgersDb, times(2)).sync();
+                assertTrue("Checkpoint did not persist lastMark after retry", lastMark.isFile());
+            } finally {
+                storage.shutdown();
+            }
+
+            // Reopen the storage without replaying the journal so reads exercise the persisted metadata.
+            TestBookieImpl restartedBookie = new TestBookieImpl(testConf);
+            try {
+                LogMark mark = restartedBookie.getJournals().get(0).getLastLogMark().getCurMark();
+                assertEquals(1L, mark.getLogFileId());
+                assertEquals(2L, mark.getLogFileOffset());
+                assertArrayEquals(masterKey, restartedBookie.getLedgerStorage().readMasterKey(ledgerId));
+                ByteBuf recoveredEntry = restartedBookie.readEntry(ledgerId, 0);
+                try {
+                    assertEquals(entry, recoveredEntry);
+                } finally {
+                    recoveredEntry.release();
+                }
+            } finally {
+                restartedBookie.getLedgerStorage().shutdown();
+            }
+        } finally {
+            entry.release();
+        }
+    }
+
+    private ServerConfiguration newDbLedgerStorageConfiguration(Class<? extends DbLedgerStorage> storageClass)
+            throws IOException {
+        ServerConfiguration testConf = TestBKConfiguration.newServerConfiguration();
+        testConf.setLedgerStorageClass(storageClass.getName());
+        testConf.setLedgerDirNames(new String[] {
+            tempDir.newFolder("first").getPath(), tempDir.newFolder("second").getPath()
+        });
+        testConf.setJournalDirName(tempDir.newFolder("journal").getPath());
+        return testConf;
+    }
+
+    public static class FlushFailingDbLedgerStorage extends DbLedgerStorage {
+        private EntryLogger spiedEntryLogger;
+
+        @Override
+        protected SingleDirectoryDbLedgerStorage newSingleDirectoryDbLedgerStorage(ServerConfiguration conf,
+                LedgerManager ledgerManager, LedgerDirsManager ledgerDirsManager, LedgerDirsManager indexDirsManager,
+                EntryLogger entryLogger, StatsLogger statsLogger, long writeCacheSize, long readCacheSize,
+                int readAheadCacheBatchSize, long readAheadCacheBatchBytesSize) throws IOException {
+            if (spiedEntryLogger == null) {
+                spiedEntryLogger = spy(entryLogger);
+                entryLogger = spiedEntryLogger;
+            }
+            return super.newSingleDirectoryDbLedgerStorage(conf, ledgerManager, ledgerDirsManager, indexDirsManager,
+                    entryLogger, statsLogger, writeCacheSize, readCacheSize, readAheadCacheBatchSize,
+                    readAheadCacheBatchBytesSize);
+        }
     }
 
     private static class DummyCheckpointSource implements CheckpointSource {
