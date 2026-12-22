@@ -22,6 +22,8 @@ package org.apache.bookkeeper.bookie;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,6 +38,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.common.collect.Maps;
+import com.google.common.util.concurrent.UncheckedExecutionException;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
@@ -46,12 +49,15 @@ import java.util.function.Function;
 import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.BookieShell.MyCommand;
 import org.apache.bookkeeper.bookie.BookieShell.RecoverCmd;
+import org.apache.bookkeeper.client.BKException;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.client.api.LedgerMetadata;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.discover.RegistrationManager;
 import org.apache.bookkeeper.meta.MetadataDrivers;
+import org.apache.bookkeeper.meta.exceptions.Code;
+import org.apache.bookkeeper.meta.exceptions.MetadataException;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tools.cli.commands.bookie.LastMarkCommand;
 import org.apache.bookkeeper.tools.cli.commands.bookie.SanityTestCommand;
@@ -300,6 +306,20 @@ public class BookieShellTest {
         testRecoverCmdRecover(
             false, false, true, false,
             "-force", "-deleteCookie", "127.0.0.1:3181");
+    }
+
+    @Test
+    public void testRecoverPreservesCookieDeletionMetadataFailure() throws Exception {
+        MetadataException failure = new MetadataException(Code.METADATA_SERVICE_ERROR, "Cookie store unavailable");
+        metadataDriversMockedStatic.reset();
+        metadataDriversMockedStatic.when(() -> MetadataDrivers.runFunctionWithRegistrationManager(any(), any()))
+                .thenThrow(failure);
+
+        RecoverCmd cmd = (RecoverCmd) shell.commands.get("recover");
+        CommandLine cmdLine = parseCommandLine(cmd, "-force", "-deleteCookie", "127.0.0.1:3181");
+        UncheckedExecutionException error = assertThrows(UncheckedExecutionException.class, () -> cmd.runCmd(cmdLine));
+        assertEquals(BKException.MetaStoreException.class, error.getCause().getClass());
+        assertSame(failure, error.getCause().getCause());
     }
 
     @Test

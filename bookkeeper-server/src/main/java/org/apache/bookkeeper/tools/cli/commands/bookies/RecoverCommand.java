@@ -251,9 +251,7 @@ public class RecoverCommand extends BookieCommand<RecoverCommand.RecoverFlags> {
             if (cause instanceof BKException) {
                 throw (BKException) cause;
             } else {
-                BKException bke = new BKException.MetaStoreException();
-                bke.initCause(bke);
-                throw bke;
+                throw new BKException.MetaStoreException(cause);
             }
         }
 
