@@ -38,8 +38,9 @@ import org.apache.bookkeeper.bookie.LedgerCache;
 import org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ConvertToDBStorageCommand}.
@@ -53,6 +54,7 @@ public class ConvertToDBStorageCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -93,7 +95,7 @@ public class ConvertToDBStorageCommandTest extends BookieCommandTestBase {
     @Test
     public void testCTDB() {
         ConvertToDBStorageCommand cmd = new ConvertToDBStorageCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
 
         try {
             InterleavedLedgerStorage interleavedLedgerStorage = getMockedConstruction(InterleavedLedgerStorage.class)

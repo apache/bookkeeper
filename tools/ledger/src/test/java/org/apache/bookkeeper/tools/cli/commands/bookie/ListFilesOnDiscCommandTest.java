@@ -24,9 +24,9 @@ import java.io.File;
 import org.apache.bookkeeper.bookie.BookieShell;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
-
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ListFilesOnDiscCommand}.
@@ -37,14 +37,15 @@ public class ListFilesOnDiscCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
-        File journals = testDir.newFolder("journals");
+        File journals = newTempFolder("journals");
         journals.mkdir();
-        File ledgers = testDir.newFolder("ledgers");
+        File ledgers = newTempFolder("ledgers");
         ledgers.mkdir();
-        File index = testDir.newFolder("index");
+        File index = newTempFolder("index");
         index.mkdir();
 
         for (int i = 0; i < 10; i++) {
@@ -62,47 +63,47 @@ public class ListFilesOnDiscCommandTest extends BookieCommandTestBase {
     @Test
     public void testListJournalCommand() {
         testCommand("-txn");
-        Assert.assertEquals(10, BookieShell.listFilesAndSort(
+        Assertions.assertEquals(10, BookieShell.listFilesAndSort(
                 getMockedConstruction(ServerConfiguration.class).constructed().get(0).getJournalDirs(), "txn").size());
     }
 
     @Test
     public void testListJournalLongCommand() {
         testCommand("--journal");
-        Assert.assertEquals(10, BookieShell.listFilesAndSort(
+        Assertions.assertEquals(10, BookieShell.listFilesAndSort(
                 getMockedConstruction(ServerConfiguration.class).constructed().get(0).getJournalDirs(), "txn").size());
     }
 
     @Test
     public void testListEntryLogCommand() {
         testCommand("-log");
-        Assert.assertEquals(10, BookieShell.listFilesAndSort(
+        Assertions.assertEquals(10, BookieShell.listFilesAndSort(
                 getMockedConstruction(ServerConfiguration.class).constructed().get(0).getLedgerDirs(), "log").size());
     }
 
     @Test
     public void testListEntryLogLongCommand() {
         testCommand("--entrylog");
-        Assert.assertEquals(10, BookieShell.listFilesAndSort(
+        Assertions.assertEquals(10, BookieShell.listFilesAndSort(
                 getMockedConstruction(ServerConfiguration.class).constructed().get(0).getLedgerDirs(), "log").size());
     }
 
     @Test
     public void testListIndexCommand() {
         testCommand("-idx");
-        Assert.assertEquals(10, BookieShell.listFilesAndSort(
+        Assertions.assertEquals(10, BookieShell.listFilesAndSort(
                 getMockedConstruction(ServerConfiguration.class).constructed().get(0).getIndexDirs(), "idx").size());
     }
 
     @Test
     public void testListIndexLongCommand() {
         testCommand("--index");
-        Assert.assertEquals(10, BookieShell.listFilesAndSort(
+        Assertions.assertEquals(10, BookieShell.listFilesAndSort(
                 getMockedConstruction(ServerConfiguration.class).constructed().get(0).getIndexDirs(), "idx").size());
     }
 
     private void testCommand(String... args) {
         ListFilesOnDiscCommand cmd = new ListFilesOnDiscCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, args));
+        Assertions.assertTrue(cmd.apply(bkFlags, args));
     }
 }

@@ -30,8 +30,9 @@ import org.apache.bookkeeper.client.BookieInfoReader;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.net.BookieSocketAddress;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 /**
  * Unit test of {@link InfoCommand}.
  */
@@ -45,7 +46,7 @@ public class InfoCommandTest extends BookieCommandTestBase {
         super(1, 0);
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         super.setup();
 

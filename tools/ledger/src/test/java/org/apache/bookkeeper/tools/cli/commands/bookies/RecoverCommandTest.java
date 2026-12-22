@@ -50,8 +50,9 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link RecoverCommand}.
@@ -69,6 +70,7 @@ public class RecoverCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -131,13 +133,13 @@ public class RecoverCommandTest extends BookieCommandTestBase {
     @Test
     public void testBookieListCheck() {
         RecoverCommand cmd = new RecoverCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[] { "-bs", "127.0.0.1:8000,$nonvalidbookieid:8001" }));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[] { "-bs", "127.0.0.1:8000,$nonvalidbookieid:8001" }));
     }
 
     @Test
     public void testQuery() throws Exception {
         RecoverCommand cmd = new RecoverCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-q", "-bs", "127.0.0.1:8000", "-f" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-q", "-bs", "127.0.0.1:8000", "-f" }));
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0),
                 times(1)).getLedgersContainBookies(any());
     }
@@ -145,7 +147,7 @@ public class RecoverCommandTest extends BookieCommandTestBase {
     @Test
     public void testLedgerId() throws Exception {
         RecoverCommand cmd = new RecoverCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-bs", "127.0.0.1:8000", "-f", "-l", "1" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-bs", "127.0.0.1:8000", "-f", "-l", "1" }));
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0), times(1))
             .recoverBookieData(anyLong(), any(), anyBoolean(), anyBoolean());
     }
@@ -153,7 +155,7 @@ public class RecoverCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithLedgerIdAndRemoveCookies() throws Exception {
         RecoverCommand cmd = new RecoverCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-bs", "127.0.0.1:8000", "-f", "-l", "1", "-d" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-bs", "127.0.0.1:8000", "-f", "-l", "1", "-d" }));
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0),
                 times(1)).recoverBookieData(anyLong(), any(), anyBoolean(), anyBoolean());
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0),
