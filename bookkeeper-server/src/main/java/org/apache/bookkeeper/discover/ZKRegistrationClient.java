@@ -322,7 +322,12 @@ public class ZKRegistrationClient implements RegistrationClient {
         }
 
         BookieServiceInfoFormat fmt = new BookieServiceInfoFormat();
-        fmt.parseFrom(bookieServiceInfo);
+        try {
+            fmt.parseFrom(bookieServiceInfo);
+        } catch (RuntimeException ex) {
+            // LightProto reports malformed records with unchecked exceptions.
+            throw new IOException("Invalid service info for bookie " + bookieId, ex);
+        }
         BookieServiceInfo bsi = new BookieServiceInfo();
         List<BookieServiceInfo.Endpoint> endpoints = new ArrayList<>(fmt.getEndpointsCount());
         for (int i = 0; i < fmt.getEndpointsCount(); i++) {
