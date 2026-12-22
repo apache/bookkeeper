@@ -880,9 +880,8 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
                                   long limit,
                                   boolean countOnly) {
         try (RocksIterator iter = db.newIterator(dataCfHandle)) {
-            iter.seek(rawKey);
             boolean eor = false;
-            while (iter.isValid() && (limit < 0 || resultKeys.size() < limit)) {
+            for (iter.seek(rawKey); iter.isValid() && (limit < 0 || resultKeys.size() < limit); iter.next()) {
                 byte[] key = iter.key();
                 if (COMPARATOR.compare(rawEndKey, key) < 0) {
                     eor = true;
@@ -895,8 +894,6 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
                 }
 
                 processRecord(key, val, resultKeys, resultValues, numKvs, rangeOption, countOnly);
-
-                iter.next();
             }
             if (eor) {
                 return false;
