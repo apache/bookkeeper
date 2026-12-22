@@ -24,6 +24,7 @@ import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createDelete
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createDeleteStreamRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetNamespaceRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetStreamRequest;
+import static org.apache.bookkeeper.stream.storage.impl.grpc.TestResponseObserver.awaitTerminalEvent;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -174,7 +175,7 @@ public class TestGrpcRootRangeService {
         grpcService.createNamespace(
             createNsRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for createNamespace");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertTrue(createResp == resultHolder.get());
@@ -213,7 +214,7 @@ public class TestGrpcRootRangeService {
         grpcService.createNamespace(
             createNsRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for createNamespace");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertEquals(createResp, resultHolder.get());
@@ -252,7 +253,7 @@ public class TestGrpcRootRangeService {
         grpcService.deleteNamespace(
             deleteNsRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for deleteNamespace");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertTrue(deleteResp == resultHolder.get());
@@ -291,7 +292,7 @@ public class TestGrpcRootRangeService {
         grpcService.deleteNamespace(
             deleteNsRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for deleteNamespace");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertEquals(deleteResp, resultHolder.get());
@@ -331,7 +332,7 @@ public class TestGrpcRootRangeService {
         grpcService.getNamespace(
             getNsRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for getNamespace");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertTrue(getResp == resultHolder.get());
@@ -370,7 +371,7 @@ public class TestGrpcRootRangeService {
         grpcService.getNamespace(
             getNsRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for getNamespace");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertEquals(getResp, resultHolder.get());
@@ -414,7 +415,7 @@ public class TestGrpcRootRangeService {
         grpcService.createStream(
             createStreamRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for createStream");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertTrue(createResp == resultHolder.get());
@@ -453,7 +454,7 @@ public class TestGrpcRootRangeService {
         grpcService.createStream(
             createStreamRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for createStream");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertEquals(createResp, resultHolder.get());
@@ -492,7 +493,7 @@ public class TestGrpcRootRangeService {
         grpcService.deleteStream(
             deleteStreamRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for deleteStream");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertTrue(deleteResp == resultHolder.get());
@@ -531,7 +532,7 @@ public class TestGrpcRootRangeService {
         grpcService.deleteStream(
             deleteStreamRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for deleteStream");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertEquals(deleteResp, resultHolder.get());
@@ -571,7 +572,7 @@ public class TestGrpcRootRangeService {
         grpcService.getStream(
             getStreamRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for getStream");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertTrue(getResp == resultHolder.get());
@@ -610,7 +611,7 @@ public class TestGrpcRootRangeService {
         grpcService.getStream(
             getStreamRequest(),
             streamObserver);
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() for getStream");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertEquals(getResp, resultHolder.get());

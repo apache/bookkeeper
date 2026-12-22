@@ -28,6 +28,7 @@ import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -57,8 +58,12 @@ public class TestResponseObserver<RespT> implements StreamObserver<RespT> {
         latch.countDown();
     }
 
+    static void awaitTerminalEvent(CountDownLatch latch, String expectedEvent) throws InterruptedException {
+        assertTrue(latch.await(1, TimeUnit.SECONDS), "Timed out waiting for " + expectedEvent);
+    }
+
     public RespT get() throws Throwable {
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted() or onError()");
         if (null != exceptionHolder.get()) {
             throw exceptionHolder.get();
         }
@@ -66,14 +71,14 @@ public class TestResponseObserver<RespT> implements StreamObserver<RespT> {
     }
 
     public void verifySuccess(RespT resp) throws Exception {
-        latch.await();
+        awaitTerminalEvent(latch, "onCompleted()");
         assertNull(exceptionHolder.get());
         assertNotNull(resultHolder.get());
         assertEquals(resp, resultHolder.get());
     }
 
     public void verifyException(Status status) throws Exception {
-        latch.await();
+        awaitTerminalEvent(latch, "onError()");
         assertNull(resultHolder.get());
         assertNotNull(exceptionHolder.get());
         assertTrue(
