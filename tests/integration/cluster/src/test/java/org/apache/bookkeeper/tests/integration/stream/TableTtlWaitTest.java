@@ -53,6 +53,7 @@ class TableTtlWaitTest {
     private long ttlNanos;
     private long writtenAt;
     private ByteBuf value;
+    private boolean firstRead = true;
     private ByteBuf staleRead;
     private boolean expired;
 
@@ -74,7 +75,9 @@ class TableTtlWaitTest {
                 return completedFuture(null);
             });
             when(table.get(any(), any())).thenAnswer(call -> {
-                if (System.nanoTime() - writtenAt < ttlNanos) {
+                // Reserve the stale copy for a poll even if the test pauses after the write.
+                if (firstRead || System.nanoTime() - writtenAt < ttlNanos) {
+                    firstRead = false;
                     return completedFuture(Unpooled.unreleasableBuffer(value));
                 }
                 if (staleRead == null) {
