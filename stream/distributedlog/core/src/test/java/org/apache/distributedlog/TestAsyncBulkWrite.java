@@ -74,10 +74,13 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
 
         final int goodRecs = 10;
 
+        // Open the segment first so the oversized record fails during submission, before the rest are queued.
+        validateFutureSucceededAndGetResult(writer.write(DLMTestUtil.getLargeLogRecordInstance(0)));
+
         // Generate records: 10 good records, 1 too large record, 10 good records
         final List<LogRecord> records = DLMTestUtil.getLargeLogRecordInstanceList(1, goodRecs);
-        records.add(DLMTestUtil.getLogRecordInstance(goodRecs, MAX_LOGRECORD_SIZE + 1));
-        records.addAll(DLMTestUtil.getLargeLogRecordInstanceList(1, goodRecs));
+        records.add(DLMTestUtil.getLogRecordInstance(goodRecs + 1, MAX_LOGRECORD_SIZE + 1));
+        records.addAll(DLMTestUtil.getLargeLogRecordInstanceList(goodRecs + 2, goodRecs));
 
         CompletableFuture<List<CompletableFuture<DLSN>>> futureResults = writer.writeBulk(records);
         List<CompletableFuture<DLSN>> results = validateFutureSucceededAndGetResult(futureResults);
@@ -137,7 +140,7 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
     }
 
     /**
-     * Test Case: There is no log segment rolling when there is partial failure in async bulk write.
+     * A bulk write finishes the current segment, then fails on a record queued during the roll.
      *
      * @throws Exception
      */
@@ -159,24 +162,26 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
         DLSN dlsn = validateFutureSucceededAndGetResult(result);
         assertEquals(1, dlsn.getLogSegmentSequenceNo());
 
-        // Write two more via bulk. Ledger doesn't roll because there's a partial failure.
-        List<LogRecord> records = null;
-        CompletableFuture<List<CompletableFuture<DLSN>>> futureResults = null;
-        List<CompletableFuture<DLSN>> results = null;
-        records = new ArrayList<LogRecord>(2);
+        // The first record triggers a roll and is the last write to the current segment.
+        List<LogRecord> records = new ArrayList<>(2);
         records.add(DLMTestUtil.getLogRecordInstance(txid++, 2048));
         records.add(DLMTestUtil.getLogRecordInstance(txid++, MAX_LOGRECORD_SIZE + 1));
-        futureResults = writer.writeBulk(records);
-        results = validateFutureSucceededAndGetResult(futureResults);
-        result = results.get(0);
-        dlsn = validateFutureSucceededAndGetResult(result);
+        CompletableFuture<List<CompletableFuture<DLSN>>> futureResults;
+        synchronized (writer) {
+            // Keep the roll callback from draining the queue before the second record is submitted.
+            futureResults = writer.writeBulk(records);
+        }
+        List<CompletableFuture<DLSN>> results = validateFutureSucceededAndGetResult(futureResults);
+        assertEquals(2, results.size());
+        dlsn = validateFutureSucceededAndGetResult(results.get(0));
         assertEquals(1, dlsn.getLogSegmentSequenceNo());
+        validateFutureFailed(results.get(1), LogRecordTooLongException.class);
 
-        // Now writer is in a bad state.
-        records = new ArrayList<LogRecord>(1);
-        records.add(DLMTestUtil.getLogRecordInstance(txid++, 2048));
-        futureResults = writer.writeBulk(records);
-        validateFutureFailed(futureResults, WriteException.class);
+        // The pending failure puts the writer in error. writeBulk reports this on the individual write.
+        results = validateFutureSucceededAndGetResult(writer.writeBulk(
+                List.of(DLMTestUtil.getLogRecordInstance(txid, 2048))));
+        assertEquals(1, results.size());
+        validateFutureFailed(results.get(0), WriteException.class);
 
         writer.closeAndComplete();
         dlm.close();
