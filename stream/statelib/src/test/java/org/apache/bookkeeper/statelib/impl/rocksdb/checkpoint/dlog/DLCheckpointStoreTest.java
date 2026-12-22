@@ -48,9 +48,7 @@ import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.api.namespace.NamespaceBuilder;
 import org.apache.distributedlog.exceptions.LogEmptyException;
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestName;
@@ -68,16 +66,6 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
     private URI uri;
     private Namespace namespace;
     private DLCheckpointStore store;
-
-    @BeforeClass
-    public static void setupDL() throws Exception {
-        setupCluster();
-    }
-
-    @AfterClass
-    public static void teardownDL() throws Exception {
-        teardownCluster();
-    }
 
     @Before
     public void setUp() throws Exception {

@@ -41,7 +41,6 @@ public abstract class TestDLFSBase extends TestDistributedLogBase {
 
     @BeforeClass
     public static void setupDLFS() throws Exception {
-        setupCluster();
         dlfsUri = DLMTestUtil.createDLMURI(zkPort, "");
         fs = new DLFileSystem();
         Configuration conf = new Configuration();
@@ -53,7 +52,6 @@ public abstract class TestDLFSBase extends TestDistributedLogBase {
     @AfterClass
     public static void teardownDLFS() throws Exception {
         fs.close();
-        teardownCluster();
     }
 
 }

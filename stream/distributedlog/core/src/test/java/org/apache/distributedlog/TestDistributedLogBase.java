@@ -18,6 +18,8 @@
 package org.apache.distributedlog;
 
 import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.google.common.base.Ticker;
 import java.io.File;
@@ -131,6 +133,7 @@ public class TestDistributedLogBase {
     }
 
     protected static void setupCluster(int nBookies) throws Exception {
+        assertNull(bkutil, "The test cluster is already running");
         File zkTmpDir = IOUtils.createTempDir("zookeeper", "distrlog");
         TMP_DIRS.add(zkTmpDir);
         Pair<ZooKeeperServerShim, Integer> serverAndPort = LocalDLMEmulator.runZookeeperOnAnyPort(zkTmpDir);
@@ -156,8 +159,11 @@ public class TestDistributedLogBase {
     @AfterClass
     @AfterAll
     public static void teardownCluster() throws Exception {
+        assertNotNull(bkutil, "No test cluster to tear down");
         bkutil.teardown();
         zks.stop();
+        bkutil = null;
+        zks = null;
         for (File dir : TMP_DIRS) {
             FileUtils.forceDeleteOnExit(dir);
         }
