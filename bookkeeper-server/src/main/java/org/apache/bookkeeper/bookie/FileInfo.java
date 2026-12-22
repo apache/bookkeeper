@@ -523,8 +523,11 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
         try {
             transferFully(fc, newFc, size, rlocFile);
         } finally {
-            newFc.force(true);
-            newFc.close();
+            try {
+                newFc.force(true);
+            } finally {
+                newFc.close();
+            }
         }
         // delete old.idx
         fc.close();
