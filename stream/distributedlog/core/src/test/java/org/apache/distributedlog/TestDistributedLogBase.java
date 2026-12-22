@@ -74,6 +74,10 @@ import org.junit.rules.Timeout;
 
 /**
  * DistributedLogBase providing test environment setup for other Test Cases.
+ *
+ * <p>When migrating a subclass to JUnit Jupiter, preserve the signature of any cluster hook that
+ * delegates to this class. A differently named {@code @BeforeAll} or {@code @AfterAll} method runs
+ * alongside the inherited hook and must not start or stop the cluster again.
  */
 @CustomLog
 public class TestDistributedLogBase {
