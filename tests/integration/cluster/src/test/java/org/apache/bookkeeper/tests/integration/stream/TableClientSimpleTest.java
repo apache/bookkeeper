@@ -31,7 +31,10 @@ import static org.junit.Assert.fail;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import io.netty.util.ReferenceCountUtil;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.api.StorageClient;
 import org.apache.bookkeeper.api.kv.PTable;
@@ -270,8 +273,22 @@ public class TableClientSimpleTest extends StreamClusterTestBase {
         // Ensure we can read the value back.  this may be flaky if the test gets suspended for too long.
         assertArrayEquals(val, ByteBufUtil.getBytes(result(table.get(rKeyBuf, lKeyBuf))));
 
-        // Wait for the value to expire, and ensure we can't read it.
-        Thread.sleep(ttlSeconds + 1);
-        assertNull(ByteBufUtil.getBytes(result(table.get(rKeyBuf, lKeyBuf))));
+        // Start checking at the TTL and allow up to ten more seconds for storage to catch up.
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(ttlSeconds + 10L);
+        long delayMillis = TimeUnit.SECONDS.toMillis(ttlSeconds);
+        while (deadline - System.nanoTime() > TimeUnit.MILLISECONDS.toNanos(delayMillis)) {
+            CompletableFuture<Boolean> expired = CompletableFuture.completedFuture(table)
+                .thenComposeAsync(t -> t.get(rKeyBuf, lKeyBuf),
+                    CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS))
+                .thenApply(value -> {
+                    ReferenceCountUtil.release(value);
+                    return value == null;
+                });
+            if (result(expired, deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                return;
+            }
+            delayMillis = 100;
+        }
+        fail("Table value is still readable after its TTL and the expiry grace period");
     }
 }
