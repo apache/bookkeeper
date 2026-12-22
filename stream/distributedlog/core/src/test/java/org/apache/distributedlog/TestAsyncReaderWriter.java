@@ -20,12 +20,12 @@ package org.apache.distributedlog;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.distributedlog.DLMTestUtil.validateFutureFailed;
 import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.base.Stopwatch;
 import com.google.common.collect.Lists;
@@ -74,11 +74,10 @@ import org.apache.distributedlog.lock.DistributedLock;
 import org.apache.distributedlog.util.FailpointUtils;
 import org.apache.distributedlog.util.SimplePermitLimiter;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Assert;
-import org.junit.Ignore;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for AsyncReaderWriter.
@@ -95,16 +94,15 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         this.testConf.setReadAheadWaitTimeOnEndOfStream(20);
     }
 
-    @Rule
-    public TestName runtime = new TestName();
 
     /**
      * Test writing control records to writers: writers should be able to write control records, and
      * the readers should skip control records while reading.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWriteControlRecord() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setOutputBufferSize(1024);
@@ -151,9 +149,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         readDlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncWritePendingWritesAbortedWhenLedgerRollTriggerFails() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setOutputBufferSize(1024);
@@ -189,9 +188,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      * Test Case: Simple Async Writes. Writes 30 records. They should be written correctly.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncWrite() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setOutputBufferSize(1024);
@@ -248,11 +248,11 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         }
 
         syncLatch.await();
-        assertFalse("Should not encounter any errors for async writes", errorsFound.get());
+        assertFalse(errorsFound.get(), "Should not encounter any errors for async writes");
 
         LogRecordWithDLSN last = dlm.getLastLogRecord();
-        assertEquals("Last DLSN" + last.getDlsn() + " isn't the maximum DLSN " + maxDLSN.get(),
-                last.getDlsn(), maxDLSN.get());
+        assertEquals(last.getDlsn(), maxDLSN.get(),
+                "Last DLSN" + last.getDlsn() + " isn't the maximum DLSN " + maxDLSN.get());
         assertEquals(last.getDlsn(), dlm.getLastDLSN());
         assertEquals(last.getDlsn(), Utils.ioResult(dlm.getLastDLSNAsync()));
         DLMTestUtil.verifyLargeLogRecord(last);
@@ -420,24 +420,26 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
                 errorsFound);
 
         completionLatch.await();
-        assertFalse("Errors encountered on reading records", errorsFound.get());
+        assertFalse(errorsFound.get(), "Errors encountered on reading records");
         syncLatch.await();
 
         Utils.close(reader);
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncRead() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         simpleAsyncReadTest(name, confLocal);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncReadWriteWithMonitoredFuturePool() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setTaskExecutionWarnTimeMicros(1000);
@@ -445,7 +447,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         simpleAsyncReadTest(name, confLocal);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBulkAsyncRead() throws Exception {
         String name = "distrlog-bulkasyncread";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -487,7 +490,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBulkAsyncReadWithWriteBatch() throws Exception {
         String name = "distrlog-bulkasyncread-with-writebatch";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -521,7 +525,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncReadEmptyRecords() throws Exception {
         String name = "distrlog-simpleasyncreadempty";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -541,8 +546,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         txid = writeLogSegment(dlm, 5, txid, 2, true);
 
         AsyncLogReader asyncReader = dlm.getAsyncLogReader(DLSN.InvalidDLSN);
-        assertEquals("Expected stream name = " + name + " but " + asyncReader.getStreamName() + " found",
-                name, asyncReader.getStreamName());
+        assertEquals(name, asyncReader.getStreamName(),
+                "Expected stream name = " + name + " but " + asyncReader.getStreamName() + " found");
         long numTrans = 0;
         DLSN lastDLSN = DLSN.InvalidDLSN;
         LogRecordWithDLSN record = Utils.ioResult(asyncReader.readNext());
@@ -566,9 +571,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      * Test Async Read by positioning to a given position in the log.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncReadPosition() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setOutputBufferSize(1024);
@@ -602,7 +608,7 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
                 errorsFound);
 
         doneLatch.await();
-        assertFalse("Errors found on reading records", errorsFound.get());
+        assertFalse(errorsFound.get(), "Errors found on reading records");
         syncLatch.await();
 
         Utils.close(reader);
@@ -613,9 +619,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      * Test write/read entries when immediate flush is disabled.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncReadWrite() throws Exception {
-        testSimpleAsyncReadWriteInternal(runtime.getMethodName(), false);
+        testSimpleAsyncReadWriteInternal(testName, false);
     }
 
     /**
@@ -623,9 +630,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncReadWriteImmediateFlush() throws Exception {
-        testSimpleAsyncReadWriteInternal(runtime.getMethodName(), true);
+        testSimpleAsyncReadWriteInternal(testName, true);
     }
 
     /**
@@ -636,9 +644,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNoEnvelopeWriterEnvelopeReader() throws Exception {
-        testSimpleAsyncReadWriteInternal(runtime.getMethodName(), true,
+        testSimpleAsyncReadWriteInternal(testName, true,
                 LogSegmentMetadata.LogSegmentMetadataVersion.VERSION_V4_ENVELOPED_ENTRIES.value - 1);
     }
 
@@ -749,10 +758,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         }
 
         writeLatch.await();
-        assertFalse("All writes should succeed", writeErrors.get());
+        assertFalse(writeErrors.get(), "All writes should succeed");
 
         readDoneLatch.await();
-        assertFalse("All reads should succeed", readErrors.get());
+        assertFalse(readErrors.get(), "All reads should succeed");
         readLatch.await();
 
         Utils.close(reader);
@@ -764,9 +773,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncReadWriteStartEmpty() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setReadAheadWaitTime(10);
@@ -815,13 +825,13 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         }
 
         writeLatch.await();
-        assertFalse("All writes should succeed", writeErrors.get());
+        assertFalse(writeErrors.get(), "All writes should succeed");
 
         readerDoneLatch.await();
-        assertFalse("Should not encounter errors during reading", reader.areErrorsFound());
+        assertFalse(reader.areErrorsFound(), "Should not encounter errors during reading");
         readerSyncLatch.await();
 
-        assertTrue("Should position reader at least once", reader.getNumReaderPositions().get() > 1);
+        assertTrue(reader.getNumReaderPositions().get() > 1, "Should position reader at least once");
         reader.stop();
         dlm.close();
     }
@@ -830,12 +840,13 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      * Test Case: starting reading when the streams don't exist.
      * {@link https://issues.apache.org/jira/browse/DL-42}
      */
-    @Ignore
-    @Test(timeout = 120000)
+    @Disabled
+    @Test
+    @Timeout(120)
     public void testSimpleAsyncReadWriteStartEmptyFactory() throws Exception {
         // int count = 50;
         int count = 1;
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setReadAheadWaitTime(10);
@@ -891,14 +902,14 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         }
 
         writeLatch.await();
-        assertFalse("All writes should succeed", writeErrors.get());
+        assertFalse(writeErrors.get(), "All writes should succeed");
 
         for (int s = 0; s < count; s++) {
             readerDoneLatches[s].await();
-            assertFalse("Reader " + s + " should not encounter errors", readers[s].areErrorsFound());
+            assertFalse(readers[s].areErrorsFound(), "Reader " + s + " should not encounter errors");
             syncLatches[s].await();
             assertEquals(numLogSegments * numRecordsPerLogSegment, readers[s].getNumReads().get());
-            assertTrue("Reader " + s + " should position at least once", readers[s].getNumReaderPositions().get() > 0);
+            assertTrue(readers[s].getNumReaderPositions().get() > 0, "Reader " + s + " should position at least once");
         }
 
         for (int s = 0; s < count; s++) {
@@ -911,9 +922,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      * Flaky test fixed: readers need to be added to the pendingReaders.
      * @throws Exception
      */
-    @Test(timeout = 300000)
+    @Test
+    @Timeout(300)
     public void testSimpleAsyncReadWriteSimulateErrors() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setReadAheadWaitTime(10);
@@ -957,20 +969,21 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         }
 
         writeLatch.await();
-        assertFalse("All writes should succeed", writeErrors.get());
+        assertFalse(writeErrors.get(), "All writes should succeed");
 
         doneLatch.await();
-        assertFalse("Should not encounter errors during reading", reader.areErrorsFound());
+        assertFalse(reader.areErrorsFound(), "Should not encounter errors during reading");
         syncLatch.await();
 
-        assertTrue("Should position reader at least once", reader.getNumReaderPositions().get() > 1);
+        assertTrue(reader.getNumReaderPositions().get() > 1, "Should position reader at least once");
         reader.stop();
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncReadWritePiggyBack() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
@@ -1020,17 +1033,18 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         }
 
         writeLatch.await();
-        assertFalse("All writes should succeed", writeErrors.get());
+        assertFalse(writeErrors.get(), "All writes should succeed");
 
         readDoneLatch.await();
-        assertFalse("All reads should succeed", readErrors.get());
+        assertFalse(readErrors.get(), "All reads should succeed");
         readLatch.await();
 
         Utils.close(reader);
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCancelReadRequestOnReaderClosed() throws Exception {
         final String name = "distrlog-cancel-read-requests-on-reader-closed";
 
@@ -1069,7 +1083,7 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         readLatch.await();
         readThread.join();
 
-        assertTrue("Read request should be cancelled.", receiveExpectedException.get());
+        assertTrue(receiveExpectedException.get(), "Read request should be cancelled.");
 
         // closed reader should reject any readNext
         try {
@@ -1082,7 +1096,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncWriteWithMinDelayBetweenFlushes() throws Exception {
         String name = "distrlog-asyncwrite-mindelay";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -1145,9 +1160,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncWriteWithMinDelayBetweenFlushesFlushFailure() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setOutputBufferSize(0);
@@ -1203,10 +1219,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         confLocal.setOutstandingWriteLimitDarkmode(false);
         DistributedLogManager dlm;
         if (global > -1) {
-            dlm = createNewDLM(confLocal, runtime.getMethodName(),
+            dlm = createNewDLM(confLocal, testName,
                     new SimplePermitLimiter(false, global, new NullStatsLogger(), true, new FixedValueFeature("", 0)));
         } else {
-            dlm = createNewDLM(confLocal, runtime.getMethodName());
+            dlm = createNewDLM(confLocal, testName);
         }
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm.startAsyncLogSegmentNonPartitioned());
         ArrayList<CompletableFuture<DLSN>> results = new ArrayList<CompletableFuture<DLSN>>(1000);
@@ -1227,27 +1243,32 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testOutstandingWriteLimitNoLimit() throws Exception {
         writeRecordsWithOutstandingWriteLimit(-1, -1, false);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testOutstandingWriteLimitVeryHighLimit() throws Exception {
         writeRecordsWithOutstandingWriteLimit(Integer.MAX_VALUE, Integer.MAX_VALUE, false);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testOutstandingWriteLimitBlockAllStreamLimit() throws Exception {
         writeRecordsWithOutstandingWriteLimit(0, Integer.MAX_VALUE, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testOutstandingWriteLimitBlockAllGlobalLimit() throws Exception {
         writeRecordsWithOutstandingWriteLimit(Integer.MAX_VALUE, 0, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testOutstandingWriteLimitBlockAllLimitWithDarkmode() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
@@ -1255,7 +1276,7 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(true);
         confLocal.setPerWriterOutstandingWriteLimit(0);
         confLocal.setOutstandingWriteLimitDarkmode(true);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm.startAsyncLogSegmentNonPartitioned());
         ArrayList<CompletableFuture<DLSN>> results = new ArrayList<CompletableFuture<DLSN>>(1000);
         for (int i = 0; i < 1000; i++) {
@@ -1268,7 +1289,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCloseAndCompleteLogSegmentWhenStreamIsInError() throws Exception {
         String name = "distrlog-close-and-complete-logsegment-when-stream-is-in-error";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -1312,7 +1334,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCloseAndCompleteLogSegmentWhenCloseFailed() throws Exception {
         String name = "distrlog-close-and-complete-logsegment-when-close-failed";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -1440,35 +1463,39 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
             assertTrue(exceptionEncountered);
         } else if (heartBeatUsingControlRecs) {
             assertFalse(exceptionEncountered);
-            Assert.assertEquals(segmentSize * numSegments, recordCount);
+            Assertions.assertEquals(segmentSize * numSegments, recordCount);
         } else {
             assertTrue(exceptionEncountered);
-            Assert.assertEquals(segmentSize, recordCount);
+            Assertions.assertEquals(segmentSize, recordCount);
         }
         assertFalse(currentThread.isInterrupted());
         Utils.close(reader);
         executor.shutdown();
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testAsyncReadIdleControlRecord() throws Exception {
         String name = "distrlog-async-reader-idle-error-control";
         testAsyncReadIdleErrorInternal(name, 500, true, false);
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testAsyncReadIdleError() throws Exception {
         String name = "distrlog-async-reader-idle-error";
         testAsyncReadIdleErrorInternal(name, 1000, false, false);
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testAsyncReadIdleError2() throws Exception {
         String name = "distrlog-async-reader-idle-error-2";
         testAsyncReadIdleErrorInternal(name, 1000, true, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReleaseLockAfterFailedToRecover() throws Exception {
         String name = "release-lock-after-failed-to-recover";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -1509,7 +1536,8 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncReadMissingLogSegmentsNotification() throws Exception {
         String name = "distrlog-async-reader-missing-zk-notification";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -1578,15 +1606,16 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
             exceptionEncountered = true;
         }
         assertTrue(!exceptionEncountered);
-        Assert.assertEquals(recordCount, segmentSize * numSegments);
+        Assertions.assertEquals(recordCount, segmentSize * numSegments);
         assertTrue(!currentThread.isInterrupted());
         Utils.close(reader);
         executor.shutdown();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLastTxId() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -1598,22 +1627,21 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         int numRecords = 10;
         for (int i = 0; i < numRecords; i++) {
             Utils.ioResult(writer.write(DLMTestUtil.getLogRecordInstance(i)));
-            assertEquals("last tx id should become " + i,
-                    i, writer.getLastTxId());
+            assertEquals(i, writer.getLastTxId(), "last tx id should become " + i);
         }
         // open a writer to recover the inprogress log segment
         AsyncLogWriter recoverWriter = dlm.startAsyncLogSegmentNonPartitioned();
-        assertEquals("recovered last tx id should be " + (numRecords - 1),
-                numRecords - 1, recoverWriter.getLastTxId());
+        assertEquals(numRecords - 1, recoverWriter.getLastTxId(), "recovered last tx id should be " + (numRecords - 1));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMaxReadAheadRecords() throws Exception {
         int maxRecords = 1;
         int batchSize = 8;
         int maxAllowedCachedRecords = maxRecords + batchSize - 1;
 
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -1628,8 +1656,7 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         int numRecords = 40;
         for (int i = 1; i <= numRecords; i++) {
             Utils.ioResult(writer.write(DLMTestUtil.getLogRecordInstance(i)));
-            assertEquals("last tx id should become " + i,
-                    i, writer.getLastTxId());
+            assertEquals(i, writer.getLastTxId(), "last tx id should become " + i);
         }
         LogRecord record = DLMTestUtil.getLogRecordInstance(numRecords);
         record.setControl();
@@ -1649,16 +1676,17 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
             assertEquals((long) i, record.getTransactionId());
             TimeUnit.MILLISECONDS.sleep(20);
             int numCachedEntries = reader.getReadAheadReader().getNumCachedEntries();
-            assertTrue("Should cache less than " + batchSize + " records but already found "
-                    + numCachedEntries + " records when reading " + i + "th record",
-                    numCachedEntries <= maxAllowedCachedRecords);
+            assertTrue(numCachedEntries <= maxAllowedCachedRecords,
+                    "Should cache less than " + batchSize + " records but already found "
+                    + numCachedEntries + " records when reading " + i + "th record");
         }
         Utils.close(reader);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMarkEndOfStream() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -1672,8 +1700,7 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         int i = 1;
         for (; i <= numRecords; i++) {
             Utils.ioResult(writer.write(DLMTestUtil.getLogRecordInstance(i)));
-            assertEquals("last tx id should become " + i,
-                    i, writer.getLastTxId());
+            assertEquals(i, writer.getLastTxId(), "last tx id should become " + i);
         }
 
         Utils.ioResult(writer.markEndOfStream());
@@ -1702,9 +1729,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         Utils.close(reader);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMarkEndOfStreamAtBeginningOfSegment() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -1730,9 +1758,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         Utils.close(reader);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBulkReadWaitingMoreRecords() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -1776,9 +1805,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBulkReadNotWaitingMoreRecords() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -1821,9 +1851,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadBrokenEntries() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
 
@@ -1856,9 +1887,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadBrokenEntriesWithGapDetection() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
 
@@ -1895,9 +1927,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadBrokenEntriesAndLargeBatchSize() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
 
@@ -1933,9 +1966,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadBrokenEntriesAndLargeBatchSizeCrossSegment() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
 
@@ -1970,9 +2004,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogStreamWithDifferentReplicationFactor() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -2025,9 +2060,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         namespace.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWriteRecordSet() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -2088,15 +2124,15 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         List<DLSN> writeResults = Utils.ioResult(FutureUtils.collect(writeFutures));
 
         for (int i = 0; i < 5; i++) {
-            Assert.assertEquals(new DLSN(1L, i, 0L), writeResults.get(i));
+            Assertions.assertEquals(new DLSN(1L, i, 0L), writeResults.get(i));
         }
-        Assert.assertEquals(new DLSN(1L, 5L, 0L), writeResults.get(5));
+        Assertions.assertEquals(new DLSN(1L, 5L, 0L), writeResults.get(5));
         for (int i = 0; i < 5; i++) {
-            Assert.assertEquals(new DLSN(1L, 6L + i, 0L), writeResults.get(6 + i));
+            Assertions.assertEquals(new DLSN(1L, 6L + i, 0L), writeResults.get(6 + i));
         }
         List<DLSN> recordSetWriteResults = Utils.ioResult(FutureUtils.collect(recordSetFutures));
         for (int i = 0; i < 5; i++) {
-            Assert.assertEquals(new DLSN(1L, 5L, i), recordSetWriteResults.get(i));
+            Assertions.assertEquals(new DLSN(1L, 5L, i), recordSetWriteResults.get(i));
         }
 
         Utils.ioResult(writer.flushAndCommit());
@@ -2156,9 +2192,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         readDLM2.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testIdleReaderExceptionWhenKeepAliveIsDisabled() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
@@ -2188,9 +2225,10 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testIdleReaderExceptionWhenKeepAliveIsEnabled() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(testConf);
         confLocal.setOutputBufferSize(0);
