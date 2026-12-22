@@ -145,8 +145,8 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
      * @throws Exception
      */
     @Test(timeout = 60000)
-    public void testAsyncBulkWriteNoLedgerRollWithPartialFailures() throws Exception {
-        String name = "distrlog-testAsyncBulkWriteNoLedgerRollWithPartialFailures";
+    public void testAsyncBulkWritePartialFailureDuringSegmentRoll() throws Exception {
+        String name = "distrlog-testAsyncBulkWritePartialFailureDuringSegmentRoll";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(testConf);
         confLocal.setOutputBufferSize(1024);
