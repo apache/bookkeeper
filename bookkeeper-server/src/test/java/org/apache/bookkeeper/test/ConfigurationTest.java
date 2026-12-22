@@ -20,13 +20,13 @@
  */
 package org.apache.bookkeeper.test;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.bookkeeper.conf.AbstractConfiguration;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.conf.ServerConfiguration;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test the configuration class.
@@ -39,7 +39,7 @@ public class ConfigurationTest {
         System.setProperty(AbstractConfiguration.READ_SYSTEM_PROPERTIES_PROPERTY, "true");
     }
 
-    @After
+    @AfterEach
     public void clearProperty() {
         System.clearProperty("metadataServiceUri");
     }
@@ -74,10 +74,10 @@ public class ConfigurationTest {
         System.setProperty("metadataServiceUri", "zk://server1:port1;server2:port2/ledgers");
         ServerConfiguration conf = new ServerConfiguration();
         ClientConfiguration clientConf = new ClientConfiguration();
-        assertEquals("zookeeper connect string doesn't match in server configuration",
-                     "zk://server1:port1;server2:port2/ledgers", conf.getMetadataServiceUriUnchecked());
-        assertEquals("zookeeper connect string doesn't match in client configuration",
-                     "zk://server1:port1;server2:port2/ledgers", clientConf.getMetadataServiceUriUnchecked());
+        assertEquals("zk://server1:port1;server2:port2/ledgers", conf.getMetadataServiceUriUnchecked(),
+                     "zookeeper connect string doesn't match in server configuration");
+        assertEquals("zk://server1:port1;server2:port2/ledgers", clientConf.getMetadataServiceUriUnchecked(),
+                     "zookeeper connect string doesn't match in client configuration");
     }
 
 }
