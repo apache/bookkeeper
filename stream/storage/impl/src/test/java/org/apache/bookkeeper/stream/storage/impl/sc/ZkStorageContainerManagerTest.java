@@ -19,8 +19,9 @@
 package org.apache.bookkeeper.stream.storage.impl.sc;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
@@ -29,9 +30,11 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import org.apache.bookkeeper.clients.utils.NetUtils;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.common.testing.MoreAsserts;
@@ -60,6 +63,7 @@ import org.junit.rules.TestName;
 public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
 
     private static final int NUM_STORAGE_CONTAINERS = 32;
+    private static final long STATE_TIMEOUT_MS = 10_000;
 
     @Rule
     public final TestName runtime = new TestName();
@@ -122,6 +126,43 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
         return sc;
     }
 
+    private void awaitContainerState(String expected, Supplier<Boolean> condition, long timeoutMs)
+            throws InterruptedException {
+        long startNanos = System.nanoTime();
+        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+        MoreAsserts.assertUtil(matched -> {
+            if (!matched && System.nanoTime() - startNanos >= timeoutNanos) {
+                fail("Timed out waiting for " + expected + ", live=" + scManager.getLiveContainers().keySet()
+                    + ", pending=" + scManager.getPendingStartStopContainers());
+            }
+            return matched;
+        }, condition);
+    }
+
+    private void assertLiveContainer(long containerId, long timeoutMs) throws InterruptedException {
+        Set<Long> expected = Set.of(containerId);
+        awaitContainerState("only container " + containerId + " to be live",
+            () -> scManager.getLiveContainers().keySet().equals(expected), timeoutMs);
+    }
+
+    @Test(timeout = 15_000)
+    public void testLiveContainerWaitReportsIncompleteStart() throws Exception {
+        long containerId = 11L;
+        StorageContainer sc = createStorageContainer(containerId, new CompletableFuture<>(), FutureUtils.Void());
+        when(mockScFactory.createStorageContainer(containerId)).thenReturn(sc);
+        scManager.start();
+        ClusterAssignmentData cad = new ClusterAssignmentData();
+        cad.putServers(NetUtils.endpointToString(myEndpoint)).addContainer(containerId);
+        clusterMetadataStore.updateClusterAssignmentData(cad);
+        verify(scRegistry, timeout(10000)).startStorageContainer(containerId);
+
+        AssertionError error = assertThrows(AssertionError.class, () -> assertLiveContainer(containerId, 100));
+        String message = error.getMessage();
+        assertTrue(message, message.contains("container " + containerId));
+        assertTrue(message, message.contains("live=[]"));
+        assertTrue(message, message.contains("pending=[" + containerId + "]"));
+    }
+
     /**
      * Test basic operations such as starting or stopping containers.
      */
@@ -155,12 +196,7 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
         // notify the container to complete startup
         startFuture.complete(mockSc);
         verify(scRegistry, timeout(10000).times(1)).startStorageContainer(eq(containerId));
-        MoreAsserts.assertUtil(
-            ignored -> scManager.getLiveContainers().size() >= 1,
-            () -> null);
-        assertEquals(1, scManager.getLiveContainers().size());
-        assertTrue(scManager.getLiveContainers().containsKey(containerId));
-
+        assertLiveContainer(containerId, STATE_TIMEOUT_MS);
 
         // update assignment map to remove containerId and add containerId2
         ClusterAssignmentData newCad = new ClusterAssignmentData();
@@ -172,13 +208,7 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
         startFuture2.complete(mockSc2);
         verify(scRegistry, timeout(10000).times(1)).stopStorageContainer(eq(containerId), same(mockSc));
         verify(scRegistry, timeout(10000).times(1)).startStorageContainer(eq(containerId2));
-        MoreAsserts.assertUtil(
-            ignored -> !scManager.getLiveContainers().containsKey(containerId)
-                && scManager.getLiveContainers().containsKey(containerId2),
-            () -> null);
-        assertEquals(1, scManager.getLiveContainers().size());
-        assertFalse(scManager.getLiveContainers().containsKey(containerId));
-        assertTrue(scManager.getLiveContainers().containsKey(containerId2));
+        assertLiveContainer(containerId2, STATE_TIMEOUT_MS);
     }
 
     @Test
@@ -223,11 +253,9 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
         FutureUtils.complete(stopFuture, null);
 
         verify(scRegistry, timeout(10000).times(1)).stopStorageContainer(eq(containerId), same(mockSc));
-        MoreAsserts.assertUtil(
-            ignored -> scManager.getPendingStartStopContainers().size() == 0,
-            () -> null);
-        assertEquals(0, scManager.getLiveContainers().size());
-        assertEquals(0, scManager.getPendingStartStopContainers().size());
+        awaitContainerState("container " + containerId + " to stop",
+            () -> scManager.getPendingStartStopContainers().isEmpty() && scManager.getLiveContainers().isEmpty(),
+            STATE_TIMEOUT_MS);
     }
 
     @Test
@@ -278,11 +306,7 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
         FutureUtils.complete(startFuture, goodSc);
 
         // wait until container start is called again and the container is started
-        MoreAsserts.assertUtil(
-            ignored -> scManager.getLiveContainers().size() >= 1,
-            () -> null);
-        assertEquals(1, scManager.getLiveContainers().size());
-        assertTrue(scManager.getLiveContainers().containsKey(containerId));
+        assertLiveContainer(containerId, STATE_TIMEOUT_MS);
     }
 
 
