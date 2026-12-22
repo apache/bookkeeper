@@ -52,6 +52,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.rocksdb.RocksDBException;
 
 /**
  * Unit test of {@link MVCCStoreImpl}.
@@ -59,9 +60,27 @@ import org.junit.jupiter.api.TestInfo;
 @CustomLog
 public class TestMVCCStoreImpl {
 
+    private static class TestStore extends MVCCStoreImpl<String, String> {
+        void enableTtl() {
+            // Exercise MVCC expiration without RocksDB compacting away expired records.
+            ttlSeconds = 3600;
+        }
+
+        void setExpireTime(String key, long expireTime) throws RocksDBException {
+            byte[] rawKey = keyCoder.encode(key);
+            MVCCRecord record = MVCCRecordCoder.of().decode(db.get(dataCfHandle, rawKey));
+            try {
+                record.setExpireTime(expireTime);
+                db.put(dataCfHandle, rawKey, MVCCRecordCoder.of().encode(record));
+            } finally {
+                record.recycle();
+            }
+        }
+    }
+
     private File tempDir;
     private StateStoreSpec spec;
-    private MVCCStoreImpl<String, String> store;
+    private TestStore store;
 
     @BeforeEach
     public void setUp(TestInfo testInfo) throws IOException {
@@ -74,7 +93,7 @@ public class TestMVCCStoreImpl {
             .localStateStoreDir(tempDir)
             .stream(methodName)
             .build();
-        store = new MVCCStoreImpl<>();
+        store = new TestStore();
     }
 
     @AfterEach
@@ -103,6 +122,33 @@ public class TestMVCCStoreImpl {
         store.init(spec);
         store.put("key", "value", 1L);
         assertEquals("value", store.get("key"));
+    }
+
+    @Test
+    public void testGetWithTtl() throws Exception {
+        store.init(spec);
+        store.enableTtl();
+        store.put("key", "value", 1L);
+        assertEquals("value", store.get("key"));
+
+        store.setExpireTime("key", 1L);
+        assertNull(store.get("key"));
+    }
+
+    @Test
+    public void testReadLegacyRecordWithoutTtl() throws Exception {
+        store.init(spec);
+        store.put("key", "value", 1L);
+
+        // Older writers stored the write time even when TTL was disabled.
+        store.setExpireTime("key", 1L);
+
+        assertEquals("value", store.get("key"));
+        try (KVIterator<String, String> iter = store.range("key", "key")) {
+            assertTrue(iter.hasNext());
+            assertEquals("value", iter.next().value());
+            assertFalse(iter.hasNext());
+        }
     }
 
     @Test

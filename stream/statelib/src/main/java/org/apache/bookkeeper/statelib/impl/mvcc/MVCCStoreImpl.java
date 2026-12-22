@@ -871,6 +871,11 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
     // Read View
     //
 
+    private boolean isExpired(MVCCRecord record) {
+        // Older writers stored the write time even for tables with TTL disabled.
+        return ttlSeconds > 0 && record.expired();
+    }
+
     private boolean getKeyRecords(byte[] rawKey,
                                   byte[] rawEndKey,
                                   List<byte[]> resultKeys,
@@ -889,7 +894,7 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
                     break;
                 }
                 MVCCRecord val = recordCoder.decode(iter.value());
-                if (val.expired()) {
+                if (isExpired(val)) {
                     val.recycle();
                     continue;
                 }
@@ -938,7 +943,7 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
                 return null;
             }
             MVCCRecord record = recordCoder.decode(valBytes);
-            if (record.expired()) {
+            if (isExpired(record)) {
                 record.recycle();
                 record = null;
             }

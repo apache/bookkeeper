@@ -100,7 +100,7 @@ public class MVCCRecord implements Recycled, Predicate<RangeOption<?>> {
     }
 
     public boolean expired() {
-        return expireTime != 0 && expireTime > System.currentTimeMillis();
+        return expireTime > 0 && expireTime <= System.currentTimeMillis();
     }
 
     private void reset() {
