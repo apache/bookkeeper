@@ -21,7 +21,12 @@
 package org.apache.bookkeeper.bookie.storage.ldb;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.io.IOException;
@@ -230,5 +235,32 @@ public class EntryLocationIndexTest {
         assertEquals(0, idx.getLocation(12345, 1));
         assertEquals(1, lookupEntryLocationOpStats.getFailureCount());
         assertEquals(1, lookupEntryLocationOpStats.getSuccessCount());
+    }
+
+    @Test
+    public void testCancelCompaction() throws Exception {
+        KeyValueStorage storage = mock(KeyValueStorage.class);
+        KeyValueStorageFactory storageFactory = (basePath, subPath, dbConfigType, conf) -> storage;
+        try (EntryLocationIndex index = new EntryLocationIndex(serverConfiguration, storageFactory, "test",
+                NullStatsLogger.INSTANCE)) {
+            assertFalse(index.isCompacting());
+            when(storage.isCompacting()).thenReturn(true);
+            when(storage.cancelCompaction()).thenReturn(true);
+            assertTrue(index.isCompacting());
+            assertTrue(index.cancelCompaction());
+            verify(storage).cancelCompaction();
+        }
+    }
+
+    @Test
+    public void testCancelledCompactionIsHandledAsNormalCompletion() throws Exception {
+        KeyValueStorage storage = mock(KeyValueStorage.class);
+        doThrow(new EntryLocationIndexCompactionCancelledException(null)).when(storage).compact();
+        KeyValueStorageFactory storageFactory = (basePath, subPath, dbConfigType, conf) -> storage;
+        try (EntryLocationIndex index = new EntryLocationIndex(serverConfiguration, storageFactory, "test",
+                NullStatsLogger.INSTANCE)) {
+            index.compact();
+            verify(storage).compact();
+        }
     }
 }
