@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
+/** Checks the TTL fixture's read assertions and buffer releases with scripted table responses. */
 class TableTtlReadTest {
 
     @Mock
@@ -73,7 +74,7 @@ class TableTtlReadTest {
     }
 
     @Test
-    void testTableTtlAcceptsMissingValueAfterExpiry() throws Exception {
+    void testTableTtlAcceptsMissingValueOnSecondRead() throws Exception {
         initialValue = Unpooled.copiedBuffer("val", UTF_8);
         when(table.get(any(), any())).thenReturn(completedFuture(initialValue)).thenReturn(completedFuture(null));
 
