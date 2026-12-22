@@ -19,10 +19,21 @@
 # specific language governing permissions and limitations
 # under the License.
 
+# Run ./tests/shaded/testParallelPomLicense.sh from the root of a clean checkout.
+# CI exercises the same goal during packaging. This standalone test repeats it
+# because the race depends on timing. With plugin 1.6, the two server modules
+# failed in 2 of 20 attempts in one run. A full run can also pass by chance.
+
 set -eu
 
 cd "$(dirname "$0")/../.."
-modules=(shaded/bookkeeper-server-shaded shaded/bookkeeper-server-tests-shaded)
+modules=(
+    shaded/bookkeeper-server-shaded
+    shaded/bookkeeper-server-tests-shaded
+    shaded/distributedlog-core-shaded
+    stream/clients/java/all
+)
+projects=$(IFS=,; echo "${modules[*]}")
 files=()
 repo="${MAVEN_REPO_LOCAL:-$HOME/.m2/repository}"
 for module in "${modules[@]}"; do
@@ -43,7 +54,7 @@ for ((i=1; i<=20; i++)); do
         sed '/^<!--$/,/^-->$/d' "$module/pom.xml" > "$module/dependency-reduced-pom.xml"
     done
     if ! mvn -T 1C -B -nsu -Dmaven.repo.local="$repo" -Ddistributedlog \
-        -pl "${modules[0]},${modules[1]}" org.codehaus.mojo:license-maven-plugin:update-file-header@update-pom-license; then
+        -pl "$projects" org.codehaus.mojo:license-maven-plugin:update-file-header@update-pom-license; then
         failures=$((failures+1))
         continue
     fi
