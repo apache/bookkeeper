@@ -18,14 +18,16 @@
 
 package org.apache.bookkeeper.tests.integration.standalone;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Method;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.tests.containers.BKStandaloneContainer;
-import org.junit.ClassRule;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 import org.testcontainers.containers.Container.ExecResult;
 
 /**
@@ -34,11 +36,24 @@ import org.testcontainers.containers.Container.ExecResult;
 @Slf4j
 public class StandaloneTest {
 
-    @Rule
-    public final TestName testName = new TestName();
+    private String testName;
 
-    @ClassRule
     public static BKStandaloneContainer bkContainer = new BKStandaloneContainer<>("integrationtest", 3);
+
+    @BeforeAll
+    public static void startContainer() {
+        bkContainer.start();
+    }
+
+    @AfterAll
+    public static void stopContainer() {
+        bkContainer.stop();
+    }
+
+    @BeforeEach
+    void setTestName(TestInfo testInfo) {
+        testName = testInfo.getTestMethod().map(Method::getName).orElse(testInfo.getDisplayName());
+    }
 
     @Test
     public void runSimpleTest() throws Exception {
@@ -61,7 +76,7 @@ public class StandaloneTest {
 
     @Test
     public void createNamespace() throws Exception {
-        String nsName = testName.getMethodName();
+        String nsName = testName;
         ExecResult result = bkContainer.execCmd(
             "/opt/bookkeeper/bin/bkctl",
             "-u bk://localhost:4181",
@@ -69,9 +84,7 @@ public class StandaloneTest {
             "create",
             nsName
         );
-        assertTrue(
-            result.getStdout(),
-            result.getStdout().contains("Successfully created namespace '" + nsName + "'"));
+        assertTrue(result.getStdout().contains("Successfully created namespace '" + nsName + "'"), result.getStdout());
     }
 
     //
@@ -81,19 +94,17 @@ public class StandaloneTest {
     @Test
     public void createTable() throws Exception {
         createNamespace();
-        String tableName = testName.getMethodName();
+        String tableName = testName;
         ExecResult result = bkContainer.execCmd(
             "/opt/bookkeeper/bin/bkctl",
             "-u bk://localhost:4181",
             "--namespace",
-            testName.getMethodName(),
+            testName,
             "tables",
             "create",
             tableName
         );
-        assertTrue(
-            result.getStdout(),
-            result.getStdout().contains("Successfully created table '" + tableName + "'"));
+        assertTrue(result.getStdout().contains("Successfully created table '" + tableName + "'"), result.getStdout());
     }
 
 }

@@ -18,26 +18,26 @@
 
 package org.apache.bookkeeper.tests.integration.cluster;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tests.containers.BookieContainer;
-import org.junit.FixMethodOrder;
-import org.junit.Test;
-import org.junit.runners.MethodSorters;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 
 /**
  * A simple test on bookkeeper cluster operations, e.g. start bookies, stop bookies and list bookies.
  */
 @Slf4j
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@TestMethodOrder(MethodOrderer.MethodName.class)
 public class SimpleClusterTest extends BookKeeperClusterTestBase {
 
     @Test
@@ -51,7 +51,7 @@ public class SimpleClusterTest extends BookKeeperClusterTestBase {
     public void test001_StartBookie() throws Exception {
         String bookieName = "bookie-000";
         BookieContainer container = bkCluster.createBookie(bookieName);
-        assertNotNull("Container should be started", container);
+        assertNotNull(container, "Container should be started");
         assertEquals(1, bkCluster.getBookieContainers().size());
         assertSame(container, bkCluster.getBookie(bookieName));
 
@@ -64,7 +64,7 @@ public class SimpleClusterTest extends BookKeeperClusterTestBase {
     public void test002_StopBookie() throws Exception {
         String bookieName = "bookie-000";
         BookieContainer container = bkCluster.killBookie(bookieName);
-        assertNotNull("Bookie '" + bookieName + "' doesn't exist", container);
+        assertNotNull(container, "Bookie '" + bookieName + "' doesn't exist");
         assertEquals(0, bkCluster.getBookieContainers().size());
         assertNull(bkCluster.getBookie(bookieName));
 

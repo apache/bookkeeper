@@ -36,8 +36,8 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.tests.integration.topologies.BKCluster;
 import org.apache.bookkeeper.tests.integration.topologies.BKClusterSpec;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 
 /**
  * A docker container based bookkeeper cluster test base, providing similar facility like the one in unit test.
@@ -51,7 +51,7 @@ public abstract class BookKeeperClusterTestBase {
     protected static ScheduledExecutorService executor;
     protected static Random rand = new Random();
 
-    @BeforeClass
+    @BeforeAll
     public static void setupCluster() throws Exception {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 8; i++) {
@@ -84,7 +84,7 @@ public abstract class BookKeeperClusterTestBase {
         log.info("Initialized metadata client driver : {}", metadataServiceUri);
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardownCluster() {
         if (null != metadataClientDriver) {
             metadataClientDriver.close();
