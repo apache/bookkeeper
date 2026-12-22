@@ -69,10 +69,11 @@ public class ZooKeeperClientUtils {
                 }
             }
         }, oldZk.getSessionId(), oldZk.getSessionPasswd());
-        if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
-            throw KeeperException.create(KeeperException.Code.CONNECTIONLOSS);
+        try (newZk) {
+            if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
+                throw KeeperException.create(KeeperException.Code.CONNECTIONLOSS);
+            }
         }
-        newZk.close();
 
         boolean done = false;
         Stopwatch expireWait = Stopwatch.createStarted();

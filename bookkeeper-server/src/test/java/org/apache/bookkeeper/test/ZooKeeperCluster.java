@@ -66,8 +66,9 @@ public interface ZooKeeperCluster {
         byte[] password = zk.getSessionPasswd();
         ZooKeeperWatcherBase w = new ZooKeeperWatcherBase(10000, false);
         ZooKeeper zk2 = new ZooKeeper(getZooKeeperConnectString(), zk.getSessionTimeout(), w, id, password);
-        w.waitForConnection();
-        zk2.close();
+        try (zk2) {
+            w.waitForConnection();
+        }
     }
 
     default void createBKEnsemble(String ledgersPath) throws KeeperException, InterruptedException {

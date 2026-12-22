@@ -239,11 +239,11 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
             zk.getSessionId(),
             zk.getSessionPasswd());
 
-        if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
-            throw KeeperException.create(KeeperException.Code.CONNECTIONLOSS);
+        try (newZk) {
+            if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
+                throw KeeperException.create(KeeperException.Code.CONNECTIONLOSS);
+            }
         }
-
-        newZk.close();
     }
 
     private CountDownLatch awaitConnectionEvent(final KeeperState state, final ZooKeeperClient zkc) {

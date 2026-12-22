@@ -120,10 +120,11 @@ public abstract class TestZooKeeperClient extends TestCase {
             }
 
         }, zk.getSessionId(), zk.getSessionPasswd());
-        if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
-            throw KeeperException.create(KeeperException.Code.CONNECTIONLOSS);
+        try (newZk) {
+            if (!latch.await(timeout, TimeUnit.MILLISECONDS)) {
+                throw KeeperException.create(KeeperException.Code.CONNECTIONLOSS);
+            }
         }
-        newZk.close();
     }
 
     /**
