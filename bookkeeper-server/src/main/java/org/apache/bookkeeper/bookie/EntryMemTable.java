@@ -63,8 +63,8 @@ public class EntryMemTable implements AutoCloseable{
             this.cp = cp;
         }
 
-        int compareTo(final Checkpoint cp) {
-            return this.cp.compareTo(cp);
+        boolean requiresFlush(Checkpoint checkpoint) {
+            return !cp.isAfter(checkpoint) && cp.compareTo(checkpoint) != 0;
         }
 
         @Override
@@ -155,8 +155,8 @@ public class EntryMemTable implements AutoCloseable{
     }
 
     /**
-     * Snapshot current EntryMemTable. if given <i>oldCp</i> is older than current checkpoint,
-     * we don't do any snapshot. If snapshot happened, we return the checkpoint of the snapshot.
+     * Snapshot the current EntryMemTable unless its starting checkpoint covers the requested
+     * checkpoint. Return the new memtable's starting checkpoint when a snapshot is taken.
      *
      * @param oldCp
      *          checkpoint
@@ -166,12 +166,12 @@ public class EntryMemTable implements AutoCloseable{
     Checkpoint snapshot(Checkpoint oldCp) throws IOException {
         Checkpoint cp = null;
         // No-op if snapshot currently has entries
-        if (this.snapshot.isEmpty() && this.kvmap.compareTo(oldCp) < 0) {
+        if (this.snapshot.isEmpty() && this.kvmap.requiresFlush(oldCp)) {
             final long startTimeNanos = MathUtils.nowInNano();
             this.lock.writeLock().lock();
             try {
                 if (this.snapshot.isEmpty() && !this.kvmap.isEmpty()
-                        && this.kvmap.compareTo(oldCp) < 0) {
+                        && this.kvmap.requiresFlush(oldCp)) {
                     this.snapshot = this.kvmap;
                     this.kvmap = newSkipList();
                     // get the checkpoint of the memtable.
@@ -231,8 +231,7 @@ public class EntryMemTable implements AutoCloseable{
     }
 
     /**
-     * Flush snapshot and clear it iff its data is before checkpoint. Only this
-     * function change non-empty this.snapshot.
+     * Flush the snapshot and clear it unless its starting checkpoint covers the requested checkpoint.
      *
      * <p>EntryMemTableWithParallelFlusher overrides this flushSnapshot method. So
      * any change in functionality/behavior/characteristic of this method should
@@ -240,11 +239,11 @@ public class EntryMemTable implements AutoCloseable{
      */
     long flushSnapshot(final SkipListFlusher flusher, Checkpoint checkpoint) throws IOException {
         long size = 0;
-        if (this.snapshot.compareTo(checkpoint) < 0) {
+        if (this.snapshot.requiresFlush(checkpoint)) {
             long ledger, ledgerGC = -1;
             synchronized (this) {
                 EntrySkipList keyValues = this.snapshot;
-                if (keyValues.compareTo(checkpoint) < 0) {
+                if (keyValues.requiresFlush(checkpoint)) {
                     for (EntryKey key : keyValues.keySet()) {
                         EntryKeyValue kv = (EntryKeyValue) key;
                         size += kv.getLength();

@@ -23,6 +23,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.netty.buffer.ByteBuf;
 import java.io.IOException;
@@ -84,13 +86,15 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
     @Before
     public void setUp() throws Exception {
+        this.memTable = newMemTable(this);
+    }
+
+    private EntryMemTable newMemTable(CheckpointSource source) {
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
         if (entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class)) {
-            ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
-            this.memTable = new EntryMemTableWithParallelFlusher(conf, this, NullStatsLogger.INSTANCE);
-        } else {
-            this.memTable = new EntryMemTable(TestBKConfiguration.newServerConfiguration(), this,
-                    NullStatsLogger.INSTANCE);
+            return new EntryMemTableWithParallelFlusher(conf, source, NullStatsLogger.INSTANCE);
         }
+        return new EntryMemTable(conf, source, NullStatsLogger.INSTANCE);
     }
 
     @After
@@ -222,6 +226,58 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
         assertTrue(0 == memTable.flush(flusher, new TestCheckPoint(3, 3)));
         assertTrue(0 < memTable.flush(flusher, new TestCheckPoint(4, 5)));
+    }
+
+    @Test
+    public void testFlushActiveMemTableForIncomparableCheckpoint() throws Exception {
+        CheckpointSource source = compositeCheckpointSource();
+        List<Long> flushedEntries = new ArrayList<>();
+        SkipListFlusher flusher = (ledgerId, entryId, entry) -> flushedEntries.add(entryId);
+
+        try (EntryMemTable table = newMemTable(source)) {
+            Checkpoint equal = source.newCheckpoint();
+            Checkpoint incomparable = source.newCheckpoint();
+            table.addEntry(1, 1, ByteBuffer.allocate(1), this);
+
+            assertEquals(0, table.flush(flusher, equal));
+            assertEquals(1, table.flush(flusher, incomparable));
+            assertEquals(List.of(1L), flushedEntries);
+            assertNull(table.getEntry(1, 1));
+        }
+    }
+
+    @Test
+    public void testFlushExistingSnapshotForIncomparableCheckpoint() throws Exception {
+        CheckpointSource source = compositeCheckpointSource();
+        List<Long> flushedEntries = new ArrayList<>();
+        SkipListFlusher flusher = (ledgerId, entryId, entry) -> flushedEntries.add(entryId);
+
+        try (EntryMemTable table = newMemTable(source)) {
+            Checkpoint equal = source.newCheckpoint();
+            Checkpoint incomparable = source.newCheckpoint();
+            table.addEntry(1, 1, ByteBuffer.allocate(1), this);
+            assertNotNull(table.snapshot());
+            table.addEntry(1, 2, ByteBuffer.allocate(1), this);
+
+            assertEquals(0, table.flush(flusher, equal));
+            assertEquals(1, table.flush(flusher, incomparable));
+            assertEquals(List.of(1L), flushedEntries);
+            assertNull(table.getEntry(1, 1));
+            assertNotNull(table.getEntry(1, 2));
+        }
+    }
+
+    private static CheckpointSource compositeCheckpointSource() {
+        CheckpointSource firstJournal = mock(CheckpointSource.class);
+        CheckpointSource secondJournal = mock(CheckpointSource.class);
+        // Initial memtable [2, 1], equal request [2, 1], incomparable request [1, 2], replacement [2, 2].
+        when(firstJournal.newCheckpoint()).thenReturn(
+                new TestCheckPoint(1, 2), new TestCheckPoint(1, 2),
+                new TestCheckPoint(1, 1), new TestCheckPoint(1, 2));
+        when(secondJournal.newCheckpoint()).thenReturn(
+                new TestCheckPoint(1, 1), new TestCheckPoint(1, 1),
+                new TestCheckPoint(1, 2), new TestCheckPoint(1, 2));
+        return new CheckpointSourceList(List.of(firstJournal, secondJournal));
     }
 
     /**
