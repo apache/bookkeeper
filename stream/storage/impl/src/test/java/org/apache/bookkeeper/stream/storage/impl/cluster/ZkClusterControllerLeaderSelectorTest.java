@@ -18,6 +18,7 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.util.concurrent.CountDownLatch;
@@ -40,6 +41,8 @@ import org.junit.rules.TestName;
  */
 @CustomLog
 public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestCase {
+
+    private static final int CALLBACK_TIMEOUT_SECONDS = 10;
 
     @Rule
     public final TestName runtime = new TestName();
@@ -103,8 +106,8 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-        leaderLatch.await();
-        assertTrue("Should successfully become leader", true);
+        assertTrue("Timed out waiting for leader election",
+            leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
         log.info("Ended test");
     }
@@ -137,16 +140,12 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-
-        leaderLatch.await();
-
-        assertTrue("Should successfully become leader", true);
+        assertTrue("Timed out waiting for leader election",
+            leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
         selector.stateChanged(curatorClient, ConnectionState.LOST);
-
-        interruptedLatch.await();
-
-        assertTrue("Leader should be interrupted", true);
+        assertTrue("Timed out waiting for leader interruption after LOST",
+            interruptedLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     @Test
@@ -179,18 +178,14 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-        leaderLatch.await();
-        assertTrue("Should successfully become leader", true);
+        assertTrue("Timed out waiting for leader election",
+            leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
 
         selector.stateChanged(curatorClient, ConnectionState.SUSPENDED);
-        suspendedLatch.await();
-
-        assertTrue("Leader should be suspended", true);
+        assertEquals("Expected suspend() on SUSPENDED", 0, suspendedLatch.getCount());
 
         selector.stateChanged(curatorClient, ConnectionState.RECONNECTED);
-        resumeLatch.await();
-
-        assertTrue("Leader should be resumed", true);
+        assertEquals("Expected resume() on RECONNECTED", 0, resumeLatch.getCount());
     }
 
 }
