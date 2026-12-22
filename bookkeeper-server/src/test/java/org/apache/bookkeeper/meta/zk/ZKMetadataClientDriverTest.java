@@ -18,8 +18,8 @@
  */
 package org.apache.bookkeeper.meta.zk;
 
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -37,21 +37,18 @@ import org.apache.bookkeeper.discover.RegistrationClient;
 import org.apache.bookkeeper.discover.ZKRegistrationClient;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ZKMetadataClientDriver}.
  */
-@RunWith(MockitoJUnitRunner.class)
 public class ZKMetadataClientDriverTest extends ZKMetadataDriverTestBase {
 
     private ZKMetadataClientDriver driver;
     private ClientConfiguration conf;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         this.conf = new ClientConfiguration();
         super.setup(conf);
