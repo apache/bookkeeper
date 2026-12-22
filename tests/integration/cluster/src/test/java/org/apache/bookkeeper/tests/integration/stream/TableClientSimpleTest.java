@@ -31,6 +31,7 @@ import static org.junit.Assert.fail;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import io.netty.util.ReferenceCountUtil;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.api.StorageClient;
@@ -267,11 +268,21 @@ public class TableClientSimpleTest extends StreamClusterTestBase {
 
         result(table.put(rKeyBuf, lKeyBuf, valBuf));
 
-        // Ensure we can read the value back.  this may be flaky if the test gets suspended for too long.
-        assertArrayEquals(val, ByteBufUtil.getBytes(result(table.get(rKeyBuf, lKeyBuf))));
+        final ByteBuf initialValue = result(table.get(rKeyBuf, lKeyBuf));
+        assertNotNull(initialValue);
+        try {
+            assertArrayEquals(val, ByteBufUtil.getBytes(initialValue));
+        } finally {
+            initialValue.release();
+        }
 
         // Wait for the value to expire, and ensure we can't read it.
         Thread.sleep(ttlSeconds + 1);
-        assertNull(ByteBufUtil.getBytes(result(table.get(rKeyBuf, lKeyBuf))));
+        final ByteBuf expiredValue = result(table.get(rKeyBuf, lKeyBuf));
+        try {
+            assertNull(expiredValue);
+        } finally {
+            ReferenceCountUtil.release(expiredValue);
+        }
     }
 }
