@@ -59,11 +59,14 @@ import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.stats.StatsProvider;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Unit test of {@link EmbeddedServer}.
  */
+@ExtendWith(MockitoExtension.class)
 public class TestEmbeddedServer {
 
     static class TestComponent extends ServerLifecycleComponent {

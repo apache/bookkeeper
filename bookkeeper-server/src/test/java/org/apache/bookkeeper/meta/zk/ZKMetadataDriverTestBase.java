@@ -23,8 +23,8 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import org.apache.bookkeeper.conf.AbstractConfiguration;
 import org.apache.bookkeeper.stats.StatsLogger;
@@ -52,19 +52,19 @@ public abstract class ZKMetadataDriverTestBase {
         conf.setMetadataServiceUri(metadataServiceUri);
 
         this.mockZkBuilder = mock(ZooKeeperClient.Builder.class);
-        when(mockZkBuilder.connectString(eq("127.0.0.1"))).thenReturn(mockZkBuilder);
-        when(mockZkBuilder.sessionTimeoutMs(anyInt())).thenReturn(mockZkBuilder);
-        when(mockZkBuilder.operationRetryPolicy(any(RetryPolicy.class)))
+        lenient().when(mockZkBuilder.connectString(eq("127.0.0.1"))).thenReturn(mockZkBuilder);
+        lenient().when(mockZkBuilder.sessionTimeoutMs(anyInt())).thenReturn(mockZkBuilder);
+        lenient().when(mockZkBuilder.operationRetryPolicy(any(RetryPolicy.class)))
             .thenReturn(mockZkBuilder);
-        when(mockZkBuilder.requestRateLimit(anyDouble())).thenReturn(mockZkBuilder);
-        when(mockZkBuilder.watchers(any())).thenReturn(mockZkBuilder);
-        when(mockZkBuilder.statsLogger(any(StatsLogger.class))).thenReturn(mockZkBuilder);
+        lenient().when(mockZkBuilder.requestRateLimit(anyDouble())).thenReturn(mockZkBuilder);
+        lenient().when(mockZkBuilder.watchers(any())).thenReturn(mockZkBuilder);
+        lenient().when(mockZkBuilder.statsLogger(any(StatsLogger.class))).thenReturn(mockZkBuilder);
 
         this.mockZkc = mock(ZooKeeperClient.class);
-        when(mockZkc.exists(anyString(), eq(false)))
+        lenient().when(mockZkc.exists(anyString(), eq(false)))
             .thenReturn(null);
 
-        when(mockZkBuilder.build()).thenReturn(mockZkc);
+        lenient().when(mockZkBuilder.build()).thenReturn(mockZkc);
 
         zooKeeperClientMockedStatic = Mockito.mockStatic(ZooKeeperClient.class);
         zooKeeperClientMockedStatic.when(() -> ZooKeeperClient.newBuilder()).thenReturn(mockZkBuilder);

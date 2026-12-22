@@ -45,11 +45,14 @@ import org.apache.bookkeeper.zookeeper.ZooKeeperClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Unit test of {@link ZKMetadataDriverBase}.
  */
+@ExtendWith(MockitoExtension.class)
 public class ZKMetadataDriverBaseTest extends ZKMetadataDriverTestBase {
 
     private ZKMetadataDriverBase driver;

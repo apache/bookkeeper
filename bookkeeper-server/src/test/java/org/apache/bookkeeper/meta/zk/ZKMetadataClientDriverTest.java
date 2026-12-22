@@ -39,10 +39,13 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.zookeeper.ZooKeeper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Unit test {@link ZKMetadataClientDriver}.
  */
+@ExtendWith(MockitoExtension.class)
 public class ZKMetadataClientDriverTest extends ZKMetadataDriverTestBase {
 
     private ZKMetadataClientDriver driver;
