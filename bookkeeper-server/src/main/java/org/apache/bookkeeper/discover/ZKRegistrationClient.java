@@ -278,8 +278,7 @@ public class ZKRegistrationClient implements RegistrationClient {
                     promise.complete(result);
                 } catch (IOException ex) {
                     log.error().exception(ex).log("Cannot update BookieInfo");
-                    promise.completeExceptionally(KeeperException.create(KeeperException.Code.get(rc), path)
-                            .initCause(ex));
+                    promise.completeExceptionally(ex);
                     return;
                 }
             } else if (KeeperException.Code.NONODE.intValue() == rc) {
@@ -299,8 +298,7 @@ public class ZKRegistrationClient implements RegistrationClient {
                             promise.complete(result);
                         } catch (IOException ex) {
                             log.error().exception(ex).log("Cannot update BookieInfo");
-                            promise.completeExceptionally(KeeperException.create(KeeperException.Code.get(rc2), path2)
-                                    .initCause(ex));
+                            promise.completeExceptionally(ex);
                             return;
                         }
                     } else {

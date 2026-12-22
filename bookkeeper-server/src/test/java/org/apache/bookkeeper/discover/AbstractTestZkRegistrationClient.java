@@ -48,6 +48,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.client.BKException.ZKException;
 import org.apache.bookkeeper.common.testing.executors.MockExecutorController;
@@ -234,6 +235,24 @@ public abstract class AbstractTestZkRegistrationClient extends MockZooKeeperTest
         assertEquals(new LongVersion(1234), result.getVersion());
         assertSetEquals(
             addresses, result.getValue());
+    }
+
+    @Test
+    public void testGetWritableBookiesIgnoresInvalidServiceInfo() throws Exception {
+        BookieId bookie = BookieId.parse("bookie1");
+        prepareReadBookieServiceInfo(bookie, false);
+        mockGetChildren(regPath, false, Code.OK.intValue(), List.of(bookie.toString()), new Stat());
+
+        assertEquals(Set.of(bookie), result(zkRegistrationClient.getWritableBookies(), 5, TimeUnit.SECONDS).getValue());
+    }
+
+    @Test
+    public void testGetReadOnlyBookiesIgnoresInvalidServiceInfo() throws Exception {
+        BookieId bookie = BookieId.parse("bookie1");
+        prepareReadBookieServiceInfo(bookie, true);
+        mockGetChildren(regReadonlyPath, false, Code.OK.intValue(), List.of(bookie.toString()), new Stat());
+
+        assertEquals(Set.of(bookie), result(zkRegistrationClient.getReadOnlyBookies(), 5, TimeUnit.SECONDS).getValue());
     }
 
     @Test
