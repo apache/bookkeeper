@@ -2505,105 +2505,36 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
     @Test
     public void testShuffleWithMask() {
         int mask = 0xE1 << 16;
+        // Matching values must retain distinct low bits so changes in order are observable.
+        assertShuffleWithMask(3, 5, 1, 2, 3, mask | 4, mask | 5, mask | 6);
+        assertShuffleWithMask(0, 2, mask | 1, mask | 2, mask | 3, 4, 5, 6);
+        assertShuffleWithMask(2, 4, 1, 2, mask | 3, mask | 4, mask | 5, 6);
+        assertShuffleWithMask(0, 2, mask | 1, mask | 2, mask | 3);
+        assertShuffleWithMask(1, 1, 1, mask | 2, 3);
+    }
+
+    private void assertShuffleWithMask(int first, int last, Integer... values) {
+        int mask = 0xE1 << 16;
         int maskBits = 0xFF << 16;
+        Integer[] expectedGroup = Arrays.copyOfRange(values, first, last + 1);
+        Arrays.sort(expectedGroup);
         boolean shuffleOccurred = false;
-
-        for (int i = 0; i < 100; i++) {
-            DistributionSchedule.WriteSet w = writeSetFromValues(
-                    1, 2, 3 & mask, 4 & mask, 5 & mask, 6);
-            shuffleWithMask(w, mask, maskBits);
-            assertEquals(w.get(0), 1);
-            assertEquals(w.get(1), 2);
-            assertEquals(w.get(5), 6);
-
-            if (w.get(3) == (3 & mask)
-                || w.get(4) == (3 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(2) != (3 & mask)) {
-                fail("3 not found");
+        for (int attempt = 0; attempt < 20; attempt++) {
+            DistributionSchedule.WriteSet writeSet = writeSetFromValues(values);
+            shuffleWithMask(writeSet, mask, maskBits);
+            Integer[] actualGroup = new Integer[expectedGroup.length];
+            for (int i = 0; i < values.length; i++) {
+                if (i >= first && i <= last) {
+                    actualGroup[i - first] = writeSet.get(i);
+                    shuffleOccurred |= !values[i].equals(actualGroup[i - first]);
+                } else {
+                    assertEquals(values[i].intValue(), writeSet.get(i));
+                }
             }
-
-            if (w.get(2) == (4 & mask)
-                || w.get(4) == (4 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(3) != (4 & mask)) {
-                fail("4 not found");
-            }
-
-            if (w.get(2) == (5 & mask)
-                || w.get(3) == (5 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(4) != (5 & mask)) {
-                fail("5 not found");
-            }
+            Arrays.sort(actualGroup);
+            assertTrue(Arrays.equals(expectedGroup, actualGroup));
         }
-        assertTrue(shuffleOccurred);
-
-        // at start of array
-        shuffleOccurred = false;
-        for (int i = 0; i < 100; i++) {
-            DistributionSchedule.WriteSet w = writeSetFromValues(
-                    1 & mask, 2 & mask, 3 & mask, 4, 5, 6);
-            shuffleWithMask(w, mask, maskBits);
-            assertEquals(w.get(3), 4);
-            assertEquals(w.get(4), 5);
-            assertEquals(w.get(5), 6);
-
-            if (w.get(1) == (1 & mask)
-                || w.get(2) == (1 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(0) != (1 & mask)) {
-                fail("1 not found");
-            }
-
-            if (w.get(0) == (2 & mask)
-                || w.get(2) == (2 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(1) != (2 & mask)) {
-                fail("2 not found");
-            }
-
-            if (w.get(0) == (3 & mask)
-                || w.get(1) == (3 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(2) != (3 & mask)) {
-                fail("3 not found");
-            }
-        }
-        assertTrue(shuffleOccurred);
-
-        // at end of array
-        shuffleOccurred = false;
-        for (int i = 0; i < 100; i++) {
-            DistributionSchedule.WriteSet w = writeSetFromValues(
-                    1, 2, 3, 4 & mask, 5 & mask, 6 & mask);
-            shuffleWithMask(w, mask, maskBits);
-            assertEquals(w.get(0), 1);
-            assertEquals(w.get(1), 2);
-            assertEquals(w.get(2), 3);
-
-            if (w.get(4) == (4 & mask)
-                || w.get(5) == (4 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(3) != (4 & mask)) {
-                fail("4 not found");
-            }
-
-            if (w.get(3) == (5 & mask)
-                || w.get(5) == (5 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(4) != (5 & mask)) {
-                fail("5 not found");
-            }
-
-            if (w.get(3) == (6 & mask)
-                || w.get(4) == (6 & mask)) {
-                shuffleOccurred = true;
-            } else if (w.get(5) != (6 & mask)) {
-                fail("6 not found");
-            }
-        }
-        assertTrue(shuffleOccurred);
+        assertTrue("No shuffle observed", expectedGroup.length == 1 || shuffleOccurred);
     }
 
     @Test
