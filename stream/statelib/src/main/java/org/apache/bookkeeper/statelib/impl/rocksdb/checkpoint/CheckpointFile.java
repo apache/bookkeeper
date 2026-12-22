@@ -220,43 +220,47 @@ public class CheckpointFile {
                                String checkpointId,
                                Duration idleWait) throws IOException, TimeoutException {
         String remoteFilePath = getRemotePath(dbPrefix, checkpointId, true);
-        CountingInputStream cis = new CountingInputStream(
-            checkpointStore.openInputStream(remoteFilePath)
-        );
-        CompletableFuture<Long> copyFuture = CompletableFuture.supplyAsync(() -> {
-            try {
-                return java.nio.file.Files.copy(
-                    cis, Paths.get(getFile().getAbsolutePath()),
-                    StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException e) {
-                throw new CompletionException(e);
-            }
-        });
+        try (CountingInputStream cis = new CountingInputStream(
+                checkpointStore.openInputStream(remoteFilePath))) {
+            CompletableFuture<Long> copyFuture = CompletableFuture.supplyAsync(() -> {
+                try {
+                    return java.nio.file.Files.copy(
+                            cis, Paths.get(getFile().getAbsolutePath()),
+                            StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException e) {
+                    throw new CompletionException(e);
+                }
+            });
 
-        long startMs = System.currentTimeMillis();
+            long startMs = System.currentTimeMillis();
 
-        while (!copyFuture.isDone()) {
-            long lastCount = cis.getCount();
-            try {
-                // Wait of at most `idleWait` time for this to finish. If it is not done, we will get a
-                // TimeoutException. While handling the exception we will check if there was any progress. If there
-                // was some progress, we will try again.
-                copyFuture.get(idleWait.toMillis(), TimeUnit.MILLISECONDS);
-            } catch (InterruptedException | ExecutionException e) {
-                throw new IOException("Failed to copy file from remote checkpoint: " + remoteFilePath, e);
-            } catch (TimeoutException e) {
-                // Check if we made any progress
-                long endMs = System.currentTimeMillis();
-                long newCount = cis.getCount();
-                log.info().attr("remoteFilePath", remoteFilePath)
-                    .attr("lastRead", lastCount)
-                    .attr("currentRead", newCount)
-                    .attr("runtimeMs", endMs - startMs)
-                    .log("Timeout waiting for copy");
-                if (lastCount == newCount) {
-                    throw new TimeoutException("No progress reading: " + remoteFilePath
-                        + " read " + lastCount + " runtime(ms) " + (endMs - startMs)
-                    );
+            while (true) {
+                long lastCount = cis.getCount();
+                try {
+                    // Wait of at most `idleWait` time for this to finish. If it is not done, we will get a
+                    // TimeoutException. While handling the exception we will check if there was any progress. If there
+                    // was some progress, we will try again.
+                    copyFuture.get(idleWait.toMillis(), TimeUnit.MILLISECONDS);
+                    return;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Failed to copy file from remote checkpoint: " + remoteFilePath, e);
+                } catch (ExecutionException e) {
+                    throw new IOException("Failed to copy file from remote checkpoint: " + remoteFilePath, e);
+                } catch (TimeoutException e) {
+                    // Check if we made any progress
+                    long endMs = System.currentTimeMillis();
+                    long newCount = cis.getCount();
+                    log.info().attr("remoteFilePath", remoteFilePath)
+                            .attr("lastRead", lastCount)
+                            .attr("currentRead", newCount)
+                            .attr("runtimeMs", endMs - startMs)
+                            .log("Timeout waiting for copy");
+                    if (lastCount == newCount) {
+                        throw new TimeoutException("No progress reading: " + remoteFilePath
+                                + " read " + lastCount + " runtime(ms) " + (endMs - startMs)
+                        );
+                    }
                 }
             }
         }
