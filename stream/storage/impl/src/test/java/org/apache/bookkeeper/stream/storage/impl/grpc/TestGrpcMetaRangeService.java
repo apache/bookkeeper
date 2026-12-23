@@ -18,6 +18,8 @@
 
 package org.apache.bookkeeper.stream.storage.impl.grpc;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,6 +34,7 @@ import org.apache.bookkeeper.stream.proto.storage.GetActiveRangesResponse;
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.storage.api.metadata.RangeStoreService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Unit test for {@link TestGrpcMetaRangeService}.
@@ -43,6 +46,17 @@ public class TestGrpcMetaRangeService {
     //
     // Meta KeyRange Server Requests tests
     //
+
+    @Test
+    @Timeout(15)
+    public void testVerifySuccessFailsWhenCompletionIsMissing() {
+        GetActiveRangesResponse response = new GetActiveRangesResponse().setCode(StatusCode.SUCCESS);
+        TestResponseObserver<GetActiveRangesResponse> observer = new TestResponseObserver<>();
+        observer.onNext(response);
+
+        AssertionError failure = assertThrows(AssertionError.class, () -> observer.verifySuccess(response));
+        assertTrue(failure.getMessage().contains("onCompleted()"), failure::getMessage);
+    }
 
     @Test
     public void testGetActiveRangesSuccess() throws Exception {
