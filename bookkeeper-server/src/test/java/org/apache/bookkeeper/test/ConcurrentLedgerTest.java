@@ -21,7 +21,7 @@
 
 package org.apache.bookkeeper.test;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -39,9 +39,9 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.WriteCallback;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -65,7 +65,7 @@ public class ConcurrentLedgerTest {
         return dir;
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         String txnDirName = System.getProperty("txnDir");
         if (txnDirName != null) {
@@ -101,7 +101,7 @@ public class ConcurrentLedgerTest {
         }
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         bookie.shutdown();
         recursiveDelete(txnDir);
@@ -154,8 +154,8 @@ public class ConcurrentLedgerTest {
                 // skip the ledger id and the entry id
                 entry.readLong();
                 entry.readLong();
-                assertEquals(j + "@" + i, j + 2, entry.readLong());
-                assertEquals(j + "@" + i, i + 3, entry.readLong());
+                assertEquals(j + 2, entry.readLong(), j + "@" + i);
+                assertEquals(i + 3, entry.readLong(), j + "@" + i);
             }
         }
         long finish = System.currentTimeMillis();

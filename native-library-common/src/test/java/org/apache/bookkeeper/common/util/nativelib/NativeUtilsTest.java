@@ -18,9 +18,10 @@
  */
 package org.apache.bookkeeper.common.util.nativelib;
 
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.io.FileNotFoundException;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link NativeUtils}.
@@ -33,14 +34,14 @@ public class NativeUtilsTest {
         final String fileName = "test" + NativeUtils.libType();
         try {
             NativeUtils.loadLibraryFromJar(fileName);
-            Assert.fail("Should fail because of not having absolute path");
+            fail("Should fail because of not having absolute path");
         } catch (IllegalArgumentException e) {
             // OK
         }
 
         try {
             NativeUtils.loadLibraryFromJar("/" + fileName);
-            Assert.fail("Should fail because no file present into the jar");
+            fail("Should fail because no file present into the jar");
         } catch (FileNotFoundException e) {
             // OK
         }

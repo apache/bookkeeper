@@ -18,8 +18,8 @@
 package org.apache.distributedlog.impl;
 
 import static org.apache.distributedlog.impl.ZKLogSegmentFilters.WRITE_HANDLE_FILTER;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Sets;
 import java.util.ArrayList;
@@ -30,7 +30,8 @@ import java.util.Set;
 import lombok.CustomLog;
 import org.apache.distributedlog.DLMTestUtil;
 import org.apache.distributedlog.DistributedLogConstants;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * TestZKLogSegmentFilters.
@@ -38,7 +39,9 @@ import org.junit.Test;
 @CustomLog
 public class TestZKLogSegmentFilters {
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testWriteFilter() {
         Set<String> expectedFilteredSegments = new HashSet<String>();
         List<String> segments = new ArrayList<String>();

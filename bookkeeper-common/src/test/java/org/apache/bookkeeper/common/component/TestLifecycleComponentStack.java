@@ -18,7 +18,8 @@
 
 package org.apache.bookkeeper.common.component;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -30,26 +31,29 @@ import static org.mockito.Mockito.when;
 import java.lang.Thread.UncaughtExceptionHandler;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link LifecycleComponentStack}.
  */
 public class TestLifecycleComponentStack {
 
-  @Test(expected = NullPointerException.class)
+  @Test
   public void testBuilderWithNullName() {
-    LifecycleComponentStack.newBuilder().withName(null).build();
+    assertThrows(NullPointerException.class,
+        () -> LifecycleComponentStack.newBuilder().withName(null).build());
   }
 
-  @Test(expected = NullPointerException.class)
+  @Test
   public void testBuilderWithNullComponent() {
-    LifecycleComponentStack.newBuilder().addComponent(null);
+    assertThrows(NullPointerException.class,
+        () -> LifecycleComponentStack.newBuilder().addComponent(null));
   }
 
-  @Test(expected = IllegalArgumentException.class)
+  @Test
   public void testBuilderWithEmptyComponentList() {
-    LifecycleComponentStack.newBuilder().withName("empty-list").build();
+    assertThrows(IllegalArgumentException.class,
+        () -> LifecycleComponentStack.newBuilder().withName("empty-list").build());
   }
 
   @Test

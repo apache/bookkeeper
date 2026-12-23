@@ -21,8 +21,8 @@ package org.apache.bookkeeper.client;
  *
  */
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.channel.EventLoopGroup;
@@ -44,9 +44,9 @@ import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.GetBookieInfoCall
 import org.apache.bookkeeper.proto.GetBookieInfoRequest;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,7 +66,7 @@ public class TestGetBookieInfoTimeout extends BookKeeperClusterTestCase {
         this.digestType = DigestType.CRC32C;
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
         eventLoopGroup = new NioEventLoopGroup();
@@ -79,7 +79,7 @@ public class TestGetBookieInfoTimeout extends BookKeeperClusterTestCase {
                 new DefaultThreadFactory("BookKeeperClientScheduler"));
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         scheduler.shutdown();
         eventLoopGroup.shutdownGracefully();
@@ -149,7 +149,7 @@ public class TestGetBookieInfoTimeout extends BookKeeperClusterTestCase {
         if (LOG.isDebugEnabled()) {
             LOG.debug("Return code: " + obj.rc);
         }
-        assertTrue("GetBookieInfo failed with unexpected error code: " + obj.rc, obj.rc == Code.TimeoutException);
+        assertTrue(obj.rc == Code.TimeoutException, "GetBookieInfo failed with unexpected error code: " + obj.rc);
     }
 
     @Test

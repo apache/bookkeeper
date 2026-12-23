@@ -22,10 +22,6 @@ package org.apache.bookkeeper.client.api;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.hasItem;
-import static org.hamcrest.Matchers.hasProperty;
-import static org.junit.Assert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,9 +58,9 @@ import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks;
 import org.apache.bookkeeper.util.LoggerOutput;
-import org.junit.Rule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -79,7 +75,7 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
     private static final byte[] data = "foo".getBytes(UTF_8);
     private static final byte[] password = "password".getBytes(UTF_8);
 
-    @Rule
+    @RegisterExtension
     public LoggerOutput loggerOutput = new LoggerOutput();
 
     private static void checkEntries(LedgerEntries entries, byte[] data)
@@ -372,10 +368,12 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
     public void testOpenLedgerWithRecovery() throws Exception {
         assertThrows(BKLedgerFencedException.class, () -> {
             loggerOutput.expect((List<LoggingEvent> logEvents) -> {
-                assertThat(logEvents, hasItem(hasProperty("message",
-                        containsString("due to LedgerFencedException: "
-                                + "Ledger has been fenced off. Some other client must have opened it to read")
-                )));
+                assertTrue(logEvents.stream().anyMatch(event ->
+                        event.getMessage().contains("Closing ledger due to error")
+                                && event.getKeyValuePairs().stream().anyMatch(kv ->
+                                        "rc".equals(kv.key) && String.valueOf(kv.value).contains(
+                                                "LedgerFencedException: Ledger has been fenced off. "
+                                                        + "Some other client must have opened it to read"))));
             });
 
             long lId;
