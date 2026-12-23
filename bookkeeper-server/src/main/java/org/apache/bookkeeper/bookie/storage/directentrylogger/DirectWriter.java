@@ -75,29 +75,39 @@ class DirectWriter implements LogWriter {
                                   .kv("errno", ne.getErrno()).toString(), ne);
         }
 
-        if (useFallocate) {
-            if (!SystemUtils.IS_OS_LINUX) {
-                disableUseFallocate();
-                this.log.warn("Fallocate not available");
-            } else {
-                try {
-                    int ret = nativeIO.fallocate(fd, NativeIO.FALLOC_FL_ZERO_RANGE, 0, maxFileSize);
-                    checkState(ret == 0, "Exception should have been thrown on non-zero ret: %d", ret);
-                } catch (NativeIOException ex) {
-                    // fallocate(2) is not supported on all filesystems.  Since this is an optimization, disable
-                    // subsequent usage instead of failing the operation.
+        try {
+            if (useFallocate) {
+                if (!SystemUtils.IS_OS_LINUX) {
                     disableUseFallocate();
-                    this.log.warn()
-                        .exceptionMessage(ex)
-                        .attr("file", filename)
-                        .attr("errno", ex.getErrno())
-                        .log("Fallocate not available");
+                    this.log.warn("Fallocate not available");
+                } else {
+                    try {
+                        int ret = nativeIO.fallocate(fd, NativeIO.FALLOC_FL_ZERO_RANGE, 0, maxFileSize);
+                        checkState(ret == 0, "Exception should have been thrown on non-zero ret: %d", ret);
+                    } catch (NativeIOException ex) {
+                        // fallocate(2) is not supported on all filesystems.  Since this is an optimization, disable
+                        // subsequent usage instead of failing the operation.
+                        disableUseFallocate();
+                        this.log.warn()
+                            .exceptionMessage(ex)
+                            .attr("file", filename)
+                            .attr("errno", ex.getErrno())
+                            .log("Fallocate not available");
+                    }
                 }
             }
-        }
 
-        this.bufferPool = bufferPool;
-        this.nativeBuffer = bufferPool.acquire();
+            this.bufferPool = bufferPool;
+            this.nativeBuffer = bufferPool.acquire();
+        } catch (Throwable t) {
+            // the constructor failed after the fd was opened, nobody else can close it
+            try {
+                nativeIO.close(fd);
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
+        }
     }
 
     private static void disableUseFallocate() {
@@ -123,12 +133,19 @@ class DirectWriter implements LogWriter {
         }
 
         Buffer tmpBuffer = bufferPool.acquire();
-        tmpBuffer.reset();
-        tmpBuffer.writeByteBuf(buf);
-        Future<?> f = writeExecutor.submit(() -> {
-            writeByteBuf(tmpBuffer, bytesToWrite, offset);
-            return null;
-            });
+        Future<?> f;
+        try {
+            tmpBuffer.reset();
+            tmpBuffer.writeByteBuf(buf);
+            f = writeExecutor.submit(() -> {
+                writeByteBuf(tmpBuffer, bytesToWrite, offset);
+                return null;
+                });
+        } catch (Throwable t) {
+            // the write task, which returns the buffer to the pool, was never submitted
+            bufferPool.release(tmpBuffer);
+            throw t;
+        }
         addOutstandingWrite(f);
     }
 

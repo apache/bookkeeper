@@ -455,17 +455,8 @@ public class DirectEntryLogger implements EntryLogger {
 
     private LogWriter newDirectWriter(int newId) throws IOException {
         unflushedLogs.add(newId);
-        LogWriter writer = new DirectWriter(newId, logFilename(ledgerDir, newId), maxFileSize,
-                                            writeExecutor, writeBuffers, nativeIO, log);
-        ByteBuf buf = allocator.buffer(Buffer.ALIGNMENT);
-        try {
-            Header.writeEmptyHeader(buf);
-            writer.writeAt(0, buf);
-            writer.position(buf.capacity());
-        } finally {
-            ReferenceCountUtil.release(buf);
-        }
-        return writer;
+        return new DirectWriter(newId, logFilename(ledgerDir, newId), maxFileSize,
+                                writeExecutor, writeBuffers, nativeIO, log);
     }
 
     public static File logFile(File directory, int logId) {
