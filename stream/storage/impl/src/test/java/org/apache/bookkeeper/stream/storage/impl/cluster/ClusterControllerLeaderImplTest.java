@@ -193,7 +193,8 @@ public class ClusterControllerLeaderImplTest {
         regListenerRef.get().onBookiesChanged(new Versioned<>(cluster, version));
         // the cluster controller will be notified with cluster change and storage controller will compute
         // the assignment state. cluster metadata store should be used for updating cluster assignment data.
-        coordSem.acquire();
+        assertTrue(coordSem.tryAcquire(10, TimeUnit.SECONDS),
+            "Timed out waiting for the first assignment");
         assertTrue(clusterController.getLastSuccessfulAssignmentAt() > 0);
         long lastSuccessfulAssignmentAt = clusterController.getLastSuccessfulAssignmentAt();
 
@@ -212,7 +213,8 @@ public class ClusterControllerLeaderImplTest {
 
         regListenerRef.get().onBookiesChanged(new Versioned<>(cluster, version));
         // the cluster controller should update assignment data if cluster is changed
-        coordSem.acquire();
+        assertTrue(coordSem.tryAcquire(10, TimeUnit.SECONDS),
+            "Timed out waiting for the assignment after cluster expansion");
         assertTrue(clusterController.getLastSuccessfulAssignmentAt() > lastSuccessfulAssignmentAt);
         lastSuccessfulAssignmentAt = clusterController.getLastSuccessfulAssignmentAt();
 
