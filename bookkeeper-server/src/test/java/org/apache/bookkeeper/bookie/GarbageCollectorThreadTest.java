@@ -30,9 +30,10 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -42,9 +43,11 @@ import static org.mockito.MockitoAnnotations.openMocks;
 import io.github.merlimat.slog.Event;
 import io.github.merlimat.slog.Logger;
 import java.io.File;
+import java.io.IOException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.bookie.storage.EntryLogger;
+import org.apache.bookkeeper.bookie.storage.ldb.PersistentEntryLogMetadataMap;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.meta.LedgerManager;
@@ -52,10 +55,10 @@ import org.apache.bookkeeper.meta.MockLedgerManager;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.test.TmpDirs;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -83,13 +86,13 @@ public class GarbageCollectorThreadTest {
     private ServerConfiguration conf = spy(new ServerConfiguration().setAllowLoopback(true));
     private CompactableLedgerStorage ledgerStorage = mock(CompactableLedgerStorage.class);
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         conf.setAllowLoopback(true);
         openMocks(this);
     }
 
-    @After
+    @AfterEach
     public void cleanup() throws Exception {
         tmpDirs.cleanup();
     }
@@ -125,7 +128,7 @@ public class GarbageCollectorThreadTest {
         for (int item = 0; item <= items; item++) {
             double usage = ((double) item / (double) items);
             int index = mockGCThread.calculateUsageIndex(numBuckets, usage);
-            assertFalse("Boundary condition exceeded", index < 0 || index >= numBuckets);
+            assertFalse(index < 0 || index >= numBuckets, "Boundary condition exceeded");
             LOG.info().attr("usage", usage)
                 .attr("index", index)
                 .log("Mapped usage to index");
@@ -142,7 +145,7 @@ public class GarbageCollectorThreadTest {
         for (int i = 0; i < numBuckets; i++) {
             sum += usageBuckets[i];
         }
-        Assert.assertEquals("Incorrect number of items", items + 1, sum);
+        Assertions.assertEquals(items + 1, sum, "Incorrect number of items");
     }
 
     @Test
@@ -371,6 +374,61 @@ public class GarbageCollectorThreadTest {
         assertTrue(entryLogMetaMap.containsKey(logId2));
 
         assertEquals(0, storage.getUpdatedLocations().size());
+    }
+
+    @Test
+    public void testConstructorValidationFailureDoesNotLeakMetadataMap() throws Exception {
+        File ledgerDir = tmpDirs.createNew("testMetaMapLeakValidation", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+
+        ServerConfiguration badConf = TestBKConfiguration.newServerConfiguration();
+        badConf.setGcEntryLogMetadataCacheEnabled(true);
+        badConf.setMinorCompactionThreshold(2.0);
+        badConf.setMinorCompactionInterval(3600);
+
+        IOException thrown = assertThrows(IOException.class, () -> new GarbageCollectorThread(
+                badConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE));
+        assertTrue(thrown.getMessage().contains("Invalid minor compaction threshold"));
+
+        ServerConfiguration goodConf = TestBKConfiguration.newServerConfiguration();
+        goodConf.setGcEntryLogMetadataCacheEnabled(true);
+
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(
+                goodConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE);
+        try {
+            assertTrue(gcThread.getEntryLogMetaMap() instanceof PersistentEntryLogMetadataMap);
+        } finally {
+            gcThread.shutdown();
+        }
+    }
+
+    @Test
+    public void testConstructorInvalidCompactionRateDoesNotLeakMetadataMap() throws Exception {
+        File ledgerDir = tmpDirs.createNew("testMetaMapLeakRate", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+
+        ServerConfiguration badConf = TestBKConfiguration.newServerConfiguration();
+        badConf.setGcEntryLogMetadataCacheEnabled(true);
+        badConf.setIsThrottleByBytes(false);
+        badConf.setCompactionRateByEntries(0);
+
+        assertThrows(IllegalArgumentException.class, () -> new GarbageCollectorThread(
+                badConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE));
+
+        ServerConfiguration goodConf = TestBKConfiguration.newServerConfiguration();
+        goodConf.setGcEntryLogMetadataCacheEnabled(true);
+
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(
+                goodConf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE);
+        try {
+            assertTrue(gcThread.getEntryLogMetaMap() instanceof PersistentEntryLogMetadataMap);
+        } finally {
+            gcThread.shutdown();
+        }
     }
 
 }

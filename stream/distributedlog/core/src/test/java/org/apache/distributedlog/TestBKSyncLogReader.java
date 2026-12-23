@@ -17,11 +17,11 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.util.concurrent.Executors;
@@ -32,9 +32,8 @@ import lombok.CustomLog;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.exceptions.LogNotFoundException;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Sync Log Reader.
@@ -42,12 +41,11 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestBKSyncLogReader extends TestDistributedLogBase {
 
-    @Rule
-    public TestName testName = new TestName();
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateReaderBeyondLastTransactionId() throws Exception {
-        String name = testName.getMethodName();
+        String name = testName;
         DistributedLogManager dlm = createNewDLM(conf, name);
         BKSyncLogWriter out = (BKSyncLogWriter) dlm.startLogSegmentNonPartitioned();
         for (long i = 1; i < 10; i++) {
@@ -74,9 +72,10 @@ public class TestBKSyncLogReader extends TestDistributedLogBase {
         assertNull(reader.readNext(false));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDeletingLogWhileReading() throws Exception {
-        String name = testName.getMethodName();
+        String name = testName;
         DistributedLogManager dlm = createNewDLM(conf, name);
         BKSyncLogWriter out = (BKSyncLogWriter) dlm.startLogSegmentNonPartitioned();
         for (long i = 1; i < 10; i++) {
@@ -106,9 +105,10 @@ public class TestBKSyncLogReader extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadingFromEmptyLog() throws Exception {
-        String name = testName.getMethodName();
+        String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
         confLocal.setOutputBufferSize(0);
@@ -140,9 +140,10 @@ public class TestBKSyncLogReader extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadRecordsAfterReadAheadCaughtUp() throws Exception {
-        String name = testName.getMethodName();
+        String name = testName;
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -199,9 +200,10 @@ public class TestBKSyncLogReader extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadRecordsWhenReadAheadCatchingUp() throws Exception {
-        String name = testName.getMethodName();
+        String name = testName;
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -242,9 +244,10 @@ public class TestBKSyncLogReader extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadRecordsWhenReadAheadCatchingUp2() throws Exception {
-        String name = testName.getMethodName();
+        String name = testName;
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
