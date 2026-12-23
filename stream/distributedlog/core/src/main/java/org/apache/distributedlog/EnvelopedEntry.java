@@ -84,16 +84,29 @@ class EnvelopedEntry {
      */
     public static ByteBuf fromEnvelopedBuf(ByteBuf src, StatsLogger statsLogger)
             throws IOException {
-        byte version = src.readByte();
-        if (version != CURRENT_VERSION) {
-            throw new IOException(String.format("Version mismatch while reading. Received: %d,"
-                + " Required: %d", version, CURRENT_VERSION));
+        // This method takes ownership of the reference handed over in src:
+        // the payload slice shares its reference count, so releasing the
+        // slice below consumes it. Any failure before the slice is taken
+        // must release src itself, otherwise the reference leaks.
+        ByteBuf compressedBuf;
+        int codecCode;
+        int originDataLen;
+        int actualDataLen;
+        try {
+            byte version = src.readByte();
+            if (version != CURRENT_VERSION) {
+                throw new IOException(String.format("Version mismatch while reading. Received: %d,"
+                    + " Required: %d", version, CURRENT_VERSION));
+            }
+            int flags = src.readInt();
+            codecCode = flags & COMPRESSION_CODEC_MASK;
+            originDataLen = src.readInt();
+            actualDataLen = src.readInt();
+            compressedBuf = src.slice(src.readerIndex(), actualDataLen);
+        } catch (IOException | RuntimeException e) {
+            ReferenceCountUtil.release(src);
+            throw e;
         }
-        int flags = src.readInt();
-        int codecCode = flags & COMPRESSION_CODEC_MASK;
-        int originDataLen = src.readInt();
-        int actualDataLen = src.readInt();
-        ByteBuf compressedBuf = src.slice(src.readerIndex(), actualDataLen);
         ByteBuf decompressedBuf;
         try {
             if (Type.NONE.code() == codecCode && originDataLen != actualDataLen) {
