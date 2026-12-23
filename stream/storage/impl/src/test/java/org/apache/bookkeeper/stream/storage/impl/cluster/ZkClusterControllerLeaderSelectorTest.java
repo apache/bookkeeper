@@ -18,6 +18,7 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,6 +41,8 @@ import org.junit.jupiter.api.TestInfo;
  */
 @CustomLog
 public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestCase {
+
+    private static final int CALLBACK_TIMEOUT_SECONDS = 10;
 
     private CuratorFramework curatorClient;
     private String zkRootPath;
@@ -100,8 +103,8 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-        leaderLatch.await();
-        assertTrue(true, "Should successfully become leader");
+        assertTrue(leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader election");
 
         log.info("Ended test");
     }
@@ -134,16 +137,12 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-
-        leaderLatch.await();
-
-        assertTrue(true, "Should successfully become leader");
+        assertTrue(leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader election");
 
         selector.stateChanged(curatorClient, ConnectionState.LOST);
-
-        interruptedLatch.await();
-
-        assertTrue(true, "Leader should be interrupted");
+        assertTrue(interruptedLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader interruption after LOST");
     }
 
     @Test
@@ -176,18 +175,14 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-        leaderLatch.await();
-        assertTrue(true, "Should successfully become leader");
+        assertTrue(leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader election");
 
         selector.stateChanged(curatorClient, ConnectionState.SUSPENDED);
-        suspendedLatch.await();
-
-        assertTrue(true, "Leader should be suspended");
+        assertEquals(0, suspendedLatch.getCount(), "Expected suspend() on SUSPENDED");
 
         selector.stateChanged(curatorClient, ConnectionState.RECONNECTED);
-        resumeLatch.await();
-
-        assertTrue(true, "Leader should be resumed");
+        assertEquals(0, resumeLatch.getCount(), "Expected resume() on RECONNECTED");
     }
 
 }
