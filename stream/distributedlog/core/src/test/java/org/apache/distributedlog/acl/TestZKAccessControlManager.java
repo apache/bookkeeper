@@ -17,7 +17,7 @@
  */
 package org.apache.distributedlog.acl;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.net.URI;
 import java.util.concurrent.Executors;
@@ -32,9 +32,10 @@ import org.apache.distributedlog.impl.acl.ZKAccessControl;
 import org.apache.distributedlog.impl.acl.ZKAccessControlManager;
 import org.apache.distributedlog.thrift.AccessControlEntry;
 import org.apache.distributedlog.util.Utils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * TestZKAccessControlManager.
@@ -50,7 +51,7 @@ public class TestZKAccessControlManager extends ZooKeeperClusterTestCase {
         return URI.create("distributedlog://127.0.0.1:" + zkPort + path);
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         executorService = Executors.newSingleThreadScheduledExecutor();
         zkc = TestZooKeeperClientBuilder.newBuilder()
@@ -59,7 +60,7 @@ public class TestZKAccessControlManager extends ZooKeeperClusterTestCase {
         conf = new DistributedLogConfiguration();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
         executorService.shutdown();
@@ -88,7 +89,8 @@ public class TestZKAccessControlManager extends ZooKeeperClusterTestCase {
         assertEquals(allowAcquire, zkcm.allowAcquire(stream));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZKAccessControlManager() throws Exception {
         String zkRootPath = "/test-zk-access-control-manager";
         String stream1 = "test-acm-1";
