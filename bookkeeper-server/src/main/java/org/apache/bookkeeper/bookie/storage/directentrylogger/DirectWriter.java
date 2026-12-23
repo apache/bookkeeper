@@ -30,6 +30,8 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
@@ -47,6 +49,7 @@ class DirectWriter implements LogWriter {
     final List<Future<?>> outstandingWrites = new ArrayList<Future<?>>();
     final Logger log;
     Buffer nativeBuffer;
+    private boolean closed;
     long offset;
     private static volatile boolean useFallocate = true;
 
@@ -224,8 +227,35 @@ class DirectWriter implements LogWriter {
     @Override
     public void close() throws IOException {
         synchronized (bufferLock) {
-            if (nativeBuffer != null && nativeBuffer.position() > 0) {
-                flush();
+            if (closed) {
+                return;
+            }
+            closed = true;
+        }
+
+        IOException flushFailure = null;
+        try {
+            synchronized (bufferLock) {
+                if (nativeBuffer != null && nativeBuffer.position() > 0) {
+                    flush();
+                }
+            }
+        } catch (IOException ioe) {
+            // still close the fd and release the buffer below, so they are not leaked
+            flushFailure = ioe;
+        }
+
+        // Writes already handed to the executor must finish before the descriptor is closed, also when
+        // there was nothing left to flush or the flush failed before it waited for them: a late pwrite
+        // would hit a closed (or reused) descriptor.
+        for (Throwable writeFailure : drainOutstandingWrites()) {
+            if (flushFailure != null && !isInCauseChain(flushFailure, writeFailure)) {
+                flushFailure.addSuppressed(writeFailure);
+            } else if (flushFailure == null) {
+                this.log.warn()
+                    .exceptionMessage(writeFailure)
+                    .attr("file", filename)
+                    .log("Pending write failed before the writer was closed");
             }
         }
 
@@ -233,14 +263,25 @@ class DirectWriter implements LogWriter {
             int ret = nativeIO.close(fd);
             checkState(ret == 0, "Close should throw exception on non-zero return (%d)", ret);
         } catch (NativeIOException ne) {
-            throw new IOException(exMsg(ne.getMessage())
-                                  .kv("file", filename)
-                                  .kv("errno", ne.getErrno()).toString());
+            IOException closeFailure = new IOException(exMsg(ne.getMessage())
+                                                       .kv("file", filename)
+                                                       .kv("errno", ne.getErrno()).toString());
+            if (flushFailure != null) {
+                closeFailure.addSuppressed(flushFailure);
+            }
+            throw closeFailure;
         } finally {
             synchronized (bufferLock) {
-                bufferPool.release(nativeBuffer);
-                nativeBuffer = null;
+                // nativeBuffer is null when flushBuffer() failed before it could acquire a new one
+                if (nativeBuffer != null) {
+                    bufferPool.release(nativeBuffer);
+                    nativeBuffer = null;
+                }
             }
+        }
+
+        if (flushFailure != null) {
+            throw flushFailure;
         }
     }
 
@@ -270,6 +311,47 @@ class DirectWriter implements LogWriter {
                 iter.remove();
             }
         }
+    }
+
+    /**
+     * Wait until every submitted write has completed, whether it succeeded or not, and return the failures.
+     * Unlike {@link #waitForOutstandingWrites()} this neither stops at the first failure nor gives up when
+     * the calling thread is interrupted (the interrupt status is restored afterwards).
+     */
+    private List<Throwable> drainOutstandingWrites() {
+        List<Throwable> failures = new ArrayList<>();
+        boolean interrupted = false;
+        synchronized (outstandingWrites) {
+            for (Future<?> f : outstandingWrites) {
+                while (true) {
+                    try {
+                        f.get();
+                        break;
+                    } catch (InterruptedException ie) {
+                        interrupted = true;
+                    } catch (ExecutionException ee) {
+                        failures.add(ee.getCause() != null ? ee.getCause() : ee);
+                        break;
+                    } catch (CancellationException ce) {
+                        break;
+                    }
+                }
+            }
+            outstandingWrites.clear();
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        return failures;
+    }
+
+    private static boolean isInCauseChain(Throwable chain, Throwable target) {
+        for (Throwable t = chain; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t == target) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void waitForFuture(Future<?> f) throws IOException {
