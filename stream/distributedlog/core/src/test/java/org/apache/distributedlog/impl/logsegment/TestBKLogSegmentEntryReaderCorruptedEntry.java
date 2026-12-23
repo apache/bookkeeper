@@ -17,8 +17,8 @@
  */
 package org.apache.distributedlog.impl.logsegment;
 
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -45,14 +45,16 @@ import org.apache.distributedlog.DistributedLogConfiguration;
 import org.apache.distributedlog.Entry;
 import org.apache.distributedlog.LogSegmentMetadata;
 import org.apache.distributedlog.injector.AsyncFailureInjector;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test {@link BKLogSegmentEntryReader} handling of corrupted cached entries.
  */
 public class TestBKLogSegmentEntryReaderCorruptedEntry {
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadNextFailsWhenCachedEntryCannotBeDeserialized() throws Exception {
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.setNumPrefetchEntriesPerLogSegment(1);
@@ -97,9 +99,9 @@ public class TestBKLogSegmentEntryReaderCorruptedEntry {
                 readFuture.get(10, TimeUnit.SECONDS);
                 fail("The read request should fail when a cached entry cannot be deserialized");
             } catch (ExecutionException e) {
-                assertTrue("Expected the reader to fail with the exception thrown while reading the cached entry, "
-                        + "but got " + e.getCause(),
-                        e.getCause() instanceof IndexOutOfBoundsException);
+                assertTrue(e.getCause() instanceof IndexOutOfBoundsException,
+                        "Expected the reader to fail with the exception thrown while reading the cached entry, "
+                        + "but got " + e.getCause());
             } catch (TimeoutException e) {
                 fail("The pending read request was never completed after processReadEntry threw an unchecked "
                         + "exception; the reader is stalled");
