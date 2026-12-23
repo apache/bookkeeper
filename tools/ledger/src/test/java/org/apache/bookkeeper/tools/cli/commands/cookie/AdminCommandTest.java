@@ -44,9 +44,10 @@ import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.util.BookKeeperConstants;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Assert;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link AdminCommand}.
@@ -74,6 +75,7 @@ public class AdminCommandTest extends BookieCommandTestBase {
         super.mockServerConfigurationConstruction(compositeConsumer);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -94,8 +96,8 @@ public class AdminCommandTest extends BookieCommandTestBase {
 
     private void mockInitDirectory() throws IOException {
         File[] files = new File[1];
-        files[0] = testDir.getRoot();
-        testDir.newFile(BookKeeperConstants.VERSION_FILENAME);
+        files[0] = getTestDirRoot();
+        newTempFile(BookKeeperConstants.VERSION_FILENAME);
         getMockedStatic(BookieImpl.class).when(() -> BookieImpl.getCurrentDirectories(any())).thenReturn(files);
     }
 
@@ -157,7 +159,7 @@ public class AdminCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithoutAnyFlags() {
         AdminCommand cmd = new AdminCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[] {""}));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[] {""}));
     }
 
     @Test
@@ -172,7 +174,7 @@ public class AdminCommandTest extends BookieCommandTestBase {
 
     }
 
-    @Ignore
+    @Disabled
     @Test
     public void testWithExpand() {
         testCommand("-e");
@@ -193,6 +195,6 @@ public class AdminCommandTest extends BookieCommandTestBase {
 
     private void testCommand(String... args) {
         AdminCommand cmd = new AdminCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, args));
+        Assertions.assertTrue(cmd.apply(bkFlags, args));
     }
 }

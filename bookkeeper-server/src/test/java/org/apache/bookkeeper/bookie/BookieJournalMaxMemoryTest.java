@@ -31,32 +31,33 @@ import static org.mockito.Mockito.verify;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.common.util.MemoryLimitController;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.runner.RunWith;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Test the bookie journal max memory controller.
  */
-@RunWith(MockitoJUnitRunner.class)
 @Slf4j
+@ExtendWith(MockitoExtension.class)
 public class BookieJournalMaxMemoryTest {
 
     private static final ByteBuf DATA = Unpooled.wrappedBuffer(new byte[1024 * 1024]);
 
-    @Rule
-    public TemporaryFolder tempDir = new TemporaryFolder();
+    @TempDir
+    public Path tempDir;
 
     @Test
     public void testAckAfterSyncPageCacheFlush() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()

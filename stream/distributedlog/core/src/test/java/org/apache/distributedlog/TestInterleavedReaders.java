@@ -17,14 +17,15 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import lombok.CustomLog;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for InterleavedReaders.
@@ -68,7 +69,8 @@ public class TestInterleavedReaders extends TestDistributedLogBase {
         return numTrans;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInterleavedReaders() throws Exception {
         String name = "distrlog-interleaved";
         BKDistributedLogManager dlmwrite0 = createNewDLM(conf, name + "-0");
@@ -107,7 +109,8 @@ public class TestInterleavedReaders extends TestDistributedLogBase {
         dlmwrite1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInterleavedReadersWithRollingEdge() throws Exception {
         String name = "distrlog-interleaved-rolling-edge";
         BKDistributedLogManager dlmwrite0 = createNewDLM(conf, name + "-0");
@@ -153,7 +156,8 @@ public class TestInterleavedReaders extends TestDistributedLogBase {
         dlmwrite1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInterleavedReadersWithRolling() throws Exception {
         String name = "distrlog-interleaved-rolling";
         BKDistributedLogManager dlmwrite0 = createNewDLM(conf, name + "-0");
@@ -198,7 +202,8 @@ public class TestInterleavedReaders extends TestDistributedLogBase {
         dlmwrite1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInterleavedReadersWithCleanup() throws Exception {
         String name = "distrlog-interleaved-cleanup";
         BKDistributedLogManager dlmwrite0 = createNewDLM(conf, name + "-0");
@@ -247,7 +252,8 @@ public class TestInterleavedReaders extends TestDistributedLogBase {
         dlmwrite1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInterleavedReadersWithRecovery() throws Exception {
         String name = "distrlog-interleaved-recovery";
         BKDistributedLogManager dlmwrite0 = createNewDLM(conf, name + "-0");
@@ -296,7 +302,8 @@ public class TestInterleavedReaders extends TestDistributedLogBase {
         dlmwrite1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInterleavedReadersWithRollingEdgeUnPartitioned() throws Exception {
         String name = "distrlog-interleaved-rolling-edge-unpartitioned";
         BKDistributedLogManager dlmwrite0 = createNewDLM(conf, name + "-0");

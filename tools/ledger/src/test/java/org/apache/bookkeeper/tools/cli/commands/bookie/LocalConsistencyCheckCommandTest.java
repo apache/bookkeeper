@@ -31,8 +31,9 @@ import org.apache.bookkeeper.bookie.BookieImpl;
 import org.apache.bookkeeper.bookie.LedgerStorage;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 /**
@@ -45,6 +46,7 @@ public class LocalConsistencyCheckCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -61,7 +63,7 @@ public class LocalConsistencyCheckCommandTest extends BookieCommandTestBase {
     @Test
     public void testCommand() throws Exception {
         LocalConsistencyCheckCommand cmd = new LocalConsistencyCheckCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] {}));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] {}));
         verify(ledgerStorage, times(1)).localConsistencyCheck(eq(java.util.Optional.empty()));
     }
 }

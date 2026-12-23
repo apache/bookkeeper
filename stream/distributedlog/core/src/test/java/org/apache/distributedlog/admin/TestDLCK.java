@@ -17,8 +17,8 @@
  */
 package org.apache.distributedlog.admin;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.net.URI;
 import java.util.HashMap;
@@ -44,9 +44,10 @@ import org.apache.distributedlog.metadata.DryrunLogSegmentMetadataStoreUpdater;
 import org.apache.distributedlog.metadata.LogSegmentMetadataStoreUpdater;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * TestDLCK.
@@ -60,7 +61,7 @@ public class TestDLCK extends TestDistributedLogBase {
 
     private ZooKeeperClient zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder
             .newBuilder()
@@ -68,7 +69,7 @@ public class TestDLCK extends TestDistributedLogBase {
             .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
     }
@@ -93,7 +94,8 @@ public class TestDLCK extends TestDistributedLogBase {
         assertEquals(lastTxId, segment.getLastTxId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     @SuppressWarnings("deprecation")
     public void testCheckAndRepairDLNamespace() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();

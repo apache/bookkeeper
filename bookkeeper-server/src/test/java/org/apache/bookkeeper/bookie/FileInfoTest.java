@@ -20,11 +20,11 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -40,7 +40,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for {@link FileInfo}.
@@ -78,7 +78,7 @@ public class FileInfoTest {
 
         FileInfo.transferFully(src, dst, size, new File("new.idx.rloc"));
 
-        assertEquals("exactly size bytes must be copied", size, totalTransferred.get());
+        assertEquals(size, totalTransferred.get(), "exactly size bytes must be copied");
     }
 
     /**
@@ -122,8 +122,8 @@ public class FileInfoTest {
         // ... but the file channel must be closed anyway. Otherwise it stays open for the life of
         // the process, because isClosed is already true and every later close() returns at the
         // first check.
-        assertFalse("the file channel must be closed even when the header flush fails",
-                failingChannel.isOpen());
+        assertFalse(failingChannel.isOpen(),
+                "the file channel must be closed even when the header flush fails");
         assertNull(fcField.get(fileInfo));
     }
 

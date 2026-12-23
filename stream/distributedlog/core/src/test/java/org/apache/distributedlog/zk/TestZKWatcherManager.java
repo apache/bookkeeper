@@ -17,7 +17,7 @@
  */
 package org.apache.distributedlog.zk;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.LinkedList;
 import java.util.List;
@@ -25,7 +25,8 @@ import java.util.concurrent.CountDownLatch;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.zookeeper.WatchedEvent;
 import org.apache.zookeeper.Watcher;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -35,7 +36,9 @@ import org.junit.Test;
  */
 public class TestZKWatcherManager {
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testRegisterUnregisterWatcher() throws Exception {
         ZKWatcherManager watcherManager = ZKWatcherManager.newBuilder()
                 .name("test-register-unregister-watcher")
