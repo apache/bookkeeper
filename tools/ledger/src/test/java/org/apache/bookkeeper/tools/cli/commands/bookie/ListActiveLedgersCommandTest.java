@@ -34,8 +34,9 @@ import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.util.LedgerIdFormatter;
 import org.apache.zookeeper.AsyncCallback;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ListActiveLedgersCommand}.
@@ -47,6 +48,7 @@ public class ListActiveLedgersCommandTest extends BookieCommandTestBase {
         super(3, 3);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -83,14 +85,14 @@ public class ListActiveLedgersCommandTest extends BookieCommandTestBase {
     @Test
     public void testCommand() {
         ListActiveLedgersCommand command = new ListActiveLedgersCommand();
-        Assert.assertTrue(command.apply(bkFlags, new String[] {"-l", "0", "-t", "1000000"}));
+        Assertions.assertTrue(command.apply(bkFlags, new String[] {"-l", "0", "-t", "1000000"}));
 
         EntryLogMetadata entryLogMetadataToPrint = createEntryLogMeta();
         entryLogMetadataToPrint.removeLedgerIf(lId -> lId == 100L);
 
-        Assert.assertEquals(entryLogMetadataToPrint.getTotalSize(), entryLogMetadata.getTotalSize());
-        Assert.assertEquals(entryLogMetadataToPrint.getRemainingSize(), entryLogMetadata.getRemainingSize());
-        Assert.assertEquals(entryLogMetadataToPrint.getUsage(), entryLogMetadata.getUsage(), 0.0);
+        Assertions.assertEquals(entryLogMetadataToPrint.getTotalSize(), entryLogMetadata.getTotalSize());
+        Assertions.assertEquals(entryLogMetadataToPrint.getRemainingSize(), entryLogMetadata.getRemainingSize());
+        Assertions.assertEquals(entryLogMetadataToPrint.getUsage(), entryLogMetadata.getUsage(), 0.0);
     }
 
     private EntryLogMetadata createEntryLogMeta() {

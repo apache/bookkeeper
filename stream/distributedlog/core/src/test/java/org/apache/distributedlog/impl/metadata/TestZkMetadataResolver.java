@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog.impl.metadata;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.net.URI;
@@ -33,9 +33,10 @@ import org.apache.distributedlog.metadata.DLMetadata;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -53,7 +54,7 @@ public class TestZkMetadataResolver extends ZooKeeperClusterTestCase {
     private ZooKeeperClient zkc;
     private ZkMetadataResolver resolver;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(createURI("/"))
@@ -62,7 +63,7 @@ public class TestZkMetadataResolver extends ZooKeeperClusterTestCase {
         resolver = new ZkMetadataResolver(zkc);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         zkc.close();
     }
@@ -71,7 +72,8 @@ public class TestZkMetadataResolver extends ZooKeeperClusterTestCase {
         return URI.create("distributedlog://127.0.0.1:" + zkPort + path);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testResolveFailures() throws Exception {
         // resolve unexisted path
         try {
@@ -91,7 +93,8 @@ public class TestZkMetadataResolver extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testResolve() throws Exception {
         DLMetadata dlMetadata = DLMetadata.create(bkdlConfig);
         dlMetadata.create(createURI("/messaging/distributedlog-testresolve"));
@@ -109,7 +112,8 @@ public class TestZkMetadataResolver extends ZooKeeperClusterTestCase {
                 resolver.resolve(createURI("/messaging/distributedlog-testresolve/child/child2")));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testEncodeRegionID() throws Exception {
         DistributedLogConfiguration dlConf = new DistributedLogConfiguration();
 
@@ -139,7 +143,8 @@ public class TestZkMetadataResolver extends ZooKeeperClusterTestCase {
         BKDLConfig.clearCachedDLConfigs();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testFirstLogSegmentSequenceNumber() throws Exception {
         DistributedLogConfiguration dlConf = new DistributedLogConfiguration();
 
@@ -171,7 +176,8 @@ public class TestZkMetadataResolver extends ZooKeeperClusterTestCase {
         BKDLConfig.clearCachedDLConfigs();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testFederatedNamespace() throws Exception {
         DistributedLogConfiguration dlConf = new DistributedLogConfiguration();
 
