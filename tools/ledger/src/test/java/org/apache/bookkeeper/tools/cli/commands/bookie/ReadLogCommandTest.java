@@ -25,8 +25,9 @@ import static org.mockito.Mockito.doNothing;
 import org.apache.bookkeeper.bookie.ReadOnlyDefaultEntryLogger;
 import org.apache.bookkeeper.bookie.storage.EntryLogScanner;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ReadLogCommand}.
@@ -37,6 +38,7 @@ public class ReadLogCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -50,24 +52,24 @@ public class ReadLogCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithoutAnyFlags() {
         ReadLogCommand cmd = new ReadLogCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[] {}));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[] {}));
     }
 
     @Test
     public void testWithEntryId() {
         ReadLogCommand cmd = new ReadLogCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-li", "1" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-li", "1" }));
     }
 
     @Test
     public void testWithEntryFilename() {
         ReadLogCommand cmd = new ReadLogCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-f", "1.log" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-f", "1.log" }));
     }
 
     @Test
     public void testWithErrorPos() {
         ReadLogCommand cmd = new ReadLogCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[] { "-sp", "1", "-ep", "0", "-li", "1" }));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[] { "-sp", "1", "-ep", "0", "-li", "1" }));
     }
 }
