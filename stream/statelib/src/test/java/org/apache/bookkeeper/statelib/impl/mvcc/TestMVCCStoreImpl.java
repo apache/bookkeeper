@@ -31,6 +31,7 @@ import java.util.List;
 import lombok.Cleanup;
 import lombok.CustomLog;
 import org.apache.bookkeeper.api.kv.op.CompareResult;
+import org.apache.bookkeeper.api.kv.op.DeleteOp;
 import org.apache.bookkeeper.api.kv.op.OpType;
 import org.apache.bookkeeper.api.kv.op.RangeOp;
 import org.apache.bookkeeper.api.kv.op.TxnOp;
@@ -133,6 +134,45 @@ public class TestMVCCStoreImpl {
 
         store.setExpireTime("key", 1L);
         assertNull(store.get("key"));
+    }
+
+    @Test
+    public void testIncrementWithTtl() throws Exception {
+        store.init(spec);
+        store.enableTtl();
+        store.increment("key", 100L, 1L);
+        store.increment("key", 100L, 2L);
+        assertEquals(200L, store.getNumber("key"));
+
+        // An expired counter starts again from zero.
+        store.setExpireTime("key", 1L);
+        store.increment("key", 100L, 3L);
+        assertEquals(100L, store.getNumber("key"));
+    }
+
+    @Test
+    public void testDeleteWithTtl() throws Exception {
+        store.init(spec);
+        store.enableTtl();
+        store.put("live", "value", 1L);
+        store.put("expired", "value", 1L);
+        store.setExpireTime("expired", 1L);
+
+        assertEquals(1L, deleteAndCount("live", 2L));
+        assertEquals(0L, deleteAndCount("expired", 2L));
+    }
+
+    private long deleteAndCount(String key, long revision) {
+        // Request the previous value so that the delete reads the record.
+        @Cleanup DeleteOp<String, String> op = store.getOpFactory().newDelete(
+            key,
+            store.getOpFactory().optionFactory().newDeleteOption()
+                .prevKv(true)
+                .build());
+        @Cleanup DeleteResult<String, String> result = store.delete(revision, op);
+        assertEquals(Code.OK, result.code());
+        assertEquals(result.numDeleted(), result.prevKvs().size());
+        return result.numDeleted();
     }
 
     @Test
