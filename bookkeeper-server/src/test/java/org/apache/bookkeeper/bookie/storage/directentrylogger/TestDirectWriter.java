@@ -348,9 +348,10 @@ public class TestDirectWriter {
             // available as the active buffer instead of leaving nativeBuffer null
             Assertions.assertNotNull(writer.nativeBuffer,
                     "nativeBuffer must not be left null after the executor rejected the flush");
+            // but it is empty: the entry of the rejected flush is discarded and its location is reused
             assertThat(writer.position(), equalTo(0L));
 
-            // and the writer keeps working
+            // the caller adds the entry again and the writer keeps working
             writer.writeDelimited(bb);
             writer.flush();
             assertThat(writer.position(), equalTo((long) Buffer.ALIGNMENT));

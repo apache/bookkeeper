@@ -308,7 +308,10 @@ class DirectWriter implements LogWriter {
                     });
                 } catch (RuntimeException e) {
                     // the task was not accepted, so nothing will release the buffer: keep it
-                    // as the active buffer, empty, and leave the write offset untouched
+                    // as the active buffer, empty, and leave the write offset untouched.
+                    // The entries buffered since the last flush are discarded although
+                    // writeDelimited already returned their locations, so the caller has to
+                    // add them again
                     bufferToFlush.reset();
                     this.nativeBuffer = bufferToFlush;
                     throw e;
