@@ -374,6 +374,14 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
         return returnVal;
     }
 
+    /**
+     * @return true if the header holds state (the fenced bit or an explicit LAC) that has not been written to
+     *         the index file yet.
+     */
+    synchronized boolean hasUnflushedHeader() {
+        return needFlushHeader;
+    }
+
     // flush the header when header is changed
     public synchronized void flushHeader() throws IOException {
         if (needFlushHeader) {
