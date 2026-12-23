@@ -395,6 +395,25 @@ public class BookieJournalTest {
     }
 
     /**
+     * Write a journal of the current version whose only record is a padding record with a
+     * negative actual length, mocking storage corruption or bit rot of the length bytes.
+     */
+    private JournalChannel writeJournalWithNegativePaddingLength(File journalDir) throws Exception {
+        long logId = System.currentTimeMillis();
+        JournalChannel jc = new JournalChannel(journalDir, logId);
+
+        BufferedChannel bc = jc.getBufferedChannel();
+        ByteBuf record = Unpooled.buffer(8);
+        record.writeInt(Journal.PADDING_MASK);
+        record.writeInt(-1);
+        bc.write(record);
+        ReferenceCountUtil.release(record);
+        bc.flushAndForceWrite(false);
+
+        return jc;
+    }
+
+    /**
      * test that we can open a journal written without the magic
      * word at the start. This is for versions of bookkeeper before
      * the magic word was introduced
@@ -962,6 +981,53 @@ public class BookieJournalTest {
         b.shutdown();
     }
 
+
+    /**
+     * Test that a padding record with a negative actual length is rejected as an invalid
+     * record, like any other negative record length.
+     */
+    @Test
+    public void testJournalScanNegativePaddingRecordLength() throws Exception {
+        File journalDir = createTempDir("bookie", "journal");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        File ledgerDir = createTempDir("bookie", "ledger");
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
+
+        JournalChannel jc = writeJournalWithNegativePaddingLength(BookieImpl.getCurrentDirectory(journalDir));
+        jc.close();
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        conf.setJournalDirName(journalDir.getPath())
+                .setLedgerDirNames(new String[] { ledgerDir.getPath() })
+                .setMetadataServiceUri(null);
+
+        Journal.JournalScanner journalScanner = new DummyJournalScan();
+
+        BookieImpl b = new TestBookieImpl(conf);
+
+        for (Journal journal : b.journals) {
+            List<Long> journalIds = Journal.listJournalIds(journal.getJournalDirectory(), null);
+            assertEquals(1, journalIds.size());
+
+            // the invalid record is skipped when skipInvalidRecord is enabled
+            try {
+                journal.scanJournal(journalIds.get(0), 0, journalScanner, true);
+            } catch (Exception e) {
+                fail("Should pass the journal scanning because skipInvalidRecord is enabled, but got " + e);
+            }
+
+            // otherwise it fails with an IOException, not an unchecked exception
+            try {
+                journal.scanJournal(journalIds.get(0), 0, journalScanner, false);
+                fail("Should fail the journal scanning because of the negative padding record length.");
+            } catch (IOException e) {
+                // expected
+            }
+        }
+
+        b.shutdown();
+    }
 
     static class DummyJournalScan implements Journal.JournalScanner {
 
