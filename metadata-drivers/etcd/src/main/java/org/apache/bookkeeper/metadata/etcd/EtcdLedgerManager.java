@@ -337,7 +337,12 @@ class EtcdLedgerManager implements LedgerManager {
         if (listeners.containsKey(listener)) {
             return;
         }
+        registerLedgerMetadataListener(ledgerId, listener, null);
+    }
 
+    private void registerLedgerMetadataListener(long ledgerId,
+                                                LedgerMetadataListener listener,
+                                                LedgerMetadataConsumer failedConsumer) {
         ValueStream<LedgerMetadata> lmStream = watchers.computeIfAbsent(
             ledgerId, (lid) -> new ValueStream<>(
                 client,
@@ -368,8 +373,10 @@ class EtcdLedgerManager implements LedgerManager {
                     lmStream.closeAsync();
                 }
             });
-        LedgerMetadataConsumer oldConsumer = listeners.putIfAbsent(listener, lmConsumer);
-        if (null != oldConsumer) {
+        boolean registered = null == failedConsumer
+            ? null == listeners.putIfAbsent(listener, lmConsumer)
+            : listeners.replace(listener, failedConsumer, lmConsumer);
+        if (!registered) {
             return;
         } else {
             lmStream.readAndWatch(lmConsumer)
@@ -378,6 +385,9 @@ class EtcdLedgerManager implements LedgerManager {
                         handleRegistrationFailure(ledgerId, listener, lmConsumer, cause);
                     }
                 });
+            if (listeners.get(listener) != lmConsumer) {
+                unregisterLedgerMetadataListener(ledgerId, lmConsumer);
+            }
         }
     }
 
@@ -397,8 +407,8 @@ class EtcdLedgerManager implements LedgerManager {
         synchronized (this) {
             if (!closed) {
                 scheduler.schedule(() -> {
-                    if (listeners.remove(listener, lmConsumer)) {
-                        registerLedgerMetadataListener(ledgerId, listener);
+                    if (listeners.get(listener) == lmConsumer) {
+                        registerLedgerMetadataListener(ledgerId, listener, lmConsumer);
                     }
                 }, LISTENER_REGISTRATION_RETRY_BACKOFF_MS, TimeUnit.MILLISECONDS);
             }
