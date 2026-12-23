@@ -136,6 +136,17 @@ public class DefaultEntryLogger implements EntryLogger {
          * Updates the entry log file header with the offset and size of the map.
          */
         void appendLedgersMap() throws IOException {
+            appendLedgersMap(false);
+        }
+
+        /**
+         * Append the ledger map at the end of the entry log and update the header.
+         *
+         * @param sync if true, the ledgers map is forced to disk before the header is patched, and the header is
+         *             forced to disk afterwards. This keeps the header from becoming durable ahead of the map it
+         *             points to. It is meant for callers that are not on the write path, such as shutdown.
+         */
+        void appendLedgersMap(boolean sync) throws IOException {
 
             long ledgerMapOffset = this.position();
 
@@ -198,6 +209,9 @@ public class DefaultEntryLogger implements EntryLogger {
             // Otherwise the header might point to something that is not fully
             // written
             super.flush();
+            if (sync) {
+                forceWrite(false);
+            }
 
             // Update the headers with the map offset and count of ledgers
             ByteBuffer mapInfo = ByteBuffer.allocate(8 + 4);
@@ -205,6 +219,9 @@ public class DefaultEntryLogger implements EntryLogger {
             mapInfo.putInt(numberOfLedgers);
             mapInfo.flip();
             this.fileChannel.write(mapInfo, LEDGERS_MAP_OFFSET_POSITION);
+            if (sync) {
+                forceWrite(false);
+            }
         }
     }
 
@@ -1029,6 +1046,17 @@ public class DefaultEntryLogger implements EntryLogger {
                     pos++;
                     headerBuffer.clear();
                     continue;
+                }
+                if (entrySize > bc.size() - (pos + Integer.BYTES)) {
+                    // The entry cannot fit in what is left of the file: this is a truncated or garbage tail
+                    // (e.g. an unfinalized log after a crash). Stop instead of allocating entrySize bytes.
+                    log.warn()
+                            .attr("entryLogId", entryLogId)
+                            .attr("pos", pos)
+                            .attr("entrySize", entrySize)
+                            .attr("fileSize", bc.size())
+                            .log("Entry size exceeds the remaining entry log size, ignoring the rest of the log");
+                    return;
                 }
                 long ledgerId = headerBuffer.readLong();
                 headerBuffer.clear();
