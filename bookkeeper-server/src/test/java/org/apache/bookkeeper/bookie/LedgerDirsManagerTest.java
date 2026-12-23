@@ -347,30 +347,30 @@ public class LedgerDirsManagerTest {
 
         mockDiskChecker.setUsage(belowWarn);
         executorController.advance(Duration.ofMillis(diskCheckInterval));
-        assertEquals("No warning is expected while the usage stays in the normal band",
-                0, mockLedgerDirsListener.diskAlmostFullCount.get());
+        assertEquals(0, mockLedgerDirsListener.diskAlmostFullCount.get(),
+                "No warning is expected while the usage stays in the normal band");
 
         // cross the warn threshold, but stay below the usage threshold
         mockDiskChecker.setUsage(withinWarnBand);
         executorController.advance(Duration.ofMillis(diskCheckInterval));
-        assertTrue("Crossing the warn threshold must raise diskAlmostFull",
-                mockLedgerDirsListener.diskAlmostFullCount.get() > 0);
-        assertTrue("A dir in the warn band must stay writable and out of the filled dirs list",
-                dirsManager.getFullFilledLedgerDirs().isEmpty());
-        assertEquals("Recovery must not be signalled while still in the warn band",
-                0, mockLedgerDirsListener.diskWritableCount.get());
+        assertTrue(mockLedgerDirsListener.diskAlmostFullCount.get() > 0,
+                "Crossing the warn threshold must raise diskAlmostFull");
+        assertTrue(dirsManager.getFullFilledLedgerDirs().isEmpty(),
+                "A dir in the warn band must stay writable and out of the filled dirs list");
+        assertEquals(0, mockLedgerDirsListener.diskWritableCount.get(),
+                "Recovery must not be signalled while still in the warn band");
 
         // drop back to the normal band, without ever having exceeded the usage threshold
         mockDiskChecker.setUsage(belowWarn);
         executorController.advance(Duration.ofMillis(diskCheckInterval));
-        assertEquals("Dropping back below the warn threshold must notify diskWritable exactly once",
-                1, mockLedgerDirsListener.diskWritableCount.get());
+        assertEquals(1, mockLedgerDirsListener.diskWritableCount.get(),
+                "Dropping back below the warn threshold must notify diskWritable exactly once");
 
         // the notification is edge triggered: staying in the normal band must not re-notify
         executorController.advance(Duration.ofMillis(diskCheckInterval));
         executorController.advance(Duration.ofMillis(diskCheckInterval));
-        assertEquals("diskWritable must not be repeated while the usage stays normal",
-                1, mockLedgerDirsListener.diskWritableCount.get());
+        assertEquals(1, mockLedgerDirsListener.diskWritableCount.get(),
+                "diskWritable must not be repeated while the usage stays normal");
     }
 
     @Test
