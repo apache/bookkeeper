@@ -119,6 +119,11 @@ public class GarbageCollectorThread implements Runnable {
 
     volatile boolean running = true;
 
+    // Bound for each wait of an interrupted shutdown: for the running compaction to finish, and for
+    // the GC executor to terminate if the compaction had to be interrupted.
+    @VisibleForTesting
+    long interruptedShutdownWaitMillis = TimeUnit.SECONDS.toMillis(10);
+
     // Boolean to trigger a forced GC.
     final AtomicBoolean forceGarbageCollection = new AtomicBoolean(false);
     // Boolean to disable major compaction, when disk is almost full
@@ -807,17 +812,48 @@ public class GarbageCollectorThread implements Runnable {
 
         throttler.cancelledAcquire();
         compactor.throttler.cancelledAcquire();
-        while (!compacting.compareAndSet(false, true)) {
-            // Wait till the thread stops compacting
-            Thread.sleep(100);
+        InterruptedException interruption = null;
+        long waitDeadlineNanos = 0;
+        boolean compactionStopped = compacting.compareAndSet(false, true);
+        while (!compactionStopped && (interruption == null || System.nanoTime() - waitDeadlineNanos < 0)) {
+            try {
+                // Wait till the thread stops compacting
+                Thread.sleep(100);
+            } catch (InterruptedException ie) {
+                // Interrupting the compaction can close the files it is using (see compactEntryLog),
+                // so keep waiting for it, but only for a bounded time from the first interrupt.
+                if (interruption == null) {
+                    interruption = ie;
+                    waitDeadlineNanos = System.nanoTime()
+                            + TimeUnit.MILLISECONDS.toNanos(interruptedShutdownWaitMillis);
+                }
+            }
+            compactionStopped = compacting.compareAndSet(false, true);
         }
 
         // Interrupt GC executor thread
         gcExecutor.shutdownNow();
+        if (!compactionStopped) {
+            // The compaction did not finish in time and has just been interrupted. Give it a bounded
+            // time to stop, so the callers do not close the entry logger underneath it.
+            log.warn("Interrupted the running compaction, because the shutdown was interrupted while waiting for it");
+            try {
+                if (!gcExecutor.awaitTermination(interruptedShutdownWaitMillis, TimeUnit.MILLISECONDS)) {
+                    log.warn("The compaction did not stop after it was interrupted");
+                }
+            } catch (InterruptedException e) {
+                log.warn("Interrupted while waiting for the compaction to stop");
+            }
+        }
         try {
             entryLogMetaMap.close();
         } catch (Exception e) {
             log.warn().exception(e).log("Failed to close entryLog metadata-map");
+        }
+
+        if (interruption != null) {
+            // Keep the interrupt pending for the caller, which still has resources to release
+            throw interruption;
         }
     }
 

@@ -24,7 +24,11 @@ import static org.apache.bookkeeper.bookie.BookKeeperServerStats.BOOKIE_SCOPE;
 import static org.apache.bookkeeper.bookie.BookKeeperServerStats.STORAGE_SCRUB_PAGE_RETRIES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -37,6 +41,7 @@ import java.util.Optional;
 import java.util.PrimitiveIterator.OfLong;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -346,6 +351,35 @@ public class InterleavedLedgerStorageTest {
         LedgerStorage.DetectedInconsistency inconsistency = errors.remove(0);
         Assertions.assertEquals(1, inconsistency.getEntryId());
         Assertions.assertEquals(1, inconsistency.getLedgerId());
+    }
+
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testShutdownReleasesResourcesWhenInterruptedWhileWaitingForCompaction(boolean elplSetting)
+            throws Exception {
+        setUp(elplSetting);
+        DefaultEntryLogger spiedEntryLogger = spy(entryLogger);
+        // close() flushes the entry log, which fails on a thread with the interrupt flag set
+        AtomicBoolean interruptedOnClose = new AtomicBoolean(true);
+        doAnswer(invocation -> {
+            interruptedOnClose.set(Thread.currentThread().isInterrupted());
+            return invocation.callRealMethod();
+        }).when(spiedEntryLogger).close();
+        interleavedStorage.entryLogger = spiedEntryLogger;
+        // Simulate a compaction in progress that does not finish, so the GC thread shutdown waits for it
+        interleavedStorage.gcThread.compacting.set(true);
+        interleavedStorage.gcThread.interruptedShutdownWaitMillis = 100;
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(InterruptedException.class, interleavedStorage::shutdown);
+            verify(spiedEntryLogger).close();
+            assertFalse(interruptedOnClose.get(), "The entry logger must be closed with the interrupt flag clear");
+            assertFalse(Thread.currentThread().isInterrupted(), "The interrupt flag must stay clear for the caller");
+        } finally {
+            Thread.interrupted(); // clear the interrupt flag for cleanup
+            interleavedStorage.gcThread.compacting.set(false);
+        }
     }
 
     @ParameterizedTest

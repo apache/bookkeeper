@@ -44,7 +44,10 @@ import io.github.merlimat.slog.Event;
 import io.github.merlimat.slog.Logger;
 import java.io.File;
 import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.bookie.storage.EntryLogger;
 import org.apache.bookkeeper.bookie.storage.ldb.PersistentEntryLogMetadataMap;
@@ -428,6 +431,122 @@ public class GarbageCollectorThreadTest {
             assertTrue(gcThread.getEntryLogMetaMap() instanceof PersistentEntryLogMetadataMap);
         } finally {
             gcThread.shutdown();
+        }
+    }
+
+    /**
+     * Tests that an interrupt of the thread running {@link GarbageCollectorThread#shutdown()}
+     * while it waits for a running compaction does not skip the remaining release steps:
+     * shutting down the GC executor and closing the entry-log metadata map.
+     */
+    @Test
+    public void testShutdownReleasesResourcesWhenInterruptedWhileWaitingForCompaction()
+            throws Exception {
+        File ledgerDir = tmpDirs.createNew("testInterruptedShutdown", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+        ScheduledExecutorService gcExecutor = Executors.newSingleThreadScheduledExecutor();
+
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(
+                TestBKConfiguration.newServerConfiguration(), new MockLedgerManager(),
+                newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE, gcExecutor);
+
+        EntryLogMetadataMap metaMap = gcThread.getEntryLogMetaMap();
+        metaMap.put(1L, new EntryLogMetadata(1L));
+
+        // Simulate a compaction in progress that does not finish: shutdown() waits for it
+        gcThread.compacting.set(true);
+        gcThread.interruptedShutdownWaitMillis = 100;
+
+        // Interrupt the thread that runs shutdown(), as an external interrupt of
+        // the BookieImpl#shutdown chain can do while the wait loop is sleeping
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(InterruptedException.class, gcThread::shutdown,
+                    "The interrupt must be reported to the caller");
+            // the caller still has resources to release, so the interrupt must not be left pending
+            assertFalse(Thread.currentThread().isInterrupted(), "The interrupt flag must stay clear for the caller");
+            assertTrue(gcExecutor.isShutdown(),
+                    "GC executor must be shut down even when shutdown was interrupted");
+            assertEquals(0, metaMap.size(),
+                    "Entry log metadata map must be closed even when shutdown was interrupted");
+        } finally {
+            Thread.interrupted(); // clear the interrupt flag for cleanup
+            gcThread.compacting.set(false);
+            gcExecutor.shutdownNow();
+        }
+    }
+
+    /**
+     * Tests that an interrupted {@link GarbageCollectorThread#shutdown()} still waits for a running
+     * compaction that finishes in time, instead of interrupting it.
+     */
+    @Test
+    public void testInterruptedShutdownDoesNotInterruptRunningCompaction() throws Exception {
+        AtomicBoolean compactionFinished = new AtomicBoolean();
+        verifyInterruptedShutdownWaitsForCompaction(TimeUnit.MINUTES.toMillis(1), () -> {
+            try {
+                Thread.sleep(1_000);
+                compactionFinished.set(true);
+            } catch (InterruptedException e) {
+                // the compaction must not be interrupted
+            }
+        }, compactionFinished);
+    }
+
+    /**
+     * Tests that an interrupted {@link GarbageCollectorThread#shutdown()} interrupts a compaction that
+     * does not finish in time, and waits until it has stopped.
+     */
+    @Test
+    public void testInterruptedShutdownWaitsForInterruptedCompaction() throws Exception {
+        AtomicBoolean compactionStopped = new AtomicBoolean();
+        verifyInterruptedShutdownWaitsForCompaction(2_000, () -> {
+            try {
+                Thread.sleep(TimeUnit.MINUTES.toMillis(1));
+            } catch (InterruptedException e) {
+                // the interrupted compaction needs a moment to stop
+                try {
+                    Thread.sleep(500);
+                    compactionStopped.set(true);
+                } catch (InterruptedException ignored) {
+                    // not expected
+                }
+            }
+        }, compactionStopped);
+    }
+
+    private void verifyInterruptedShutdownWaitsForCompaction(long waitMillis, Runnable compaction,
+                                                             AtomicBoolean compactionDone) throws Exception {
+        File ledgerDir = tmpDirs.createNew("testInterruptedShutdown", "ledgers");
+        EntryLogger entryLogger = newLegacyEntryLogger(20000, ledgerDir);
+        ScheduledExecutorService gcExecutor = Executors.newSingleThreadScheduledExecutor();
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        GarbageCollectorThread gcThread = new GarbageCollectorThread(
+                conf, new MockLedgerManager(), newDirsManager(ledgerDir),
+                new MockLedgerStorage(), entryLogger, NullStatsLogger.INSTANCE, gcExecutor);
+        gcThread.interruptedShutdownWaitMillis = waitMillis;
+
+        CountDownLatch started = new CountDownLatch(1);
+        gcThread.compactor = new AbstractLogCompactor(conf, entryLogId -> { }) {
+            @Override
+            public boolean compact(EntryLogMetadata entryLogMeta) {
+                started.countDown();
+                compaction.run();
+                return true;
+            }
+        };
+        gcExecutor.submit(() -> gcThread.compactEntryLog(new EntryLogMetadata(1L)));
+        assertTrue(started.await(10, TimeUnit.SECONDS));
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(InterruptedException.class, gcThread::shutdown);
+            assertTrue(compactionDone.get(), "shutdown must wait for the running compaction");
+            assertTrue(gcExecutor.isShutdown());
+        } finally {
+            Thread.interrupted(); // clear the interrupt flag for cleanup
+            gcExecutor.shutdownNow();
         }
     }
 
