@@ -266,7 +266,12 @@ public class ReadLogCommand extends BookieCommand<ReadLogCommand.ReadLogFlags> {
             }
 
             @Override
-            public void process(long candidateLedgerId, long startPos, ByteBuf entry) {
+            public void process(long candidateLedgerId, long startPos, ByteBuf entry) throws IOException {
+                if (entry.readableBytes() < 2 * Long.BYTES) {
+                    throw new IOException("Invalid record at position " + startPos + " of entry log " + logId + ": "
+                            + entry.readableBytes() + " bytes, but " + 2 * Long.BYTES
+                            + " bytes are needed to read the ledger id and entry id");
+                }
                 long entrysLedgerId = entry.getLong(entry.readerIndex());
                 long entrysEntryId = entry.getLong(entry.readerIndex() + 8);
                 if ((candidateLedgerId == entrysLedgerId) && (candidateLedgerId == ledgerId)
