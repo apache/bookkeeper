@@ -33,10 +33,11 @@ import static org.apache.distributedlog.metadata.LogMetadata.MAX_TXID_PATH;
 import static org.apache.distributedlog.metadata.LogMetadata.READ_LOCK_PATH;
 import static org.apache.distributedlog.metadata.LogMetadata.VERSION_PATH;
 import static org.apache.distributedlog.metadata.LogMetadata.getLogRootPath;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -82,11 +83,11 @@ import org.apache.zookeeper.Transaction;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.ZooDefs.Ids;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test {@link ZKLogStreamMetadataStore}.
@@ -96,8 +97,7 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
 
     private static final  int sessionTimeoutMs = 30000;
 
-    @Rule
-    public TestName testName = new TestName();
+    private String testName;
 
     private ZooKeeperClient zkc;
     private URI uri;
@@ -184,8 +184,9 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         txn.commit();
     }
 
-    @Before
-    public void setup() throws Exception {
+    @BeforeEach
+    public void setup(TestInfo testInfo) throws Exception {
+        testName = testInfo.getTestMethod().get().getName();
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .name("zkc")
                 .uri(DLMTestUtil.createDLMURI(zkPort, "/"))
@@ -214,7 +215,7 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
             NullStatsLogger.INSTANCE);
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != metadataStore) {
             metadataStore.close();
@@ -225,28 +226,28 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         zkc.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCheckLogMetadataPathsWithAllocator() throws Exception {
-        String logRootPath = "/" + testName.getMethodName();
+        String logRootPath = "/" + testName;
         List<Versioned<byte[]>> metadatas =
                 Utils.ioResult(checkLogMetadataPaths(
                         zkc.get(), logRootPath, true));
-        assertEquals("Should have 8 paths",
-                8, metadatas.size());
+        assertEquals(8, metadatas.size(), "Should have 8 paths");
         for (Versioned<byte[]> path : metadatas.subList(2, metadatas.size())) {
             assertNull(path.getValue());
             assertNull(path.getVersion());
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCheckLogMetadataPathsWithoutAllocator() throws Exception {
-        String logRootPath = "/" + testName.getMethodName();
+        String logRootPath = "/" + testName;
         List<Versioned<byte[]>> metadatas =
                 Utils.ioResult(checkLogMetadataPaths(
                         zkc.get(), logRootPath, false));
-        assertEquals("Should have 7 paths",
-                7, metadatas.size());
+        assertEquals(7, metadatas.size(), "Should have 7 paths");
         for (Versioned<byte[]> path : metadatas.subList(2, metadatas.size())) {
             assertNull(path.getValue());
             assertNull(path.getVersion());
@@ -277,11 +278,9 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
                 Utils.ioResult(checkLogMetadataPaths(zkc.get(), logRootPath, ownAllocator));
 
         if (ownAllocator) {
-            assertEquals("Should have 8 paths : ownAllocator = " + ownAllocator,
-                    8, metadatas.size());
+            assertEquals(8, metadatas.size(), "Should have 8 paths : ownAllocator = " + ownAllocator);
         } else {
-            assertEquals("Should have 7 paths : ownAllocator = " + ownAllocator,
-                    7, metadatas.size());
+            assertEquals(7, metadatas.size(), "Should have 7 paths : ownAllocator = " + ownAllocator);
         }
 
         for (Versioned<byte[]> metadata : metadatas) {
@@ -304,9 +303,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataMissingLogSegmentsPath() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         String logRootPath = getLogRootPath(uri, logName, logIdentifier);
         List<String> pathsToDelete = Lists.newArrayList(
@@ -314,9 +314,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, false, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataMissingMaxTxIdPath() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         String logRootPath = getLogRootPath(uri, logName, logIdentifier);
         List<String> pathsToDelete = Lists.newArrayList(
@@ -324,9 +325,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, false, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataMissingLockPath() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         String logRootPath = getLogRootPath(uri, logName, logIdentifier);
         List<String> pathsToDelete = Lists.newArrayList(
@@ -334,9 +336,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, false, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataMissingReadLockPath() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         String logRootPath = getLogRootPath(uri, logName, logIdentifier);
         List<String> pathsToDelete = Lists.newArrayList(
@@ -344,9 +347,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, false, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataMissingVersionPath() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         String logRootPath = getLogRootPath(uri, logName, logIdentifier);
         List<String> pathsToDelete = Lists.newArrayList(
@@ -354,10 +358,11 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, false, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataMissingAllocatorPath() throws Exception {
         URI uri = DLMTestUtil.createDLMURI(zkPort, "");
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         String logRootPath = getLogRootPath(uri, logName, logIdentifier);
         List<String> pathsToDelete = Lists.newArrayList(
@@ -365,9 +370,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, true, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataMissingAllPath() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         String logRootPath = getLogRootPath(uri, logName, logIdentifier);
         List<String> pathsToDelete = Lists.newArrayList(
@@ -380,34 +386,39 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, true, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataOnExistedLog() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         List<String> pathsToDelete = Lists.newArrayList();
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, true, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadata() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         List<String> pathsToDelete = Lists.newArrayList();
 
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, true, false);
     }
 
-    @Test(timeout = 60000, expected = LogNotFoundException.class)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataWithCreateIfNotExistsSetToFalse() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
-        Utils.ioResult(getLog(uri, logName, logIdentifier, zkc, true, false));
+        assertThrows(LogNotFoundException.class,
+                () -> Utils.ioResult(getLog(uri, logName, logIdentifier, zkc, true, false)));
     }
 
     @SuppressWarnings("deprecation")
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogMetadataWithCustomMetadata() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         List<String> pathsToDelete = Lists.newArrayList();
 
@@ -426,18 +437,21 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         testCreateLogMetadataWithMissingPaths(uri, logName, logIdentifier, pathsToDelete, true, false);
     }
 
-    @Test(timeout = 60000, expected = LogNotFoundException.class)
+    @Test
+    @Timeout(60)
     public void testGetLogSegmentsLogNotFound() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
 
         String logSegmentsPath = LogMetadata.getLogSegmentsPath(uri, logName, logIdentifier);
-        FutureUtils.result(getLogSegments(zkc, logSegmentsPath));
+        assertThrows(LogNotFoundException.class,
+                () -> FutureUtils.result(getLogSegments(zkc, logSegmentsPath)));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogSegmentsZKExceptions() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
 
         ZooKeeper mockZk = mock(ZooKeeper.class);
@@ -459,9 +473,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogSegments() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
 
         // create log
@@ -480,7 +495,8 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetMissingPathsRecursive() throws Exception {
         List<String> missingPaths = FutureUtils.result(
             getMissingPaths(zkc, uri, "path_missing/to/log"));
@@ -494,7 +510,8 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
             missingPaths);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetMissingPathsRecursive2() throws Exception {
         String path = uri.getPath() + "/path_missing2/to/log";
         ZkUtils.createFullPathOptimistic(
@@ -508,7 +525,8 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
             missingPaths);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetMissingPathsFailure() throws Exception {
         ZooKeeper mockZk = mock(ZooKeeper.class);
         ZooKeeperClient mockZkc = mock(ZooKeeperClient.class);
@@ -528,9 +546,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testRenameLog() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         int numSegments = 5;
 
@@ -545,9 +564,10 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         FutureUtils.result(metadataStore.renameLog(uri, logName, newLogName));
     }
 
-    @Test(timeout = 60000, expected = LogExistsException.class)
+    @Test
+    @Timeout(60)
     public void testRenameLogExists() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         int numSegments = 5;
         createLog(
@@ -565,12 +585,14 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
             logIdentifier,
             3);
 
-        FutureUtils.result(metadataStore.renameLog(uri, logName, newLogName));
+        assertThrows(LogExistsException.class,
+                () -> FutureUtils.result(metadataStore.renameLog(uri, logName, newLogName)));
     }
 
-    @Test(timeout = 60000, expected = LockingException.class)
+    @Test
+    @Timeout(60)
     public void testRenameLockedLog() throws Exception {
-        String logName = testName.getMethodName();
+        String logName = testName;
         String logIdentifier = "<default>";
         int numSegments = 5;
         createLog(
@@ -586,7 +608,8 @@ public class TestZKLogStreamMetadataStore extends ZooKeeperClusterTestCase {
         zkc.get().create(lockPath + "/test", new byte[0], Ids.OPEN_ACL_UNSAFE, CreateMode.EPHEMERAL_SEQUENTIAL);
 
         String newLogName = "path_rename_locked/to/new/" + logName;
-        FutureUtils.result(metadataStore.renameLog(uri, logName, newLogName));
+        assertThrows(LockingException.class,
+                () -> FutureUtils.result(metadataStore.renameLog(uri, logName, newLogName)));
     }
 
 }

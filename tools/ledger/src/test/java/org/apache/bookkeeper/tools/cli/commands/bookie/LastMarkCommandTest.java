@@ -29,8 +29,8 @@ import org.apache.bookkeeper.bookie.Journal.LastLogMark;
 import org.apache.bookkeeper.bookie.LedgerDirsManager;
 import org.apache.bookkeeper.bookie.LogMark;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link LastMarkCommand}.
@@ -45,7 +45,7 @@ public class LastMarkCommandTest extends BookieCommandTestBase {
         super(NUM_JOURNAL_DIRS, 0);
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         super.setup();
 

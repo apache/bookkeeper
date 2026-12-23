@@ -38,8 +38,8 @@ import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.meta.MockLedgerManager;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -167,7 +167,7 @@ public class MetadataAsyncIteratorTest {
                         return CompletableFuture.completedFuture(null);
                     }
                 }).get(10, TimeUnit.SECONDS);
-            Assert.fail("shouldn't succeed");
+            Assertions.fail("shouldn't succeed");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause().getMessage(), equalTo("foobar"));
         }
@@ -205,7 +205,7 @@ public class MetadataAsyncIteratorTest {
         try {
             iterator.forEach((ledgerId, metadata) -> FutureUtils.exception(new Exception("foobar")))
                 .get(10, TimeUnit.SECONDS);
-            Assert.fail("shouldn't succeed");
+            Assertions.fail("shouldn't succeed");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause().getMessage(), equalTo("foobar"));
         }
