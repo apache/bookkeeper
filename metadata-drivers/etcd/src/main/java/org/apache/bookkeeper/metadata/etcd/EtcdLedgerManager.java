@@ -18,6 +18,7 @@
  */
 package org.apache.bookkeeper.metadata.etcd;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Sets;
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
@@ -31,6 +32,7 @@ import io.etcd.jetcd.op.CmpTarget;
 import io.etcd.jetcd.options.DeleteOption;
 import io.etcd.jetcd.options.GetOption;
 import io.etcd.jetcd.options.PutOption;
+import io.netty.util.concurrent.DefaultThreadFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -38,8 +40,12 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import lombok.CustomLog;
 import org.apache.bookkeeper.client.BKException;
@@ -63,12 +69,15 @@ import org.apache.zookeeper.AsyncCallback.VoidCallback;
 @CustomLog
 class EtcdLedgerManager implements LedgerManager {
 
+    private static final long LISTENER_REGISTRATION_RETRY_BACKOFF_MS = 200;
+
     private final LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
 
     private final String scope;
     private final Client client;
     private final KV kvClient;
     private final EtcdWatchClient watchClient;
+    private final ScheduledExecutorService scheduler;
     private final ConcurrentLongHashMap<ValueStream<LedgerMetadata>> watchers =
             ConcurrentLongHashMap.<ValueStream<LedgerMetadata>>newBuilder().build();
     private final ConcurrentMap<LedgerMetadataListener, LedgerMetadataConsumer> listeners =
@@ -78,10 +87,20 @@ class EtcdLedgerManager implements LedgerManager {
 
     EtcdLedgerManager(Client client,
                       String scope) {
+        this(client, scope, new EtcdWatchClient(client),
+                Executors.newSingleThreadScheduledExecutor(new DefaultThreadFactory("EtcdLedgerManagerScheduler")));
+    }
+
+    @VisibleForTesting
+    EtcdLedgerManager(Client client,
+                      String scope,
+                      EtcdWatchClient watchClient,
+                      ScheduledExecutorService scheduler) {
         this.client = client;
         this.kvClient = client.getKVClient();
         this.scope = scope;
-        this.watchClient = new EtcdWatchClient(client);
+        this.watchClient = watchClient;
+        this.scheduler = scheduler;
     }
 
     private boolean isClosed() {
@@ -355,11 +374,34 @@ class EtcdLedgerManager implements LedgerManager {
         } else {
             lmStream.readAndWatch(lmConsumer)
                 .whenComplete((values, cause) -> {
-                    if (null != cause && !(cause instanceof ClosedClientException)) {
-                        // fail to register ledger metadata listener, re-attempt it
-                        registerLedgerMetadataListener(ledgerId, listener);
+                    if (null != cause) {
+                        handleRegistrationFailure(ledgerId, listener, lmConsumer, cause);
                     }
                 });
+        }
+    }
+
+    private void handleRegistrationFailure(long ledgerId,
+                                           LedgerMetadataListener listener,
+                                           LedgerMetadataConsumer lmConsumer,
+                                           Throwable cause) {
+        Throwable error = cause instanceof CompletionException ? cause.getCause() : cause;
+        if (error instanceof ClosedClientException) {
+            return;
+        }
+        log.warn()
+                .attr("ledgerId", ledgerId)
+                .exception(error)
+                .log("Failed to register ledger metadata listener, retrying");
+        unregisterLedgerMetadataListener(ledgerId, lmConsumer);
+        synchronized (this) {
+            if (!closed) {
+                scheduler.schedule(() -> {
+                    if (listeners.remove(listener, lmConsumer)) {
+                        registerLedgerMetadataListener(ledgerId, listener);
+                    }
+                }, LISTENER_REGISTRATION_RETRY_BACKOFF_MS, TimeUnit.MILLISECONDS);
+            }
         }
     }
 
@@ -484,6 +526,7 @@ class EtcdLedgerManager implements LedgerManager {
             }
             closed = true;
         }
+        scheduler.shutdownNow();
         watchClient.close();
     }
 }
