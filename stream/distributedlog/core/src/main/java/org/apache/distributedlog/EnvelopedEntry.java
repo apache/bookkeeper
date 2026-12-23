@@ -84,6 +84,10 @@ class EnvelopedEntry {
      */
     public static ByteBuf fromEnvelopedBuf(ByteBuf src, StatsLogger statsLogger)
             throws IOException {
+        if (src.readableBytes() < HEADER_LENGTH) {
+            throw new IOException(String.format("Entry is shorter than the header. Received: %d bytes,"
+                + " Required: at least %d bytes", src.readableBytes(), HEADER_LENGTH));
+        }
         byte version = src.readByte();
         if (version != CURRENT_VERSION) {
             throw new IOException(String.format("Version mismatch while reading. Received: %d,"
@@ -93,6 +97,10 @@ class EnvelopedEntry {
         int codecCode = flags & COMPRESSION_CODEC_MASK;
         int originDataLen = src.readInt();
         int actualDataLen = src.readInt();
+        if (actualDataLen < 0 || actualDataLen > src.readableBytes()) {
+            throw new IOException(String.format("Invalid payload length found in the entry header."
+                + " Stored: %d, Remaining: %d", actualDataLen, src.readableBytes()));
+        }
         ByteBuf compressedBuf = src.slice(src.readerIndex(), actualDataLen);
         ByteBuf decompressedBuf;
         try {
