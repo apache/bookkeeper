@@ -18,8 +18,8 @@
 
 package org.apache.bookkeeper.server.http.service;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
@@ -34,8 +34,8 @@ import org.apache.bookkeeper.http.HttpServer.StatusCode;
 import org.apache.bookkeeper.http.service.HttpServiceRequest;
 import org.apache.bookkeeper.http.service.HttpServiceResponse;
 import org.apache.bookkeeper.stats.StatsProvider;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link MetricsService}.
@@ -45,7 +45,7 @@ public class MetricsServiceTest {
     private StatsProvider mockStatsProvider;
     private MetricsService service;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.mockStatsProvider = mock(StatsProvider.class);
         this.service = new MetricsService(new ServerConfiguration(), mockStatsProvider);

@@ -34,9 +34,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.bookie.Bookie;
 import org.apache.bookkeeper.stats.NullStatsLogger;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 
 
@@ -48,13 +48,13 @@ public class LongPollReadEntryProcessorV3Test {
     ExecutorService executor;
     HashedWheelTimer timer;
 
-    @Before
+    @BeforeEach
     public void setup() {
         executor = Executors.newSingleThreadExecutor();
         timer = new HashedWheelTimer();
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         timer.stop();
         executor.shutdownNow();

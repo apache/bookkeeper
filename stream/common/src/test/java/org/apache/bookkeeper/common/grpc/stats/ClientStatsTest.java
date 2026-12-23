@@ -19,7 +19,7 @@
 
 package org.apache.bookkeeper.common.grpc.stats;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.grpc.MethodDescriptor;
 import io.grpc.Status;
@@ -29,8 +29,8 @@ import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.test.TestStatsProvider.TestOpStatsLogger;
 import org.bookkeeper.tests.proto.rpc.PingPongServiceGrpc;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ClientStats}.
@@ -41,7 +41,7 @@ public class ClientStatsTest {
     private Factory factoryWithoutHistograms;
     private TestStatsProvider statsProvider;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.statsProvider = new TestStatsProvider();
         this.factoryWithHistograms = new Factory(true);

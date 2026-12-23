@@ -17,7 +17,7 @@
  */
 package org.apache.distributedlog.zk;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
 import java.util.concurrent.CountDownLatch;
@@ -27,7 +27,8 @@ import org.apache.distributedlog.exceptions.DLIllegalStateException;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.Op;
 import org.apache.zookeeper.OpResult;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -60,7 +61,8 @@ public class TestZKTransaction {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testProcessNullResults() throws Exception {
         ZooKeeperClient zkc = mock(ZooKeeperClient.class);
         ZKTransaction transaction = new ZKTransaction(zkc);
@@ -80,7 +82,8 @@ public class TestZKTransaction {
         assertEquals(numOps, commitLatch.getCount());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAbortTransaction() throws Exception {
         ZooKeeperClient zkc = mock(ZooKeeperClient.class);
         ZKTransaction transaction = new ZKTransaction(zkc);

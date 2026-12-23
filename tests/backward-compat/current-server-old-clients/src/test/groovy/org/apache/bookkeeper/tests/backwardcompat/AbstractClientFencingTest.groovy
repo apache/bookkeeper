@@ -21,8 +21,8 @@ import com.github.dockerjava.api.DockerClient
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.Before
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.BeforeEach
 
 abstract class AbstractClientFencingTest {
     protected static byte[] PASSWD = "foobar".getBytes()
@@ -32,15 +32,15 @@ abstract class AbstractClientFencingTest {
 
     protected String currentVersion = BookKeeperClusterUtils.CURRENT_VERSION
 
-    @Before
+    @BeforeEach
     public void before() throws Exception {
-        Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
+        Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
         // First test to run, formats metadata and bookies
         if (BookKeeperClusterUtils.metadataFormatIfNeeded(docker, currentVersion)) {
             BookKeeperClusterUtils.formatAllBookies(docker, currentVersion)
         }
         // If already started, this has no effect
-        Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
+        Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
     }
 
     protected void testFencingOldClient(String oldClientVersion, String fencingVersion) {
@@ -67,20 +67,20 @@ abstract class AbstractClientFencingTest {
             // cannot write any more
             try {
                 ledger0.addEntry("shouldn't work".getBytes())
-                Assert.fail("Shouldn't have been able to add any more")
+                Assertions.fail("Shouldn't have been able to add any more")
             } catch (Exception e) {
-                Assert.assertEquals(e.getClass().getName(),
+                Assertions.assertEquals(e.getClass().getName(),
                         "org.apache.bookkeeper.client.BKException\$BKLedgerClosedException")
             }
 
             // should be able to open it and read it back
             def ledger2 = oldBK.openLedger(ledger0.getId(), oldCL.digestType("CRC32"), PASSWD)
             def entries = ledger2.readEntries(0, ledger2.getLastAddConfirmed())
-            Assert.assertEquals(numEntries, ledger2.getLastAddConfirmed() + 1 /* counts from 0 */)
+            Assertions.assertEquals(numEntries, ledger2.getLastAddConfirmed() + 1 /* counts from 0 */)
             int j = 0
             while (entries.hasMoreElements()) {
                 def e = entries.nextElement()
-                Assert.assertEquals(new String(e.getEntry()), "foobar"+ j)
+                Assertions.assertEquals(new String(e.getEntry()), "foobar"+ j)
                 j++
             }
             ledger2.close()
