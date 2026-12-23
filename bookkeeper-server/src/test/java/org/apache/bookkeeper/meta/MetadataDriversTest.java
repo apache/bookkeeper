@@ -220,14 +220,14 @@ public class MetadataDriversTest {
 
     @Test
     public void testClientDriverUnknownSchemeURI() {
-        assertThrows(IllegalArgumentException.class,
-                () -> MetadataDrivers.getClientDriver(URI.create("unknown://")));
+        URI uri = URI.create("unknown://127.0.0.1/ledgers");
+        assertThrows(IllegalArgumentException.class, () -> MetadataDrivers.getClientDriver(uri));
     }
 
     @Test
     public void testBookieDriverUnknownSchemeURI() {
-        assertThrows(IllegalArgumentException.class,
-                () -> MetadataDrivers.getBookieDriver(URI.create("unknown://")));
+        URI uri = URI.create("unknown://127.0.0.1/ledgers");
+        assertThrows(IllegalArgumentException.class, () -> MetadataDrivers.getBookieDriver(uri));
     }
 
     @Test
