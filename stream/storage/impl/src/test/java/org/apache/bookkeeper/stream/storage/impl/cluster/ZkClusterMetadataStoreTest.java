@@ -27,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import lombok.Cleanup;
 import lombok.CustomLog;
@@ -178,5 +179,29 @@ public class ZkClusterMetadataStoreTest extends ZooKeeperClusterTestCase {
 
         store.unwatchClusterAssignmentData(dataConsumer);
         assertEquals(0, store.getNumWatchers());
+    }
+
+    @Test
+    public void testWatchAfterRemovingLastWatcher() throws Exception {
+        @Cleanup("shutdown")
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Consumer<Void> first = ignored -> { };
+        store.watchClusterAssignmentData(first, executor);
+        assertEquals(1, store.getNumWatchers());
+        store.unwatchClusterAssignmentData(first);
+        assertEquals(0, store.getNumWatchers());
+
+        ClusterAssignmentData updated = new ClusterAssignmentData();
+        updated.putServers("server-0").addContainer(1L);
+        CountDownLatch notified = new CountDownLatch(1);
+        store.watchClusterAssignmentData(ignored -> {
+            if (updated.equals(store.getClusterAssignmentData())) {
+                notified.countDown();
+            }
+        }, executor);
+        assertEquals(1, store.getNumWatchers());
+
+        store.updateClusterAssignmentData(updated);
+        assertTrue("New watcher missed the updated assignment", notified.await(10, TimeUnit.SECONDS));
     }
 }
