@@ -110,6 +110,37 @@ public class TestLedgerMetadataSerDe {
     }
 
     @Test
+    public void testCorruptedVarintLengthThrowsIOException() throws Exception {
+        // A version 3 record whose delimited message length varint is corrupted
+        // and decodes to a negative value (-1): readDelimited must report it as
+        // an IOException instead of allocating new byte[-1] and failing with
+        // NegativeArraySizeException.
+        // varint encoding of -1 (0xFFFFFFFF), as writeRawVarint32 would write it
+        assertCorruptedLengthThrowsIOException(
+                new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x0F});
+    }
+
+    @Test
+    public void testHugeVarintLengthThrowsIOException() throws Exception {
+        // The length varint decodes to Integer.MAX_VALUE, far more than the bytes
+        // that follow: readDelimited must report an IOException instead of trying
+        // to allocate a ~2GB buffer (OutOfMemoryError).
+        assertCorruptedLengthThrowsIOException(
+                new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, 0x07});
+    }
+
+    private static void assertCorruptedLengthThrowsIOException(byte[] lengthVarint) {
+        byte[] header = "BookieMetadataFormatVersion\t3\n".getBytes(UTF_8);
+        byte[] corrupted = new byte[header.length + lengthVarint.length + 8];
+        System.arraycopy(header, 0, corrupted, 0, header.length);
+        System.arraycopy(lengthVarint, 0, corrupted, header.length, lengthVarint.length);
+        // the 8 trailing bytes stay zero, as in a partially written record
+        LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
+        Assertions.assertThrows(IOException.class,
+                () -> serDe.parseConfig(corrupted, 59L, Optional.empty()));
+    }
+
+    @Test
     public void testJunkVersionSerDe() throws Exception {
         byte[] junkVersion = "BookieMetadataFormatVersion\tfoobar\nblahblah".getBytes(UTF_8);
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
