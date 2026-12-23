@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import lombok.CustomLog;
 import org.apache.bookkeeper.stats.NullStatsLogger;
@@ -444,32 +446,35 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     public void testZooKeeperReconnectionBlockingRetryThread() throws Exception {
         int sessionTimeoutMs = 100;
         ZooKeeperClient zkc = clientBuilder(sessionTimeoutMs).zkAclId(null).build();
-        ZooKeeper zk = zkc.get();
-        assertTrue(zk instanceof org.apache.bookkeeper.zookeeper.ZooKeeperClient);
-        org.apache.bookkeeper.zookeeper.ZooKeeperClient bkZkc =
-                (org.apache.bookkeeper.zookeeper.ZooKeeperClient) zk;
-        // get the connect executor
-        Field connectExecutorField = bkZkc.getClass().getDeclaredField("connectExecutor");
-        connectExecutorField.setAccessible(true);
-        ExecutorService connectExecutor = (ExecutorService) connectExecutorField.get(bkZkc);
-        final CountDownLatch latch = new CountDownLatch(1);
-        // block retry thread in the zookeeper client
-        connectExecutor.submit(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    latch.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-        });
-        ZooKeeperClientUtils.expireSession(zkc, zkServers, 2 * sessionTimeoutMs);
         ZooKeeper newZk;
-        while ((newZk = zkc.get()) == zk) {
-            TimeUnit.MILLISECONDS.sleep(sessionTimeoutMs / 2);
+        try {
+            ZooKeeper zk = zkc.get();
+            assertTrue(zk instanceof org.apache.bookkeeper.zookeeper.ZooKeeperClient);
+            Field connectExecutorField = zk.getClass().getDeclaredField("connectExecutor");
+            connectExecutorField.setAccessible(true);
+            ExecutorService connectExecutor = (ExecutorService) connectExecutorField.get(zk);
+            CountDownLatch latch = new CountDownLatch(1);
+            Future<?> blocker = connectExecutor.submit(() -> Uninterruptibles.awaitUninterruptibly(latch));
+            try {
+                ZooKeeperClientUtils.expireSession(zkc, zkServers, 2 * sessionTimeoutMs);
+                while ((newZk = zkc.get()) == zk) {
+                    TimeUnit.MILLISECONDS.sleep(sessionTimeoutMs / 2);
+                }
+                assertEquals(ZooKeeper.States.CONNECTED, newZk.getState());
+                assertTrue("The original client should shut down its executor", connectExecutor.isShutdown());
+            } finally {
+                // Discard the queued reconnect before unblocking the worker so it cannot reopen the old client.
+                connectExecutor.shutdownNow();
+                latch.countDown();
+            }
+            blocker.get(5, TimeUnit.SECONDS);
+            assertTrue("The original connection executor should terminate",
+                    connectExecutor.awaitTermination(5, TimeUnit.SECONDS));
+            assertEquals(ZooKeeper.States.CLOSED, zk.getState());
+        } finally {
+            zkc.close();
         }
-        assertEquals(ZooKeeper.States.CONNECTED, newZk.getState());
+        assertEquals(ZooKeeper.States.CLOSED, newZk.getState());
     }
 
     @Test
