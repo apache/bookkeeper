@@ -55,7 +55,6 @@ import org.junit.jupiter.api.BeforeEach;
 @Slf4j
 public class TableClientSimpleTest extends StreamClusterTestBase {
 
-
     private final String namespace = "test_namespace";
     private StorageAdminClient adminClient;
     private StorageClient storageClient;

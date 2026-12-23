@@ -29,6 +29,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tests.containers.BookieContainer;
+import org.apache.bookkeeper.tests.integration.topologies.BKClusterSpec;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
@@ -39,6 +41,20 @@ import org.junit.jupiter.api.TestMethodOrder;
 @Slf4j
 @TestMethodOrder(MethodOrderer.MethodName.class)
 public class SimpleClusterTest extends BookKeeperClusterTestBase {
+
+    @BeforeAll
+    public static void setupCluster() throws Exception {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 8; i++) {
+            sb.append((char) (rand.nextInt(26) + 'a'));
+        }
+        BKClusterSpec spec = BKClusterSpec.builder()
+            .clusterName(sb.toString())
+            .numBookies(0)
+            .build();
+
+        BookKeeperClusterTestBase.setupCluster(spec);
+    }
 
     @Test
     public void test000_ClusterIsEmpty() throws Exception {

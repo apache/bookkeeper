@@ -30,7 +30,6 @@ import org.testcontainers.containers.Container.ExecResult;
 @Slf4j
 public class BkCtlTest extends StreamClusterTestBase {
 
-
     //
     // `bookies` commands
     //

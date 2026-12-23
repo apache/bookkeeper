@@ -63,7 +63,6 @@ import org.junit.jupiter.api.Test;
 @Slf4j
 public class TableClientTest extends StreamClusterTestBase {
 
-
     private final OptionFactory<ByteBuf> optionFactory = new OptionFactoryImpl<>();
 
     private static ByteBuf getLKey(int i) {

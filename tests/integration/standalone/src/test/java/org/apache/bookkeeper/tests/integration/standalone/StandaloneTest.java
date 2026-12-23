@@ -38,7 +38,7 @@ public class StandaloneTest {
 
     private String testName;
 
-    public static BKStandaloneContainer bkContainer = new BKStandaloneContainer<>("integrationtest", 3);
+    private static BKStandaloneContainer bkContainer = new BKStandaloneContainer<>("integrationtest", 3);
 
     @BeforeAll
     public static void startContainer() {

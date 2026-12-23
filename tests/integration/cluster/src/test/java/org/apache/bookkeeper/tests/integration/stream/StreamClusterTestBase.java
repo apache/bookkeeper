@@ -31,7 +31,6 @@ import org.apache.bookkeeper.clients.utils.NetUtils;
 import org.apache.bookkeeper.stream.proto.common.Endpoint;
 import org.apache.bookkeeper.tests.integration.cluster.BookKeeperClusterTestBase;
 import org.apache.bookkeeper.tests.integration.topologies.BKClusterSpec;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInfo;
@@ -79,11 +78,6 @@ public abstract class StreamClusterTestBase extends BookKeeperClusterTestBase {
             "tables",
             "create",
             TEST_TABLE);
-    }
-
-    @AfterAll
-    public static void teardownCluster() {
-        BookKeeperClusterTestBase.teardownCluster();
     }
 
     protected static int getNumBookies() {

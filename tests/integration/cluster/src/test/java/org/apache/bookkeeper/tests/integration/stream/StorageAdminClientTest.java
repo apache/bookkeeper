@@ -42,7 +42,6 @@ import org.junit.jupiter.api.Test;
  */
 public class StorageAdminClientTest extends StreamClusterTestBase {
 
-
     @Test
     public void testNamespaceAPIClientSideRouting() throws Exception {
         testNamespaceAPI(false);
