@@ -21,7 +21,7 @@
 
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -33,8 +33,8 @@ import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.util.Random;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for BufferedChannel.
@@ -125,7 +125,8 @@ public class BufferedChannelTest {
         }
 
         if (unpersistedBytesBound > 0) {
-            Assert.assertEquals("Unpersisted bytes", expectedNumOfUnpersistedBytes, logChannel.getUnpersistedBytes());
+            Assertions.assertEquals(expectedNumOfUnpersistedBytes, logChannel.getUnpersistedBytes(),
+                    "Unpersisted bytes");
         }
         logChannel.close();
         fileChannel.close();
@@ -158,12 +159,12 @@ public class BufferedChannelTest {
             logChannel.write(lenBuf, payload);
         }
 
-        Assert.assertEquals(expected.readableBytes(), logChannel.position());
+        Assertions.assertEquals(expected.readableBytes(), logChannel.position());
 
         logChannel.flush();
 
         byte[] fileBytes = Files.readAllBytes(newLogFile.toPath());
-        Assert.assertArrayEquals(ByteBufUtil.getBytes(expected), fileBytes);
+        Assertions.assertArrayEquals(ByteBufUtil.getBytes(expected), fileBytes);
 
         logChannel.close();
         fileChannel.close();

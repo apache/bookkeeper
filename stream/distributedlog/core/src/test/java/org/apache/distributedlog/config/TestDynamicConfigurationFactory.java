@@ -17,7 +17,7 @@
  */
 package org.apache.distributedlog.config;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.google.common.base.Objects;
 import java.io.File;
@@ -30,7 +30,8 @@ import org.apache.distributedlog.DistributedLogConfiguration;
 import org.apache.distributedlog.common.config.ConcurrentBaseConfiguration;
 import org.apache.distributedlog.common.config.ConcurrentConstConfiguration;
 import org.apache.distributedlog.common.config.PropertiesWriter;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * TestDynamicConfigurationFactory.
@@ -56,7 +57,9 @@ public class TestDynamicConfigurationFactory {
         return propsFilename.substring(0, propsFilename.indexOf(".conf"));
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testGetDynamicConfigBasics() throws Exception {
         PropertiesWriter writer = new PropertiesWriter();
         DynamicConfigurationFactory factory = getConfigFactory(writer.getFile());
@@ -69,7 +72,9 @@ public class TestDynamicConfigurationFactory {
         assertEquals(1, conf.get().getRetentionPeriodHours());
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testGetDynamicConfigIsSingleton() throws Exception {
         PropertiesWriter writer = new PropertiesWriter();
         DynamicConfigurationFactory factory = getConfigFactory(writer.getFile());
@@ -83,7 +88,8 @@ public class TestDynamicConfigurationFactory {
      * If the file is missing, get-config should not fail, and the file should be picked up if its added.
      * If the file is removed externally same should apply.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMissingConfig() throws Exception {
         PropertiesWriter writer = new PropertiesWriter();
         DynamicConfigurationFactory factory = getConfigFactory(writer.getFile());

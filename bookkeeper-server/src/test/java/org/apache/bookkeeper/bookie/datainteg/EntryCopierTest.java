@@ -53,10 +53,10 @@ import org.apache.bookkeeper.common.util.MockTicker;
 import org.apache.bookkeeper.common.util.OrderedExecutor;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.MockBookieClient;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,12 +76,12 @@ public class EntryCopierTest {
 
     private OrderedExecutor executor = null;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         executor = OrderedExecutor.newBuilder().numThreads(1).name("test").build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (executor != null) {
             executor.shutdownNow();
@@ -117,14 +117,14 @@ public class EntryCopierTest {
         CompletableFuture<Long> f4 = batch.copyFromAvailable(10);
         try {
             batch.copyFromAvailable(100);
-            Assert.fail("Should have given IllegalArgumentException");
+            Assertions.fail("Should have given IllegalArgumentException");
         } catch (IllegalArgumentException ie) {
             // correct
         }
 
         try {
             batch.copyFromAvailable(-1);
-            Assert.fail("Should have given IllegalArgumentException");
+            Assertions.fail("Should have given IllegalArgumentException");
         } catch (IllegalArgumentException ie) {
             // correct
         }
@@ -176,7 +176,7 @@ public class EntryCopierTest {
         }
         try {
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).get();
-            Assert.fail("Should have failed");
+            Assertions.fail("Should have failed");
         } catch (ExecutionException e) {
             assertThat(e.getCause(), instanceOf(BKException.BKReadException.class));
         }
@@ -218,7 +218,7 @@ public class EntryCopierTest {
 
         try {
             CompletableFuture.allOf(f1, f2, f3, f4).get();
-            Assert.fail("Should have failed");
+            Assertions.fail("Should have failed");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause(), instanceOf(BKException.BKTimeoutException.class));
         }
@@ -261,7 +261,7 @@ public class EntryCopierTest {
 
         try {
             CompletableFuture.allOf(f1, f2, f3, f4).get();
-            Assert.fail("Should have failed");
+            Assertions.fail("Should have failed");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause(), instanceOf(BKException.BKTimeoutException.class));
         }
@@ -308,7 +308,7 @@ public class EntryCopierTest {
 
         try {
             CompletableFuture.allOf(f1, f2, f3, f4).get();
-            Assert.fail("Should have failed");
+            Assertions.fail("Should have failed");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause(), instanceOf(IOException.class));
         }
@@ -355,7 +355,7 @@ public class EntryCopierTest {
 
         try {
             CompletableFuture.allOf(f1, f2, f3, f4).get();
-            Assert.fail("Should have failed");
+            Assertions.fail("Should have failed");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause(), instanceOf(IOException.class));
         }
@@ -485,7 +485,7 @@ public class EntryCopierTest {
 
         try {
             batch.fetchEntry(0).get();
-            Assert.fail("Shouldn't get this far");
+            Assertions.fail("Shouldn't get this far");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause(), instanceOf(BKException.BKBookieException.class));
         }

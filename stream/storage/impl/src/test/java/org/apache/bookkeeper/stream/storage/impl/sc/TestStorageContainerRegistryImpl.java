@@ -13,8 +13,8 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.sc;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -26,9 +26,9 @@ import org.apache.bookkeeper.common.util.OrderedScheduler;
 import org.apache.bookkeeper.stream.storage.api.sc.StorageContainer;
 import org.apache.bookkeeper.stream.storage.api.sc.StorageContainerFactory;
 import org.apache.bookkeeper.stream.storage.exceptions.StorageException;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link StorageContainerRegistryImpl}.
@@ -37,7 +37,7 @@ public class TestStorageContainerRegistryImpl {
 
     private OrderedScheduler scheduler;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         this.scheduler = OrderedScheduler.newSchedulerBuilder()
             .numThreads(1)
@@ -45,7 +45,7 @@ public class TestStorageContainerRegistryImpl {
             .build();
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         if (null != this.scheduler) {
             this.scheduler.shutdown();
