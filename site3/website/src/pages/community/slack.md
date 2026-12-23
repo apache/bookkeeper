@@ -4,4 +4,4 @@ There is an [Apache BookKeeper](http://apachebookkeeper.slack.com/) channel that
 
 The Slack channel is at [http://apachebookkeeper.slack.com/](http://apachebookkeeper.slack.com/).
 
-You can self-register at [https://communityinviter.com/apps/apachebookkeeper/apache-bookkeeper](https://communityinviter.com/apps/apachebookkeeper/apache-bookkeeper).
+To get an invitation, ask on the [dev@bookkeeper.apache.org](mailto:dev@bookkeeper.apache.org) mailing list.
