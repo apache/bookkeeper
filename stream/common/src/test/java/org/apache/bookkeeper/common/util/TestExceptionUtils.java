@@ -19,9 +19,9 @@
 package org.apache.bookkeeper.common.util;
 
 import static org.apache.bookkeeper.common.util.ExceptionUtils.toIOException;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
@@ -29,7 +29,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.common.exceptions.ObjectClosedException;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test Case for {@link ExceptionUtils}.

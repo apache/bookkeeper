@@ -18,34 +18,29 @@
 
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.apache.bookkeeper.client.WeightedRandomSelection.WeightedObject;
 import org.apache.commons.configuration2.CompositeConfiguration;
 import org.apache.commons.configuration2.Configuration;
-import org.junit.After;
-import org.junit.Assume;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Test weighted random selection methods.
  */
-@RunWith(Parameterized.class)
 public class TestWeightedRandomSelection {
 
     static final Logger LOG = LoggerFactory.getLogger(TestWeightedRandomSelection.class);
@@ -68,18 +63,12 @@ public class TestWeightedRandomSelection {
     Configuration conf = new CompositeConfiguration();
     int multiplier = 3;
 
-    @Parameters
-    public static Collection<Object[]> weightedRandomSelectionClass() {
-        return Arrays.asList(
-                new Object[][] { { WeightedRandomSelectionImpl.class }, { DynamicWeightedRandomSelectionImpl.class } });
+    public static Stream<Class<? extends WeightedRandomSelection>> weightedRandomSelectionClass() {
+        return Stream.of(WeightedRandomSelectionImpl.class, DynamicWeightedRandomSelectionImpl.class);
     }
 
-    public TestWeightedRandomSelection(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass) {
+    private void setUp(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass) throws Exception {
         this.weightedRandomSelectionClass = weightedRandomSelectionClass;
-    }
-
-    @Before
-    public void setUp() throws Exception {
         if (weightedRandomSelectionClass.equals(WeightedRandomSelectionImpl.class)) {
             wRS = new WeightedRandomSelectionImpl<String>();
         } else {
@@ -87,12 +76,15 @@ public class TestWeightedRandomSelection {
         }
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
     }
 
-    @Test
-    public void testSelectionWithEqualWeights() throws Exception {
+    @ParameterizedTest
+    @MethodSource("weightedRandomSelectionClass")
+    public void testSelectionWithEqualWeights(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass)
+            throws Exception {
+        setUp(weightedRandomSelectionClass);
         Map<String, WeightedObject> map = new HashMap<String, WeightedObject>();
 
         Long val = 100L;
@@ -117,12 +109,15 @@ public class TestWeightedRandomSelection {
             System.out.println("Key:" + e.getKey() + " Value:" + e.getValue() + " Expected: " + expectedPct
                     + " Actual: " + actualPct + " delta: " + delta);
             // should be within 5% of expected
-            assertTrue("Not doing uniform selection when weights are equal", delta < 5);
+            assertTrue(delta < 5, "Not doing uniform selection when weights are equal");
         }
     }
 
-    @Test
-    public void testSelectionWithAllZeroWeights() throws Exception {
+    @ParameterizedTest
+    @MethodSource("weightedRandomSelectionClass")
+    public void testSelectionWithAllZeroWeights(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass)
+            throws Exception {
+        setUp(weightedRandomSelectionClass);
         Map<String, WeightedObject> map = new HashMap<String, WeightedObject>();
 
         int numKeys = 50, totalTries = 1000000;
@@ -146,7 +141,7 @@ public class TestWeightedRandomSelection {
             System.out.println("Key:" + e.getKey() + " Value:" + e.getValue() + " Expected: " + expectedPct
                     + " Actual: " + actualPct);
             // should be within 5% of expected
-            assertTrue("Not doing uniform selection when weights are equal", delta < 5);
+            assertTrue(delta < 5, "Not doing uniform selection when weights are equal");
         }
     }
 
@@ -191,12 +186,15 @@ public class TestWeightedRandomSelection {
                     + " actual " + observedMultiple + " delta " + delta + "%");
 
             // the observed should be within 5% of expected
-            assertTrue("Not doing uniform selection when weights are equal", delta < 5);
+            assertTrue(delta < 5, "Not doing uniform selection when weights are equal");
         }
     }
 
-    @Test
-    public void testSelectionWithSomeZeroWeights() throws Exception {
+    @ParameterizedTest
+    @MethodSource("weightedRandomSelectionClass")
+    public void testSelectionWithSomeZeroWeights(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass)
+            throws Exception {
+        setUp(weightedRandomSelectionClass);
         Map<String, WeightedObject> map = new HashMap<String, WeightedObject>();
         Map<String, Integer> randomSelection = new HashMap<String, Integer>();
         int numKeys = 50;
@@ -225,8 +223,11 @@ public class TestWeightedRandomSelection {
         verifyResult(map, randomSelection, multiplier, minWeight, medianWeight, total, totalTries);
     }
 
-    @Test
-    public void testSelectionWithUnequalWeights() throws Exception {
+    @ParameterizedTest
+    @MethodSource("weightedRandomSelectionClass")
+    public void testSelectionWithUnequalWeights(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass)
+            throws Exception {
+        setUp(weightedRandomSelectionClass);
         Map<String, WeightedObject> map = new HashMap<String, WeightedObject>();
         Map<String, Integer> randomSelection = new HashMap<String, Integer>();
         int numKeys = 50;
@@ -255,8 +256,11 @@ public class TestWeightedRandomSelection {
         verifyResult(map, randomSelection, multiplier, minWeight, medianWeight, total, totalTries);
     }
 
-    @Test
-    public void testSelectionWithHotNode() throws Exception {
+    @ParameterizedTest
+    @MethodSource("weightedRandomSelectionClass")
+    public void testSelectionWithHotNode(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass)
+            throws Exception {
+        setUp(weightedRandomSelectionClass);
         Map<String, WeightedObject> map = new HashMap<String, WeightedObject>();
         Map<String, Integer> randomSelection = new HashMap<String, Integer>();
 
@@ -283,8 +287,11 @@ public class TestWeightedRandomSelection {
         verifyResult(map, randomSelection, multiplier, minWeight, medianWeight, total, totalTries);
     }
 
-    @Test
-    public void testSelectionWithHotNodeWithLimit() throws Exception {
+    @ParameterizedTest
+    @MethodSource("weightedRandomSelectionClass")
+    public void testSelectionWithHotNodeWithLimit(Class<? extends WeightedRandomSelection> weightedRandomSelectionClass)
+            throws Exception {
+        setUp(weightedRandomSelectionClass);
         Map<String, WeightedObject> map = new HashMap<String, WeightedObject>();
         Map<String, Integer> randomSelection = new HashMap<String, Integer>();
 
@@ -311,12 +318,16 @@ public class TestWeightedRandomSelection {
         verifyResult(map, randomSelection, multiplier, minWeight, medianWeight, total, totalTries);
     }
 
-    @Test
-    public void testSelectionFromSelectedNodesWithEqualWeights() throws Exception {
+    @ParameterizedTest
+    @MethodSource("weightedRandomSelectionClass")
+    public void testSelectionFromSelectedNodesWithEqualWeights(
+            Class<? extends WeightedRandomSelection> weightedRandomSelectionClass)
+            throws Exception {
+        setUp(weightedRandomSelectionClass);
         /*
          * this testcase is for only DynamicWeightedRandomSelectionImpl
          */
-        Assume.assumeTrue(weightedRandomSelectionClass.equals(DynamicWeightedRandomSelectionImpl.class));
+        Assumptions.assumeTrue(weightedRandomSelectionClass.equals(DynamicWeightedRandomSelectionImpl.class));
         Map<String, WeightedObject> map = new HashMap<String, WeightedObject>();
 
         Long val = 100L;
@@ -335,7 +346,7 @@ public class TestWeightedRandomSelection {
         wRS.updateMap(map);
         for (int i = 0; i < totalTries; i++) {
             String selectedKey = wRS.getNextRandom(selectFrom);
-            assertTrue("NextRandom key should be from selected list", selectFrom.contains(selectedKey));
+            assertTrue(selectFrom.contains(selectedKey), "NextRandom key should be from selected list");
         }
     }
 }

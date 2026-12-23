@@ -17,17 +17,19 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link DLSN}.
  */
 public class TestDLSN {
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDLSN() {
         DLSN dlsn = new DLSN(99L, 88L, 77L);
         String dlsnv0 = dlsn.serialize(DLSN.VERSION0);
@@ -36,26 +38,15 @@ public class TestDLSN {
 
         assertEquals(dlsn, DLSN.deserialize(dlsnv0));
         assertEquals(dlsn, DLSN.deserialize(dlsnv1));
-        try {
-            DLSN.deserialize(badDLSN);
-            fail("Should fail on deserializing bad dlsn");
-        } catch (IllegalArgumentException iae) {
-        }
+        assertThrows(IllegalArgumentException.class, () -> DLSN.deserialize(badDLSN));
 
         assertEquals(dlsn, DLSN.deserialize0(dlsnv0));
-        try {
-            DLSN.deserialize0(dlsnv1);
-            fail("Should fail on deserializing version one dlsn");
-        } catch (IllegalArgumentException iae) {
-        }
-        try {
-            DLSN.deserialize0(badDLSN);
-            fail("Should fail on deserializing bad dlsn");
-        } catch (IllegalArgumentException iae) {
-        }
+        assertThrows(IllegalArgumentException.class, () -> DLSN.deserialize0(dlsnv1));
+        assertThrows(IllegalArgumentException.class, () -> DLSN.deserialize0(badDLSN));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSerializeDeserializeBytes() {
         DLSN dlsn = new DLSN(99L, 88L, 77L);
         byte[] data = dlsn.serializeBytes();

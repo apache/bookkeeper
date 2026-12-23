@@ -24,9 +24,9 @@ import static org.apache.bookkeeper.clients.impl.internal.ProtocolInternalUtils.
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.INVALID_RANGE_ID;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetStorageContainerEndpointRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetStorageContainerEndpointResponse;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -52,17 +52,12 @@ import org.apache.bookkeeper.stream.proto.storage.RelatedRanges;
 import org.apache.bookkeeper.stream.proto.storage.RelationType;
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerEndpoint;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ProtocolInternalUtils}.
  */
 public class TestProtocolInternalUtils {
-
-    @Rule
-    public final TestName name = new TestName();
 
     //
     // Test Meta KeyRange Server Requests
