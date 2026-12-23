@@ -55,6 +55,7 @@ public class ZKMetadataClientDriverTest extends ZKMetadataDriverTestBase {
     public void setup() throws Exception {
         this.conf = new ClientConfiguration();
         super.setup(conf);
+        setupZkClientBuilder();
 
         driver = spy(new ZKMetadataClientDriver());
     }

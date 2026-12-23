@@ -72,6 +72,7 @@ public class ZKMetadataDriverBaseTest extends ZKMetadataDriverTestBase {
 
     @Test
     public void testInitialize() throws Exception {
+        setupZkClientBuilder();
         driver.initialize(
             conf, NullStatsLogger.INSTANCE, retryPolicy, Optional.empty());
 
@@ -84,6 +85,7 @@ public class ZKMetadataDriverBaseTest extends ZKMetadataDriverTestBase {
         assertSame(mockZkc, driver.zk);
 
         ZooKeeperClient.newBuilder();
+        verify(mockZkBuilder, times(1)).operationRetryPolicy(same(retryPolicy));
         verify(mockZkBuilder, times(1)).build();
         verify(mockZkc, times(1))
             .exists(eq(readonlyPath), eq(false));
@@ -126,6 +128,7 @@ public class ZKMetadataDriverBaseTest extends ZKMetadataDriverTestBase {
 
     @Test
     public void testGetLedgerManagerFactory() throws Exception {
+        setupZkClientBuilder();
         driver.initialize(
             conf, NullStatsLogger.INSTANCE, retryPolicy, Optional.empty());
 

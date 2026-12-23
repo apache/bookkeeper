@@ -51,6 +51,7 @@ public class ZKMetadataBookieDriverTest extends ZKMetadataDriverTestBase {
     public void setup() throws Exception {
         this.conf = new ServerConfiguration();
         super.setup(conf);
+        setupZkClientBuilder();
 
         driver = spy(new ZKMetadataBookieDriver());
     }
