@@ -20,10 +20,10 @@ package org.apache.distributedlog;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.distributedlog.EnvelopedEntry.HEADER_LENGTH;
 import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
@@ -38,23 +38,25 @@ import org.apache.distributedlog.Entry.Writer;
 import org.apache.distributedlog.exceptions.LogRecordTooLongException;
 import org.apache.distributedlog.io.CompressionCodec;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case of {@link Entry}.
  */
 public class TestEntry {
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testEmptyRecordSet() throws Exception {
         Writer writer = Entry.newEntry(
                 "test-empty-record-set",
                 1024,
                 true,
                 CompressionCodec.Type.NONE);
-        assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
-        assertEquals("zero records", 0, writer.getNumRecords());
+        assertEquals(HEADER_LENGTH, writer.getNumBytes(), "zero bytes");
+        assertEquals(0, writer.getNumRecords(), "zero records");
 
         ByteBuf buffer = writer.getBuffer();
         EnvelopedEntryReader reader = (EnvelopedEntryReader) Entry.newBuilder()
@@ -64,52 +66,52 @@ public class TestEntry {
                 .buildReader();
         int refCnt = reader.getSrcBuf().refCnt();
         assertFalse(reader.isExhausted());
-        Assert.assertNull("Empty record set should return null",
-                reader.nextRecord());
+        Assertions.assertNull(reader.nextRecord(), "Empty record set should return null");
         assertTrue(reader.isExhausted());
         assertEquals(refCnt - 1, reader.getSrcBuf().refCnt());
 
         // read next record again (to test release buffer)
-        Assert.assertNull("Empty record set should return null",
-            reader.nextRecord());
+        Assertions.assertNull(reader.nextRecord(), "Empty record set should return null");
         assertEquals(refCnt - 1, reader.getSrcBuf().refCnt());
         ReferenceCountUtil.release(buffer);
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testWriteTooLongRecord() throws Exception {
         Writer writer = Entry.newEntry(
                 "test-write-too-long-record",
                 1024,
                 true,
                 CompressionCodec.Type.NONE);
-        assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
-        assertEquals("zero records", 0, writer.getNumRecords());
+        assertEquals(HEADER_LENGTH, writer.getNumBytes(), "zero bytes");
+        assertEquals(0, writer.getNumRecords(), "zero records");
 
         LogRecord largeRecord = new LogRecord(1L, new byte[MAX_LOGRECORD_SIZE + 1]);
         try {
             writer.writeRecord(largeRecord, new CompletableFuture<DLSN>());
-            Assert.fail("Should fail on writing large record");
+            Assertions.fail("Should fail on writing large record");
         } catch (LogRecordTooLongException lrtle) {
             // expected
         }
-        assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
-        assertEquals("zero records", 0, writer.getNumRecords());
+        assertEquals(HEADER_LENGTH, writer.getNumBytes(), "zero bytes");
+        assertEquals(0, writer.getNumRecords(), "zero records");
 
         ByteBuf buffer = writer.getBuffer();
-        assertEquals("zero bytes", HEADER_LENGTH, buffer.readableBytes());
+        assertEquals(HEADER_LENGTH, buffer.readableBytes(), "zero bytes");
         ReferenceCountUtil.release(buffer);
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testWriteRecords() throws Exception {
         Writer writer = Entry.newEntry(
                 "test-write-records",
                 1024,
                 true,
                 CompressionCodec.Type.NONE);
-        assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
-        assertEquals("zero records", 0, writer.getNumRecords());
+        assertEquals(HEADER_LENGTH, writer.getNumBytes(), "zero bytes");
+        assertEquals(0, writer.getNumRecords(), "zero records");
 
         List<CompletableFuture<DLSN>> writePromiseList = Lists.newArrayList();
         // write first 5 records
@@ -119,18 +121,18 @@ public class TestEntry {
             CompletableFuture<DLSN> writePromise = new CompletableFuture<DLSN>();
             writer.writeRecord(record, writePromise);
             writePromiseList.add(writePromise);
-            assertEquals((i + 1) + " records", (i + 1), writer.getNumRecords());
+            assertEquals((i + 1), writer.getNumRecords(), (i + 1) + " records");
         }
 
         // write large record
         LogRecord largeRecord = new LogRecord(1L, new byte[MAX_LOGRECORD_SIZE + 1]);
         try {
             writer.writeRecord(largeRecord, new CompletableFuture<DLSN>());
-            Assert.fail("Should fail on writing large record");
+            Assertions.fail("Should fail on writing large record");
         } catch (LogRecordTooLongException lrtle) {
             // expected
         }
-        assertEquals("5 records", 5, writer.getNumRecords());
+        assertEquals(5, writer.getNumRecords(), "5 records");
 
         // write another 5 records
         for (int i = 0; i < 5; i++) {
@@ -139,7 +141,7 @@ public class TestEntry {
             CompletableFuture<DLSN> writePromise = new CompletableFuture<DLSN>();
             writer.writeRecord(record, writePromise);
             writePromiseList.add(writePromise);
-            assertEquals((i + 6) + " records", (i + 6), writer.getNumRecords());
+            assertEquals((i + 6), writer.getNumRecords(), (i + 6) + " records");
         }
 
         ByteBuf buffer = writer.getBuffer();
@@ -176,15 +178,16 @@ public class TestEntry {
         reader.release();
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testWriteAndReadBackRecordsWithUnknownCompressionType() throws Exception {
         Writer writer = Entry.newEntry(
                 "test-write-records-unknown-compression",
                 1024,
                 true,
                 CompressionCodec.Type.UNKNOWN);
-        assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
-        assertEquals("zero records", 0, writer.getNumRecords());
+        assertEquals(HEADER_LENGTH, writer.getNumBytes(), "zero bytes");
+        assertEquals(0, writer.getNumRecords(), "zero records");
 
         List<CompletableFuture<DLSN>> writePromiseList = Lists.newArrayList();
         for (int i = 0; i < 2; i++) {
@@ -194,15 +197,14 @@ public class TestEntry {
             writer.writeRecord(record, writePromise);
             writePromiseList.add(writePromise);
         }
-        assertEquals("two records", 2, writer.getNumRecords());
+        assertEquals(2, writer.getNumRecords(), "two records");
 
         // The envelope written with an unknown compression type must be a normal,
         // readable envelope (like Type.NONE and Type.LZ4), not an empty buffer.
         ByteBuf buffer = writer.getBuffer();
         try {
-            assertTrue("envelope must have a header and a payload, readableBytes="
-                            + buffer.readableBytes(),
-                    buffer.readableBytes() > HEADER_LENGTH);
+            assertTrue(buffer.readableBytes() > HEADER_LENGTH,
+                    "envelope must have a header and a payload, readableBytes=" + buffer.readableBytes());
             Reader reader = Entry.newBuilder()
                     .setEntry(buffer)
                     .setLogSegmentInfo(1L, 0L)
@@ -215,7 +217,7 @@ public class TestEntry {
                 assertEquals(i, record.getTransactionId());
                 assertEquals("record-" + i, new String(record.getPayload(), UTF_8));
             }
-            Assert.assertNull("No more records expected", reader.nextRecord());
+            Assertions.assertNull(reader.nextRecord(), "No more records expected");
             reader.release();
         } finally {
             ReferenceCountUtil.release(buffer);
@@ -228,15 +230,16 @@ public class TestEntry {
         }
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testWriteRecordSet() throws Exception {
         Writer writer = Entry.newEntry(
                 "test-write-recordset",
                 1024,
                 true,
                 CompressionCodec.Type.NONE);
-        assertEquals("zero bytes", HEADER_LENGTH, writer.getNumBytes());
-        assertEquals("zero records", 0, writer.getNumRecords());
+        assertEquals(HEADER_LENGTH, writer.getNumBytes(), "zero bytes");
+        assertEquals(0, writer.getNumRecords(), "zero records");
 
         List<CompletableFuture<DLSN>> writePromiseList = Lists.newArrayList();
         // write first 5 records
@@ -246,7 +249,7 @@ public class TestEntry {
             CompletableFuture<DLSN> writePromise = new CompletableFuture<DLSN>();
             writer.writeRecord(record, writePromise);
             writePromiseList.add(writePromise);
-            assertEquals((i + 1) + " records", (i + 1), writer.getNumRecords());
+            assertEquals((i + 1), writer.getNumRecords(), (i + 1) + " records");
         }
 
         final LogRecordSet.Writer recordSetWriter = LogRecordSet.newWriter(1024, CompressionCodec.Type.NONE);
@@ -257,7 +260,7 @@ public class TestEntry {
             CompletableFuture<DLSN> writePromise = new CompletableFuture<DLSN>();
             recordSetWriter.writeRecord(record, writePromise);
             recordSetPromiseList.add(writePromise);
-            assertEquals((i + 1) + " records", (i + 1), recordSetWriter.getNumRecords());
+            assertEquals((i + 1), recordSetWriter.getNumRecords(), (i + 1) + " records");
         }
         final ByteBuf recordSetBuffer = recordSetWriter.getBuffer();
         LogRecord setRecord = new LogRecord(5L, recordSetBuffer);
@@ -288,7 +291,7 @@ public class TestEntry {
             writePromise = new CompletableFuture<DLSN>();
             writer.writeRecord(record, writePromise);
             writePromiseList.add(writePromise);
-            assertEquals((i + 11) + " records", (i + 11), writer.getNumRecords());
+            assertEquals((i + 11), writer.getNumRecords(), (i + 11) + " records");
         }
 
         ByteBuf buffer = writer.getBuffer();
@@ -355,8 +358,7 @@ public class TestEntry {
             assertNotNull(record);
             assertEquals(expectedDLSN, record.getDlsn());
             assertEquals(expectedTxId, record.getTransactionId());
-            assertNotNull("record " + record + " payload is null",
-                    record.getPayloadBuf());
+            assertNotNull(record.getPayloadBuf(), "record " + record + " payload is null");
             assertEquals("record-" + expectedTxId, new String(record.getPayload(), UTF_8));
             expectedDLSN = expectedDLSN.getNextDLSN();
             ++expectedTxId;
@@ -373,8 +375,7 @@ public class TestEntry {
                 assertNotNull(record);
                 assertEquals(expectedDLSN, record.getDlsn());
                 assertEquals(txIdOfRecordSet, record.getTransactionId());
-                assertNotNull("record " + record + " payload is null",
-                        record.getPayload());
+                assertNotNull(record.getPayload(), "record " + record + " payload is null");
                 assertEquals("record-" + expectedTxId, new String(record.getPayload(), UTF_8));
                 expectedDLSN = expectedDLSN.getNextDLSN();
                 ++expectedTxId;
@@ -395,8 +396,7 @@ public class TestEntry {
             assertNotNull(record);
             assertEquals(expectedDLSN, record.getDlsn());
             assertEquals(expectedTxId, record.getTransactionId());
-            assertNotNull("record " + record + " payload is null",
-                    record.getPayload());
+            assertNotNull(record.getPayload(), "record " + record + " payload is null");
             assertEquals("record-" + expectedTxId, new String(record.getPayload(), UTF_8));
             expectedDLSN = expectedDLSN.getNextDLSN();
             ++expectedTxId;

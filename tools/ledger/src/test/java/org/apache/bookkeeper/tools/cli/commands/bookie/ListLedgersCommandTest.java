@@ -18,7 +18,6 @@
  */
 package org.apache.bookkeeper.tools.cli.commands.bookie;
 
-
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -34,8 +33,9 @@ import org.apache.bookkeeper.meta.LedgerManagerFactory;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.zookeeper.AsyncCallback;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for ListLedgers command.
@@ -49,6 +49,7 @@ public class ListLedgersCommandTest extends BookieCommandTestBase {
     }
 
     @SuppressWarnings("unchecked")
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -86,6 +87,6 @@ public class ListLedgersCommandTest extends BookieCommandTestBase {
 
     private void testCommand(String... args) {
         ListLedgersCommand command = new ListLedgersCommand();
-        Assert.assertTrue(command.apply(bkFlags, args));
+        Assertions.assertTrue(command.apply(bkFlags, args));
     }
 }

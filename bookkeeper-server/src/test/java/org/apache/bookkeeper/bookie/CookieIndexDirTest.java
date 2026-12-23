@@ -25,9 +25,9 @@ import static org.apache.bookkeeper.bookie.UpgradeTest.initV1JournalDirectory;
 import static org.apache.bookkeeper.bookie.UpgradeTest.initV1LedgerDirectory;
 import static org.apache.bookkeeper.bookie.UpgradeTest.initV2JournalDirectory;
 import static org.apache.bookkeeper.bookie.UpgradeTest.initV2LedgerDirectory;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Sets;
 import java.io.File;
@@ -54,8 +54,10 @@ import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.io.FileUtils;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test cookies.
@@ -83,6 +85,7 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
     MetadataBookieDriver metadataBookieDriver;
     RegistrationManager rm;
 
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -93,6 +96,7 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
         this.rm = metadataBookieDriver.createRegistrationManager();
     }
 
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         super.tearDown();
@@ -430,18 +434,18 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
             // dir under the ledger dir user provides
             bookieLedgerDirs.add(f.getParent());
         }
-        assertTrue("Configured ledger dirs: " + configuredLedgerDirs + " doesn't match bookie's ledger dirs: "
-                   + bookieLedgerDirs,
-                   configuredLedgerDirs.equals(bookieLedgerDirs));
+        assertTrue(configuredLedgerDirs.equals(bookieLedgerDirs),
+                   "Configured ledger dirs: " + configuredLedgerDirs + " doesn't match bookie's ledger dirs: "
+                   + bookieLedgerDirs);
 
         l = currentDirectoryList(conf.getIndexDirs());
         HashSet<String> bookieIndexDirs = Sets.newHashSet();
         for (File f : l) {
             bookieIndexDirs.add(f.getParent());
         }
-        assertTrue("Configured Index dirs: " + configuredIndexDirs + " doesn't match bookie's index dirs: "
-                   + bookieIndexDirs,
-                   configuredIndexDirs.equals(bookieIndexDirs));
+        assertTrue(configuredIndexDirs.equals(bookieIndexDirs),
+                   "Configured Index dirs: " + configuredIndexDirs + " doesn't match bookie's index dirs: "
+                   + bookieIndexDirs);
 
         // Make sure that substituting an older ledger directory
         // is not allowed.
@@ -501,9 +505,9 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
         for (File f : l) {
             bookieIndexDirs.add(f.getParent());
         }
-        assertTrue("Configured Index dirs: " + configuredIndexDirs + " doesn't match bookie's index dirs: "
-                        + bookieIndexDirs,
-                configuredIndexDirs.equals(bookieIndexDirs));
+        assertTrue(configuredIndexDirs.equals(bookieIndexDirs),
+                        "Configured Index dirs: " + configuredIndexDirs + " doesn't match bookie's index dirs: "
+                        + bookieIndexDirs);
 
         // Make sure that substituting an older index directory
         // is not allowed.
@@ -715,8 +719,8 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
             fail("Bookie should not start with previous instance id.");
         } catch (InvalidCookieException e) {
             assertTrue(
-                    "Bookie startup should fail because of invalid instance id",
-                    e.getMessage().contains("instanceId"));
+                    e.getMessage().contains("instanceId"),
+                    "Bookie startup should fail because of invalid instance id");
         }
 
         // Now format the Bookie and restart.
@@ -745,14 +749,14 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
             fail("Shouldn't have been able to start");
         } catch (IOException ioe) {
             // correct behaviour
-            assertTrue("wrong exception", ioe.getMessage().contains("upgrade needed"));
+            assertTrue(ioe.getMessage().contains("upgrade needed"), "wrong exception");
         }
         try {
             BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
             fail("Shouldn't have been able to start");
         } catch (IOException ioe) {
             // correct behaviour
-            assertTrue("wrong exception", ioe.getMessage().contains("upgrade needed"));
+            assertTrue(ioe.getMessage().contains("upgrade needed"), "wrong exception");
         }
     }
 
@@ -776,7 +780,7 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
             fail("Shouldn't have been able to start");
         } catch (IOException ioe) {
             // correct behaviour
-            assertTrue("wrong exception", ioe.getMessage().contains("upgrade needed"));
+            assertTrue(ioe.getMessage().contains("upgrade needed"), "wrong exception");
         }
 
         try {
@@ -784,7 +788,7 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
             fail("Shouldn't have been able to start");
         } catch (IOException ioe) {
             // correct behaviour
-            assertTrue("wrong exception", ioe.getMessage().contains("upgrade needed"));
+            assertTrue(ioe.getMessage().contains("upgrade needed"), "wrong exception");
         }
     }
 
@@ -888,7 +892,7 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
             fail("Shouldn't have been able to start");
         } catch (IOException ioe) {
             // correct behaviour
-            assertTrue("wrong exception", ioe.getMessage().contains("upgrade needed"));
+            assertTrue(ioe.getMessage().contains("upgrade needed"), "wrong exception");
         }
 
         try {
@@ -896,7 +900,7 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
             fail("Shouldn't have been able to start");
         } catch (IOException ioe) {
             // correct behaviour
-            assertTrue("wrong exception", ioe.getMessage().contains("upgrade needed"));
+            assertTrue(ioe.getMessage().contains("upgrade needed"), "wrong exception");
         }
     }
 
@@ -917,18 +921,19 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
         validateConfig(conf);
         Versioned<Cookie> zkCookie = Cookie.readFromRegistrationManager(rm, conf);
         Version version1 = zkCookie.getVersion();
-        assertTrue("Invalid type expected ZkVersion type",
-            version1 instanceof LongVersion);
+        assertTrue(version1 instanceof LongVersion,
+            "Invalid type expected ZkVersion type");
         LongVersion zkVersion1 = (LongVersion) version1;
         Cookie cookie = zkCookie.getValue();
         cookie.writeToRegistrationManager(rm, conf, version1);
 
         zkCookie = Cookie.readFromRegistrationManager(rm, conf);
         Version version2 = zkCookie.getVersion();
-        assertTrue("Invalid type expected ZkVersion type", version2 instanceof LongVersion);
+        assertTrue(version2 instanceof LongVersion, "Invalid type expected ZkVersion type");
         LongVersion zkVersion2 = (LongVersion) version2;
-        assertEquals("Version mismatches!",
-            zkVersion1.getLongVersion() + 1, zkVersion2.getLongVersion());
+        assertEquals(zkVersion1.getLongVersion() + 1,
+            zkVersion2.getLongVersion(),
+            "Version mismatches!");
     }
 
     /**
@@ -967,10 +972,10 @@ public class CookieIndexDirTest extends BookKeeperClusterTestCase {
         validateConfig(conf);
         Versioned<Cookie> zkCookie = Cookie.readFromRegistrationManager(rm, conf);
         Version version1 = zkCookie.getVersion();
-        assertTrue("Invalid type expected ZkVersion type", version1 instanceof LongVersion);
+        assertTrue(version1 instanceof LongVersion, "Invalid type expected ZkVersion type");
         Cookie cookie = zkCookie.getValue();
         cookie.writeToRegistrationManager(rm, conf, version1);
-        Assert.assertTrue(cookie.toString().contains(customBookieId));
+        Assertions.assertTrue(cookie.toString().contains(customBookieId));
     }
 
     /**

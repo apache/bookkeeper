@@ -19,9 +19,9 @@ package org.apache.bookkeeper.stream.storage.impl.store;
 
 import static org.apache.bookkeeper.statelib.impl.mvcc.MVCCUtils.NOP_CMD;
 import static org.apache.bookkeeper.stream.storage.impl.store.MVCCStoreFactoryImpl.normalizedName;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -48,10 +48,9 @@ import org.apache.distributedlog.api.AsyncLogReader;
 import org.apache.distributedlog.api.AsyncLogWriter;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.namespace.Namespace;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Unit test of {@link MVCCStoreFactoryImpl}.
@@ -59,8 +58,8 @@ import org.junit.rules.TemporaryFolder;
 @CustomLog
 public class MVCCStoreFactoryImplTest {
 
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
+    @TempDir
+    public File testDir;
 
     private Namespace namespace;
     private File[] storeDirs;
@@ -72,7 +71,7 @@ public class MVCCStoreFactoryImplTest {
     private final StorageConfiguration storageConf =
         new StorageConfiguration(compConf);
 
-    @Before
+    @BeforeEach
     public void setup() throws IOException {
         this.namespace = mock(Namespace.class);
 
@@ -96,7 +95,8 @@ public class MVCCStoreFactoryImplTest {
         int numDirs = 3;
         this.storeDirs = new File[numDirs];
         for (int i = 0; i < numDirs; i++) {
-            storeDirs[i] = testDir.newFolder("test-" + i);
+            storeDirs[i] = new File(testDir, "test-" + i);
+            assertTrue(storeDirs[i].mkdir());
         }
 
         this.resources = StorageResources.create(

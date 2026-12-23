@@ -18,11 +18,11 @@
 
 package org.apache.bookkeeper.common.grpc.netty;
 
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.mock;
 
 import java.io.InputStream;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link IdentityInputStreamMarshaller}.

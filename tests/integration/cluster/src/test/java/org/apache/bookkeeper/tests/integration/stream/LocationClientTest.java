@@ -19,8 +19,8 @@
 package org.apache.bookkeeper.tests.integration.stream;
 
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.ROOT_STORAGE_CONTAINER_ID;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.util.List;
@@ -32,9 +32,9 @@ import org.apache.bookkeeper.common.util.Revisioned;
 import org.apache.bookkeeper.stream.proto.common.Endpoint;
 import org.apache.bookkeeper.stream.proto.storage.OneStorageContainerEndpointResponse;
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Integration test for location test.
@@ -45,7 +45,7 @@ public class LocationClientTest extends StreamClusterTestBase {
     private OrderedScheduler scheduler;
     private LocationClient client;
 
-    @Before
+    @BeforeEach
     public void setup() {
         scheduler = OrderedScheduler.newSchedulerBuilder()
             .name("location-client-test")
@@ -56,7 +56,7 @@ public class LocationClientTest extends StreamClusterTestBase {
             scheduler);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != client) {
             client.close();

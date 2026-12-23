@@ -18,49 +18,56 @@
 package org.apache.distributedlog.io;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.nio.ByteBuffer;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link CompressionCodec}.
  */
 public class TestCompressionCodec {
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testUnknownCompressionCodec() throws Exception {
         assertEquals(
                 CompressionCodec.Type.UNKNOWN,
                 CompressionUtils.stringToType("unknown"));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testIdentityCompressionCodec() throws Exception {
         testCompressionCodec(CompressionUtils.getCompressionCodec(CompressionCodec.Type.NONE));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testLZ4CompressionCodec() throws Exception {
         testCompressionCodec(CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testIdentityCompressionCodec2() throws Exception {
         testCompressionCodec2(CompressionUtils.getCompressionCodec(CompressionCodec.Type.NONE));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testLZ4CompressionCodec2() throws Exception {
         testCompressionCodec2(CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testIdentityCompressionCodecWithHeader() throws Exception {
         int headerLen = 13;
         byte[] data = "identity-compression-codec".getBytes(UTF_8);
@@ -68,13 +75,13 @@ public class TestCompressionCodec {
         ByteBuf compressedBuf = CompressionUtils.getCompressionCodec(CompressionCodec.Type.NONE)
                 .compress(buf, headerLen);
         try {
-            assertEquals("The compressed buf should contain the header and the data",
-                    headerLen + data.length, compressedBuf.readableBytes());
+            assertEquals(headerLen + data.length, compressedBuf.readableBytes(),
+                    "The compressed buf should contain the header and the data");
             compressedBuf.setInt(1, 0x12345678);
             byte[] compressedData = new byte[data.length];
             compressedBuf.slice(headerLen, data.length).readBytes(compressedData);
-            assertArrayEquals("The data after the header should be same as the original bytes",
-                    data, compressedData);
+            assertArrayEquals(data, compressedData,
+                    "The data after the header should be same as the original bytes");
             assertEquals(0x12345678, compressedBuf.getInt(1));
         } finally {
             ReferenceCountUtil.release(buf);
@@ -87,12 +94,11 @@ public class TestCompressionCodec {
         ByteBuf buf = Unpooled.wrappedBuffer(data);
         ByteBuf compressedBuf = codec.compress(buf, 0);
         ByteBuf decompressedBuf = codec.decompress(compressedBuf, data.length);
-        assertEquals("The length of decompressed buf should be same as the original buffer",
-                data.length, decompressedBuf.readableBytes());
+        assertEquals(data.length, decompressedBuf.readableBytes(),
+                "The length of decompressed buf should be same as the original buffer");
         byte[] decompressedData = new byte[data.length];
         decompressedBuf.readBytes(decompressedData);
-        assertArrayEquals("The decompressed bytes should be same as the original bytes",
-                data, decompressedData);
+        assertArrayEquals(data, decompressedData, "The decompressed bytes should be same as the original bytes");
         ReferenceCountUtil.release(buf);
         ReferenceCountUtil.release(compressedBuf);
         ReferenceCountUtil.release(decompressedBuf);

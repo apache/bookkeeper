@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -45,10 +45,11 @@ import org.apache.zookeeper.Watcher.Event.KeeperState;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.ZooKeeper;
 import org.apache.zookeeper.data.Stat;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for {@link org.apache.distributedlog.ZooKeeperClient}.
@@ -60,12 +61,12 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
 
     private ZooKeeperClient zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = buildClient();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
     }
@@ -101,7 +102,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         client.get().delete(path, 0);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclCreatePerms() throws Exception {
         ZooKeeperClient zkcAuth = buildAuthdClient("test");
         zkcAuth.get().create("/test", new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
@@ -121,7 +123,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         rmAll(zkcAuth, "/test");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclNullIdDisablesAuth() throws Exception {
         ZooKeeperClient zkcAuth = buildAuthdClient(null);
         zkcAuth.get().create("/test", new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
@@ -137,7 +140,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         rmAll(zkcAuth, "/test");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclAllowsReadsForNoAuth() throws Exception {
         ZooKeeperClient zkcAuth = buildAuthdClient("test");
         zkcAuth.get().create("/test", new byte[0],
@@ -165,7 +169,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         rmAll(zkcAuth, "/test");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclDigestCredentialsBasics() throws Exception {
         ZooKeeperClient zkcAuth = buildClient();
         zkcAuth.get().create("/test", new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
@@ -187,7 +192,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         rmAll(zkcAuth, "/test");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclNoopCredentialsDoesNothing() throws Exception {
         Credentials.NONE.authenticate(null);
     }
@@ -205,7 +211,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclFailedAuthenticationCanBeRecovered() throws Exception {
         FailingCredentials credentials = new FailingCredentials();
         ZooKeeperClient zkc = new ZooKeeperClient("test", 2000, 2000, zkServers,
@@ -263,8 +270,9 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     /**
      * {@link https://issues.apache.org/jira/browse/DL-34}.
      */
-    @Ignore
-    @Test(timeout = 60000)
+    @Disabled
+    @Test
+    @Timeout(60)
     public void testAclAuthSpansExpiration() throws Exception {
         ZooKeeperClient zkcAuth = buildAuthdClient("test");
         zkcAuth.get().create("/test", new byte[0],
@@ -287,8 +295,9 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     /**
      * {@link https://issues.apache.org/jira/browse/DL-34}.
      */
-    @Ignore
-    @Test(timeout = 60000)
+    @Disabled
+    @Test
+    @Timeout(60)
     public void testAclAuthSpansExpirationNonRetryableClient() throws Exception {
         ZooKeeperClient zkcAuth = clientBuilder().retryPolicy(null).zkAclId("test").build();
         zkcAuth.get().create("/test", new byte[0],
@@ -329,7 +338,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testRegisterUnregisterWatchers() throws Exception {
         TestWatcher w1 = new TestWatcher();
         TestWatcher w2 = new TestWatcher();
@@ -375,7 +385,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         assertEquals(1, w2.receivedEvents.size());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testExceptionOnWatchers() throws Exception {
         TestWatcher w1 = new TestWatcher();
         TestWatcher w2 = new TestWatcher();
@@ -411,7 +422,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         assertEquals(Watcher.Event.EventType.NodeDataChanged, w2.receivedEvents.get(0).getType());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZooKeeperReconnection() throws Exception {
         int sessionTimeoutMs = 100;
         ZooKeeperClient zkc = clientBuilder(sessionTimeoutMs).zkAclId(null).build();
@@ -427,7 +439,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         assertFalse(sessionId == newSessionId);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZooKeeperReconnectionBlockingRetryThread() throws Exception {
         int sessionTimeoutMs = 100;
         ZooKeeperClient zkc = clientBuilder(sessionTimeoutMs).zkAclId(null).build();
@@ -459,7 +472,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         assertEquals(ZooKeeper.States.CONNECTED, newZk.getState());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZKTransactionEmptyOps() throws Exception {
         CompletableFuture<Void> future = new ZKTransaction(zkc).execute();
         assertTrue(future.isDone());
