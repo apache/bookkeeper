@@ -18,6 +18,7 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import lombok.Cleanup;
 import lombok.CustomLog;
@@ -144,7 +146,9 @@ public class ZkClusterMetadataStoreTest extends ZooKeeperClusterTestCase {
 
         store.updateClusterAssignmentData(assignmentData);
 
-        watchFuture.join();
+        assertThat(watchFuture)
+            .as("first cluster assignment notification")
+            .succeedsWithin(10, TimeUnit.SECONDS);
         assertEquals(assignmentData, store.getClusterAssignmentData());
     }
 
@@ -172,7 +176,9 @@ public class ZkClusterMetadataStoreTest extends ZooKeeperClusterTestCase {
         assertEquals(1, store.getNumWatchers());
         store.updateClusterAssignmentData(assignmentData);
 
-        watchFuture.join();
+        assertThat(watchFuture)
+            .as("first cluster assignment notification")
+            .succeedsWithin(10, TimeUnit.SECONDS);
         assertEquals(1, latch.getCount());
         assertEquals(assignmentData, store.getClusterAssignmentData());
 

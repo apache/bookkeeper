@@ -18,6 +18,7 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.concurrent.CompletableFuture;
@@ -113,12 +114,14 @@ public class InMemClusterMetadataStoreTest {
 
         store.updateClusterAssignmentData(assignmentData);
 
-        watchFuture.join();
+        assertThat(watchFuture)
+            .as("first cluster assignment notification")
+            .succeedsWithin(10, TimeUnit.SECONDS);
         assertEquals(assignmentData, store.getClusterAssignmentData());
     }
 
     @Test
-    public void testUnwatchClusterAssignmentData() throws Exception {
+    public void testUnwatchClusterAssignmentData() {
         ClusterAssignmentData assignmentData = new ClusterAssignmentData();
         ServerAssignmentData server0 = assignmentData.putServers("server-0");
         server0.addContainer(1L);
@@ -140,7 +143,9 @@ public class InMemClusterMetadataStoreTest {
         assertEquals(1, store.getNumWatchers());
         store.updateClusterAssignmentData(assignmentData);
 
-        watchFuture.join();
+        assertThat(watchFuture)
+            .as("first cluster assignment notification")
+            .succeedsWithin(10, TimeUnit.SECONDS);
         assertEquals(1, latch.getCount());
         assertEquals(assignmentData, store.getClusterAssignmentData());
 
@@ -148,7 +153,6 @@ public class InMemClusterMetadataStoreTest {
         assertEquals(0, store.getNumWatchers());
         store.updateClusterAssignmentData(assignmentData);
 
-        watchFuture.get(100, TimeUnit.MILLISECONDS);
         assertEquals(1, latch.getCount());
     }
 }
