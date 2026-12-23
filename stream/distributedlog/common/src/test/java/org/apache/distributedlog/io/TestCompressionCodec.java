@@ -20,12 +20,15 @@ package org.apache.distributedlog.io;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.buffer.PooledByteBufAllocatorMetric;
 import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -64,6 +67,38 @@ public class TestCompressionCodec {
     @Timeout(10)
     public void testLZ4CompressionCodec2() throws Exception {
         testCompressionCodec2(CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4));
+    }
+
+    @Test
+    @Timeout(10)
+    public void testLZ4DecompressFailsWhenDecodedLengthDiffersFromDeclaredSize() throws Exception {
+        CompressionCodec codec = CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4);
+        // {0x10, 'a'} is a valid lz4 block that decodes to exactly one byte ('a')
+        ByteBuf compressedBuf = Unpooled.wrappedBuffer(new byte[] {0x10, (byte) 'a'});
+        try {
+            assertThrows(IllegalArgumentException.class, () -> codec.decompress(compressedBuf, 100));
+        } finally {
+            ReferenceCountUtil.release(compressedBuf);
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    public void testLZ4DecompressReleasesOutputBufferOnMalformedData() throws Exception {
+        CompressionCodec codec = CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4);
+        // a run of 0xFF bytes makes the decoder fail after the output buffer is allocated. The declared size is
+        // large enough for the leaked buffer to show up in the pooled allocator's used memory.
+        byte[] malformed = new byte[65536];
+        Arrays.fill(malformed, (byte) 0xFF);
+        ByteBuf compressedBuf = Unpooled.wrappedBuffer(malformed);
+        PooledByteBufAllocatorMetric metric = PooledByteBufAllocator.DEFAULT.metric();
+        long usedBefore = metric.usedDirectMemory() + metric.usedHeapMemory();
+        try {
+            assertThrows(RuntimeException.class, () -> codec.decompress(compressedBuf, 255 * 65536));
+        } finally {
+            ReferenceCountUtil.release(compressedBuf);
+        }
+        assertEquals(usedBefore, metric.usedDirectMemory() + metric.usedHeapMemory());
     }
 
     private void testCompressionCodec(CompressionCodec codec) throws Exception {

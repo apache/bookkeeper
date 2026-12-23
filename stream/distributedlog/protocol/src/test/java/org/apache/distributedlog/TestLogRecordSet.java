@@ -22,10 +22,14 @@ import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
 import static org.apache.distributedlog.LogRecordSet.HEADER_LEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.util.ReferenceCountUtil;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -63,6 +67,32 @@ public class TestLogRecordSet {
         Reader reader = LogRecordSet.of(record);
         assertNull(reader.nextRecord(), "Empty record set should return null");
         reader.release();
+    }
+
+    @Test
+    @Timeout(60)
+    public void testCorruptedLZ4RecordSetFailsWithIOException() throws Exception {
+        // not a valid lz4 block
+        verifyCorruptedLZ4RecordSet(new byte[] {(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF}, 1020);
+        // a valid lz4 block that decodes to one byte, while more bytes are declared
+        verifyCorruptedLZ4RecordSet(new byte[] {0x10, (byte) 'a'}, 100);
+    }
+
+    private void verifyCorruptedLZ4RecordSet(byte[] payload, int declaredDecompressedLen) {
+        ByteBuf buffer = Unpooled.buffer();
+        buffer.writeInt(LogRecordSet.VERSION | Type.LZ4.code());
+        buffer.writeInt(1); // number of records
+        buffer.writeInt(declaredDecompressedLen);
+        buffer.writeInt(payload.length);
+        buffer.writeBytes(payload);
+
+        LogRecordWithDLSN record = new LogRecordWithDLSN(new DLSN(1L, 0L, 0L), 1L, buffer, 1L);
+        record.setRecordSet();
+        try {
+            assertThrows(IOException.class, () -> LogRecordSet.of(record));
+        } finally {
+            ReferenceCountUtil.release(buffer);
+        }
     }
 
     @Test
