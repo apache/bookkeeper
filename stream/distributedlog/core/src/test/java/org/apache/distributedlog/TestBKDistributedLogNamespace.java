@@ -17,11 +17,11 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Sets;
 import java.io.IOException;
@@ -50,12 +50,11 @@ import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.data.Stat;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for {@link Namespace}.
@@ -63,8 +62,6 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     protected static DistributedLogConfiguration conf =
             new DistributedLogConfiguration().setLockTimeout(10)
@@ -72,7 +69,7 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
 
     private ZooKeeperClient zooKeeperClient;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zooKeeperClient =
             TestZooKeeperClientBuilder.newBuilder()
@@ -80,23 +77,25 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zooKeeperClient.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogPath0() throws Exception {
-        createLogPathTest("/create/log/path/" + runtime.getMethodName());
+        createLogPathTest("/create/log/path/" + testName);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogPath1() throws Exception {
-        createLogPathTest("create/log/path/" + runtime.getMethodName());
+        createLogPathTest("create/log/path/" + testName);
     }
 
     private void createLogPathTest(String logName) throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         ensureURICreated(zooKeeperClient.get(), uri);
         DistributedLogConfiguration newConf = new DistributedLogConfiguration();
         newConf.addConfiguration(conf);
@@ -116,9 +115,10 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateIfNotExists() throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         ensureURICreated(zooKeeperClient.get(), uri);
         DistributedLogConfiguration newConf = new DistributedLogConfiguration();
         newConf.addConfiguration(conf);
@@ -147,12 +147,13 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         newDLM.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInvalidStreamName() throws Exception {
         assertFalse(DLUtils.isReservedStreamName("test"));
         assertTrue(DLUtils.isReservedStreamName(".test"));
 
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
 
         Namespace namespace = NamespaceBuilder.newBuilder()
                 .conf(conf).uri(uri).build();
@@ -227,9 +228,10 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         namespace.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNamespaceListener() throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         zooKeeperClient.get().create(uri.getPath(), new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
         Namespace namespace = NamespaceBuilder.newBuilder()
                 .conf(conf).uri(uri).build();
@@ -286,10 +288,11 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         namespace.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclPermsZkAccessConflict() throws Exception {
 
-        String namespace = "/" + runtime.getMethodName();
+        String namespace = "/" + testName;
         initDlogMeta(namespace, "test-un", "test-stream");
         URI uri = createDLMURI(namespace);
 
@@ -314,10 +317,11 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclPermsZkAccessNoConflict() throws Exception {
 
-        String namespace = "/" + runtime.getMethodName();
+        String namespace = "/" + testName;
         initDlogMeta(namespace, "test-un", "test-stream");
         URI uri = createDLMURI(namespace);
 
@@ -330,16 +334,17 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         zkc.get().getData(uri.getPath() + "/test-stream", false, new Stat());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclModifyPermsDlmConflict() throws Exception {
         String streamName = "test-stream";
 
         // Reopening and writing again with the same un will succeed.
-        initDlogMeta("/" + runtime.getMethodName(), "test-un", streamName);
+        initDlogMeta("/" + testName, "test-un", streamName);
 
         try {
             // Reopening and writing again with a different un will fail.
-            initDlogMeta("/" + runtime.getMethodName(), "not-test-un", streamName);
+            initDlogMeta("/" + testName, "not-test-un", streamName);
             fail("Write should have failed due to perms");
         } catch (ZKException ex) {
             log.info().exception(ex).log("Caught exception trying to write with no perms");
@@ -350,18 +355,19 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         }
 
         // Should work again.
-        initDlogMeta("/" + runtime.getMethodName(), "test-un", streamName);
+        initDlogMeta("/" + testName, "test-un", streamName);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAclModifyPermsDlmNoConflict() throws Exception {
         String streamName = "test-stream";
 
         // Establish the uri.
-        initDlogMeta("/" + runtime.getMethodName(), "test-un", streamName);
+        initDlogMeta("/" + testName, "test-un", streamName);
 
         // Reopening and writing again with the same un will succeed.
-        initDlogMeta("/" + runtime.getMethodName(), "test-un", streamName);
+        initDlogMeta("/" + testName, "test-un", streamName);
     }
 
     static void validateBadAllocatorConfiguration(DistributedLogConfiguration conf, URI uri) throws Exception {
@@ -373,12 +379,13 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testValidateAndGetFullLedgerAllocatorPoolPath() throws Exception {
         DistributedLogConfiguration testConf = new DistributedLogConfiguration();
         testConf.setEnableLedgerAllocatorPool(true);
 
-        String namespace = "/" + runtime.getMethodName();
+        String namespace = "/" + testName;
         URI uri = createDLMURI(namespace);
 
         testConf.setLedgerAllocatorPoolName("test");
@@ -403,9 +410,10 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         validateBadAllocatorConfiguration(testConf, uri);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUseNamespaceAfterCloseShouldFailFast() throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         Namespace namespace = NamespaceBuilder.newBuilder()
             .conf(conf)
             .uri(uri)
@@ -415,7 +423,7 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         // create a log
         namespace.createLog(logName);
         // log exists
-        Assert.assertTrue(namespace.logExists(logName));
+        Assertions.assertTrue(namespace.logExists(logName));
         // create a dlm
         DistributedLogManager dlm = namespace.openLog(logName);
         // do some writes
@@ -428,10 +436,10 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         // do some reads
         LogReader reader = dlm.getInputStream(0);
         for (long i = 0; i < 3; i++) {
-            Assert.assertEquals(reader.readNext(false).getTransactionId(), i);
+            Assertions.assertEquals(reader.readNext(false).getTransactionId(), i);
         }
         namespace.deleteLog(logName);
-        Assert.assertFalse(namespace.logExists(logName));
+        Assertions.assertFalse(namespace.logExists(logName));
 
         // now try to close the namespace
         namespace.close();

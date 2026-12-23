@@ -17,11 +17,12 @@
  */
 package org.apache.distributedlog.logsegment;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.distributedlog.common.util.Sizable;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -43,7 +44,9 @@ public class TestRollingPolicy {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testTimeBasedRollingPolicy() {
         TimeBasedRollingPolicy policy1 = new TimeBasedRollingPolicy(Long.MAX_VALUE);
         TestSizable maxSize = new TestSizable(Long.MAX_VALUE);
@@ -54,7 +57,9 @@ public class TestRollingPolicy {
         assertTrue(policy2.shouldRollover(maxSize, currentMs - 2 * 1000));
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testSizeBasedRollingPolicy() {
         SizeBasedRollingPolicy policy = new SizeBasedRollingPolicy(1000);
         TestSizable sizable1 = new TestSizable(10);

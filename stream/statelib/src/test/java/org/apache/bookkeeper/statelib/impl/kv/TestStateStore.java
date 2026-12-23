@@ -43,8 +43,6 @@ import org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.RocksdbCheckpointT
 import org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.RocksdbRestoreTask;
 import org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.fs.FSCheckpointManager;
 import org.apache.bookkeeper.stream.proto.kv.store.CheckpointMetadata;
-import org.junit.rules.TemporaryFolder;
-import org.junit.rules.TestName;
 import org.rocksdb.Checkpoint;
 
 
@@ -90,15 +88,6 @@ public class TestStateStore {
         localCheckpointsDir = new File(localDir, "checkpoints");
         remoteCheckpointsPath = Paths.get(remoteDir.getAbsolutePath(), dbName);
         enableNonChecksumCompatibility = false;
-    }
-    public TestStateStore(TestName runtime, TemporaryFolder testDir) throws IOException {
-        this(
-            runtime.getMethodName(),
-            testDir.newFolder("local"),
-            testDir.newFolder("remote"),
-            false,
-            false
-        );
     }
 
     public void checkpointChecksumEnable(boolean val) {

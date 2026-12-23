@@ -17,11 +17,11 @@
  */
 package org.apache.distributedlog.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -57,11 +57,10 @@ import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.data.Stat;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test ZK based log segment metadata store.
@@ -80,7 +79,7 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         long logSegmentSequenceNumber,
         long lastEntryId) {
         return DLMTestUtil.completedLogSegment(
-                "/" + runtime.getMethodName(),
+                "/" + testName,
                 logSegmentSequenceNumber,
                 logSegmentSequenceNumber,
                 1L,
@@ -91,8 +90,6 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
                 LogSegmentMetadata.LEDGER_METADATA_CURRENT_LAYOUT_VERSION);
     }
 
-    @Rule
-    public TestName runtime = new TestName();
     protected final DistributedLogConfiguration baseConf =
             new DistributedLogConfiguration();
     protected ZooKeeperClient zkc;
@@ -101,7 +98,7 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
     protected URI uri;
     protected String rootZkPath;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(createDLMURI("/"))
@@ -113,17 +110,17 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
                 .build();
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);
-        this.uri = createDLMURI("/" + runtime.getMethodName());
+        this.uri = createDLMURI("/" + testName);
         lsmStore = new ZKLogSegmentMetadataStore(conf, zkc, scheduler);
         zkc.get().create(
-                "/" + runtime.getMethodName(),
+                "/" + testName,
                 new byte[0],
                 ZooDefs.Ids.OPEN_ACL_UNSAFE,
                 CreateMode.PERSISTENT);
-        this.rootZkPath = "/" + runtime.getMethodName();
+        this.rootZkPath = "/" + testName;
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != zkc) {
             zkc.close();
@@ -133,15 +130,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogSegment() throws Exception {
         LogSegmentMetadata segment = createLogSegment(1L);
         Transaction<Object> createTxn = lsmStore.transaction();
         lsmStore.createLogSegment(createTxn, segment, null);
         Utils.ioResult(createTxn.execute());
         // the log segment should be created
-        assertNotNull("LogSegment " + segment + " should be created",
-                zkc.get().exists(segment.getZkPath(), false));
+        assertNotNull(zkc.get().exists(segment.getZkPath(), false), "LogSegment " + segment + " should be created");
         LogSegmentMetadata segment2 = createLogSegment(1L);
         Transaction<Object> createTxn2 = lsmStore.transaction();
         lsmStore.createLogSegment(createTxn2, segment2, null);
@@ -150,31 +147,30 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             fail("Should fail if log segment exists");
         } catch (Throwable t) {
             // expected
-            assertTrue("Should throw NodeExistsException if log segment exists",
-                    t instanceof ZKException);
+            assertTrue(t instanceof ZKException, "Should throw NodeExistsException if log segment exists");
             ZKException zke = (ZKException) t;
-            assertEquals("Should throw NodeExistsException if log segment exists",
-                    KeeperException.Code.NODEEXISTS, zke.getKeeperExceptionCode());
+            assertEquals(KeeperException.Code.NODEEXISTS, zke.getKeeperExceptionCode(),
+                    "Should throw NodeExistsException if log segment exists");
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDeleteLogSegment() throws Exception {
         LogSegmentMetadata segment = createLogSegment(1L);
         Transaction<Object> createTxn = lsmStore.transaction();
         lsmStore.createLogSegment(createTxn, segment, null);
         Utils.ioResult(createTxn.execute());
         // the log segment should be created
-        assertNotNull("LogSegment " + segment + " should be created",
-                zkc.get().exists(segment.getZkPath(), false));
+        assertNotNull(zkc.get().exists(segment.getZkPath(), false), "LogSegment " + segment + " should be created");
         Transaction<Object> deleteTxn = lsmStore.transaction();
         lsmStore.deleteLogSegment(deleteTxn, segment, null);
         Utils.ioResult(deleteTxn.execute());
-        assertNull("LogSegment " + segment + " should be deleted",
-                zkc.get().exists(segment.getZkPath(), false));
+        assertNull(zkc.get().exists(segment.getZkPath(), false), "LogSegment " + segment + " should be deleted");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDeleteNonExistentLogSegment() throws Exception {
         LogSegmentMetadata segment = createLogSegment(1L);
         Transaction<Object> deleteTxn = lsmStore.transaction();
@@ -183,15 +179,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             Utils.ioResult(deleteTxn.execute());
             fail("Should fail deletion if log segment doesn't exist");
         } catch (Throwable t) {
-            assertTrue("Should throw NoNodeException if log segment doesn't exist",
-                    t instanceof ZKException);
+            assertTrue(t instanceof ZKException, "Should throw NoNodeException if log segment doesn't exist");
             ZKException zke = (ZKException) t;
-            assertEquals("Should throw NoNodeException if log segment doesn't exist",
-                    KeeperException.Code.NONODE, zke.getKeeperExceptionCode());
+            assertEquals(KeeperException.Code.NONODE, zke.getKeeperExceptionCode(),
+                    "Should throw NoNodeException if log segment doesn't exist");
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUpdateNonExistentLogSegment() throws Exception {
         LogSegmentMetadata segment = createLogSegment(1L);
         Transaction<Object> updateTxn = lsmStore.transaction();
@@ -200,23 +196,22 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             Utils.ioResult(updateTxn.execute());
             fail("Should fail update if log segment doesn't exist");
         } catch (Throwable t) {
-            assertTrue("Should throw NoNodeException if log segment doesn't exist",
-                    t instanceof ZKException);
+            assertTrue(t instanceof ZKException, "Should throw NoNodeException if log segment doesn't exist");
             ZKException zke = (ZKException) t;
-            assertEquals("Should throw NoNodeException if log segment doesn't exist",
-                    KeeperException.Code.NONODE, zke.getKeeperExceptionCode());
+            assertEquals(KeeperException.Code.NONODE, zke.getKeeperExceptionCode(),
+                    "Should throw NoNodeException if log segment doesn't exist");
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUpdateLogSegment() throws Exception {
         LogSegmentMetadata segment = createLogSegment(1L, 99L);
         Transaction<Object> createTxn = lsmStore.transaction();
         lsmStore.createLogSegment(createTxn, segment, null);
         Utils.ioResult(createTxn.execute());
         // the log segment should be created
-        assertNotNull("LogSegment " + segment + " should be created",
-                zkc.get().exists(segment.getZkPath(), false));
+        assertNotNull(zkc.get().exists(segment.getZkPath(), false), "LogSegment " + segment + " should be created");
         LogSegmentMetadata modifiedSegment = createLogSegment(1L, 999L);
         Transaction<Object> updateTxn = lsmStore.transaction();
         lsmStore.updateLogSegment(updateTxn, modifiedSegment);
@@ -224,11 +219,11 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         // the log segment should be updated
         LogSegmentMetadata readSegment =
                 Utils.ioResult(LogSegmentMetadata.read(zkc, segment.getZkPath(), true));
-        assertEquals("Last entry id should be changed from 99L to 999L",
-                999L, readSegment.getLastEntryId());
+        assertEquals(999L, readSegment.getLastEntryId(), "Last entry id should be changed from 99L to 999L");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateDeleteLogSegmentSuccess() throws Exception {
         LogSegmentMetadata segment1 = createLogSegment(1L);
         LogSegmentMetadata segment2 = createLogSegment(2L);
@@ -237,21 +232,19 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         lsmStore.createLogSegment(createTxn, segment1, null);
         Utils.ioResult(createTxn.execute());
         // the log segment should be created
-        assertNotNull("LogSegment " + segment1 + " should be created",
-                zkc.get().exists(segment1.getZkPath(), false));
+        assertNotNull(zkc.get().exists(segment1.getZkPath(), false), "LogSegment " + segment1 + " should be created");
         // delete log segment 1 and create log segment 2
         Transaction<Object> createDeleteTxn = lsmStore.transaction();
         lsmStore.createLogSegment(createDeleteTxn, segment2, null);
         lsmStore.deleteLogSegment(createDeleteTxn, segment1, null);
         Utils.ioResult(createDeleteTxn.execute());
         // segment 1 should be deleted, segment 2 should be created
-        assertNull("LogSegment " + segment1 + " should be deleted",
-                zkc.get().exists(segment1.getZkPath(), false));
-        assertNotNull("LogSegment " + segment2 + " should be created",
-                zkc.get().exists(segment2.getZkPath(), false));
+        assertNull(zkc.get().exists(segment1.getZkPath(), false), "LogSegment " + segment1 + " should be deleted");
+        assertNotNull(zkc.get().exists(segment2.getZkPath(), false), "LogSegment " + segment2 + " should be created");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateDeleteLogSegmentFailure() throws Exception {
         LogSegmentMetadata segment1 = createLogSegment(1L);
         LogSegmentMetadata segment2 = createLogSegment(2L);
@@ -261,8 +254,7 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         lsmStore.createLogSegment(createTxn, segment1, null);
         Utils.ioResult(createTxn.execute());
         // the log segment should be created
-        assertNotNull("LogSegment " + segment1 + " should be created",
-                zkc.get().exists(segment1.getZkPath(), false));
+        assertNotNull(zkc.get().exists(segment1.getZkPath(), false), "LogSegment " + segment1 + " should be created");
         // delete log segment 1 and delete log segment 2
         Transaction<Object> createDeleteTxn = lsmStore.transaction();
         lsmStore.deleteLogSegment(createDeleteTxn, segment1, null);
@@ -272,36 +264,33 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             Utils.ioResult(createDeleteTxn.execute());
             fail("Should fail transaction if one operation failed");
         } catch (Throwable t) {
-            assertTrue("Transaction is aborted",
-                    t instanceof ZKException);
+            assertTrue(t instanceof ZKException, "Transaction is aborted");
             ZKException zke = (ZKException) t;
-            assertEquals("Transaction is aborted",
-                    KeeperException.Code.NONODE, zke.getKeeperExceptionCode());
+            assertEquals(KeeperException.Code.NONODE, zke.getKeeperExceptionCode(), "Transaction is aborted");
         }
         // segment 1 should not be deleted
-        assertNotNull("LogSegment " + segment1 + " should not be deleted",
-                zkc.get().exists(segment1.getZkPath(), false));
+        assertNotNull(zkc.get().exists(segment1.getZkPath(), false),
+                "LogSegment " + segment1 + " should not be deleted");
         // segment 3 should not be created
-        assertNull("LogSegment " + segment3 + " should be created",
-                zkc.get().exists(segment3.getZkPath(), false));
+        assertNull(zkc.get().exists(segment3.getZkPath(), false), "LogSegment " + segment3 + " should be created");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogSegment() throws Exception {
         LogSegmentMetadata segment = createLogSegment(1L, 99L);
         Transaction<Object> createTxn = lsmStore.transaction();
         lsmStore.createLogSegment(createTxn, segment, null);
         Utils.ioResult(createTxn.execute());
         // the log segment should be created
-        assertNotNull("LogSegment " + segment + " should be created",
-                zkc.get().exists(segment.getZkPath(), false));
+        assertNotNull(zkc.get().exists(segment.getZkPath(), false), "LogSegment " + segment + " should be created");
         LogSegmentMetadata readSegment =
                 Utils.ioResult(lsmStore.getLogSegment(segment.getZkPath()));
-        assertEquals("Log segment should match",
-                segment, readSegment);
+        assertEquals(segment, readSegment, "Log segment should match");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogSegmentNames() throws Exception {
         Transaction<Object> createTxn = lsmStore.transaction();
         List<LogSegmentMetadata> createdSegments = Lists.newArrayListWithExpectedSize(10);
@@ -311,16 +300,14 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             lsmStore.createLogSegment(createTxn, segment, null);
         }
         Utils.ioResult(createTxn.execute());
-        String rootPath = "/" + runtime.getMethodName();
+        String rootPath = "/" + testName;
         List<String> children = zkc.get().getChildren(rootPath, false);
         Collections.sort(children);
-        assertEquals("Should find 10 log segments",
-                10, children.size());
+        assertEquals(10, children.size(), "Should find 10 log segments");
         List<String> logSegmentNames =
                 Utils.ioResult(lsmStore.getLogSegmentNames(rootPath, null)).getValue();
         Collections.sort(logSegmentNames);
-        assertEquals("Should find 10 log segments",
-                10, logSegmentNames.size());
+        assertEquals(10, logSegmentNames.size(), "Should find 10 log segments");
         assertEquals(children, logSegmentNames);
         List<CompletableFuture<LogSegmentMetadata>> getFutures = Lists.newArrayListWithExpectedSize(10);
         for (int i = 0; i < 10; i++) {
@@ -333,7 +320,8 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testRegisterListenerAfterLSMStoreClosed() throws Exception {
         lsmStore.close();
         LogSegmentMetadata segment = createLogSegment(1L);
@@ -347,11 +335,11 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
                 // no-op;
             }
         });
-        assertTrue("No listener is registered",
-                lsmStore.listeners.isEmpty());
+        assertTrue(lsmStore.listeners.isEmpty(), "No listener is registered");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLogSegmentNamesListener() throws Exception {
         int numSegments = 3;
         Transaction<Object> createTxn = lsmStore.transaction();
@@ -360,7 +348,7 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             lsmStore.createLogSegment(createTxn, segment, null);
         }
         Utils.ioResult(createTxn.execute());
-        String rootPath = "/" + runtime.getMethodName();
+        String rootPath = "/" + testName;
         List<String> children = zkc.get().getChildren(rootPath, false);
         Collections.sort(children);
 
@@ -380,17 +368,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         };
         lsmStore.getLogSegmentNames(rootPath, listener);
         assertEquals(1, lsmStore.listeners.size());
-        assertTrue("Should contain listener", lsmStore.listeners.containsKey(rootPath));
-        assertTrue("Should contain listener", lsmStore.listeners.get(rootPath).containsKey(listener));
+        assertTrue(lsmStore.listeners.containsKey(rootPath), "Should contain listener");
+        assertTrue(lsmStore.listeners.get(rootPath).containsKey(listener), "Should contain listener");
         while (numNotifications.get() < 1) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive one segment list update",
-                1, numNotifications.get());
+        assertEquals(1, numNotifications.get(), "Should receive one segment list update");
         List<String> firstSegmentList = segmentLists.get(0);
         Collections.sort(firstSegmentList);
-        assertEquals("List of segments should be same",
-                children, firstSegmentList);
+        assertEquals(children, firstSegmentList, "List of segments should be same");
 
         log.info().attr("numSegments", numSegments).log("Create another segments");
 
@@ -407,17 +393,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         while (numNotifications.get() < 2) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive second segment list update",
-                2, numNotifications.get());
+        assertEquals(2, numNotifications.get(), "Should receive second segment list update");
         List<String> secondSegmentList = segmentLists.get(1);
         Collections.sort(secondSegmentList);
-        assertEquals("List of segments should be updated",
-                2 * numSegments, secondSegmentList.size());
-        assertEquals("List of segments should be updated",
-                newChildren, secondSegmentList);
+        assertEquals(2 * numSegments, secondSegmentList.size(), "List of segments should be updated");
+        assertEquals(newChildren, secondSegmentList, "List of segments should be updated");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLogSegmentNamesListenerOnDeletion() throws Exception {
         int numSegments = 3;
         Transaction<Object> createTxn = lsmStore.transaction();
@@ -426,7 +410,7 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             lsmStore.createLogSegment(createTxn, segment, null);
         }
         Utils.ioResult(createTxn.execute());
-        String rootPath = "/" + runtime.getMethodName();
+        String rootPath = "/" + testName;
         List<String> children = zkc.get().getChildren(rootPath, false);
         Collections.sort(children);
 
@@ -447,17 +431,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         };
         lsmStore.getLogSegmentNames(rootPath, listener);
         assertEquals(1, lsmStore.listeners.size());
-        assertTrue("Should contain listener", lsmStore.listeners.containsKey(rootPath));
-        assertTrue("Should contain listener", lsmStore.listeners.get(rootPath).containsKey(listener));
+        assertTrue(lsmStore.listeners.containsKey(rootPath), "Should contain listener");
+        assertTrue(lsmStore.listeners.get(rootPath).containsKey(listener), "Should contain listener");
         while (numNotifications.get() < 1) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive one segment list update",
-                1, numNotifications.get());
+        assertEquals(1, numNotifications.get(), "Should receive one segment list update");
         List<String> firstSegmentList = segmentLists.get(0);
         Collections.sort(firstSegmentList);
-        assertEquals("List of segments should be same",
-                children, firstSegmentList);
+        assertEquals(children, firstSegmentList, "List of segments should be same");
 
         // delete all log segments, it should trigger segment list updated
         Transaction<Object> deleteTxn = lsmStore.transaction();
@@ -471,25 +453,22 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         while (numNotifications.get() < 2) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive second segment list update",
-                2, numNotifications.get());
+        assertEquals(2, numNotifications.get(), "Should receive second segment list update");
         List<String> secondSegmentList = segmentLists.get(1);
         Collections.sort(secondSegmentList);
-        assertEquals("List of segments should be updated",
-                0, secondSegmentList.size());
-        assertEquals("List of segments should be updated",
-                newChildren, secondSegmentList);
+        assertEquals(0, secondSegmentList.size(), "List of segments should be updated");
+        assertEquals(newChildren, secondSegmentList, "List of segments should be updated");
 
         // delete the root path
         zkc.get().delete(rootPath, -1);
         while (!lsmStore.listeners.isEmpty()) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertTrue("listener should be removed after root path is deleted",
-                lsmStore.listeners.isEmpty());
+        assertTrue(lsmStore.listeners.isEmpty(), "listener should be removed after root path is deleted");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLogSegmentNamesListenerOnSessionExpired() throws Exception {
         int numSegments = 3;
         Transaction<Object> createTxn = lsmStore.transaction();
@@ -498,7 +477,7 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             lsmStore.createLogSegment(createTxn, segment, null);
         }
         Utils.ioResult(createTxn.execute());
-        String rootPath = "/" + runtime.getMethodName();
+        String rootPath = "/" + testName;
         List<String> children = zkc.get().getChildren(rootPath, false);
         Collections.sort(children);
 
@@ -519,17 +498,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         };
         lsmStore.getLogSegmentNames(rootPath, listener);
         assertEquals(1, lsmStore.listeners.size());
-        assertTrue("Should contain listener", lsmStore.listeners.containsKey(rootPath));
-        assertTrue("Should contain listener", lsmStore.listeners.get(rootPath).containsKey(listener));
+        assertTrue(lsmStore.listeners.containsKey(rootPath), "Should contain listener");
+        assertTrue(lsmStore.listeners.get(rootPath).containsKey(listener), "Should contain listener");
         while (numNotifications.get() < 1) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive one segment list update",
-                1, numNotifications.get());
+        assertEquals(1, numNotifications.get(), "Should receive one segment list update");
         List<String> firstSegmentList = segmentLists.get(0);
         Collections.sort(firstSegmentList);
-        assertEquals("List of segments should be same",
-                children, firstSegmentList);
+        assertEquals(children, firstSegmentList, "List of segments should be same");
 
         ZooKeeperClientUtils.expireSession(zkc,
                 BKNamespaceDriver.getZKServersFromDLUri(uri), conf.getZKSessionTimeoutMilliseconds());
@@ -549,17 +526,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         while (numNotifications.get() < 2) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive third segment list update",
-                2, numNotifications.get());
+        assertEquals(2, numNotifications.get(), "Should receive third segment list update");
         List<String> thirdSegmentList = segmentLists.get(1);
         Collections.sort(thirdSegmentList);
-        assertEquals("List of segments should be updated",
-                2 * numSegments, thirdSegmentList.size());
-        assertEquals("List of segments should be updated",
-                newChildren, thirdSegmentList);
+        assertEquals(2 * numSegments, thirdSegmentList.size(), "List of segments should be updated");
+        assertEquals(newChildren, thirdSegmentList, "List of segments should be updated");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLogSegmentNamesListenerOnDeletingLogStream() throws Exception {
         int numSegments = 3;
         Transaction<Object> createTxn = lsmStore.transaction();
@@ -568,7 +543,7 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
             lsmStore.createLogSegment(createTxn, segment, null);
         }
         Utils.ioResult(createTxn.execute());
-        String rootPath = "/" + runtime.getMethodName();
+        String rootPath = "/" + testName;
         List<String> children = zkc.get().getChildren(rootPath, false);
         Collections.sort(children);
 
@@ -590,17 +565,15 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         };
         lsmStore.getLogSegmentNames(rootPath, listener);
         assertEquals(1, lsmStore.listeners.size());
-        assertTrue("Should contain listener", lsmStore.listeners.containsKey(rootPath));
-        assertTrue("Should contain listener", lsmStore.listeners.get(rootPath).containsKey(listener));
+        assertTrue(lsmStore.listeners.containsKey(rootPath), "Should contain listener");
+        assertTrue(lsmStore.listeners.get(rootPath).containsKey(listener), "Should contain listener");
         while (numNotifications.get() < 1) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive one segment list update",
-                1, numNotifications.get());
+        assertEquals(1, numNotifications.get(), "Should receive one segment list update");
         List<String> firstSegmentList = segmentLists.get(0);
         Collections.sort(firstSegmentList);
-        assertEquals("List of segments should be same",
-                children, firstSegmentList);
+        assertEquals(children, firstSegmentList, "List of segments should be same");
 
         // delete all log segments, it should trigger segment list updated
         Transaction<Object> deleteTxn = lsmStore.transaction();
@@ -614,26 +587,23 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         while (numNotifications.get() < 2) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertEquals("Should receive second segment list update",
-                2, numNotifications.get());
+        assertEquals(2, numNotifications.get(), "Should receive second segment list update");
         List<String> secondSegmentList = segmentLists.get(1);
         Collections.sort(secondSegmentList);
-        assertEquals("List of segments should be updated",
-                0, secondSegmentList.size());
-        assertEquals("List of segments should be updated",
-                newChildren, secondSegmentList);
+        assertEquals(0, secondSegmentList.size(), "List of segments should be updated");
+        assertEquals(newChildren, secondSegmentList, "List of segments should be updated");
 
         // delete the root path
         zkc.get().delete(rootPath, -1);
         while (!lsmStore.listeners.isEmpty()) {
             TimeUnit.MILLISECONDS.sleep(10);
         }
-        assertTrue("listener should be removed after root path is deleted",
-                lsmStore.listeners.isEmpty());
+        assertTrue(lsmStore.listeners.isEmpty(), "listener should be removed after root path is deleted");
         deleteLatch.await();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testStoreMaxLogSegmentSequenceNumber() throws Exception {
         Transaction<Object> updateTxn = lsmStore.transaction();
         Versioned<Long> value = new Versioned<Long>(999L, new LongVersion(0));
@@ -660,7 +630,8 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         assertEquals(1, stat.getVersion());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testStoreMaxLogSegmentSequenceNumberBadVersion() throws Exception {
         Transaction<Object> updateTxn = lsmStore.transaction();
         Versioned<Long> value = new Versioned<Long>(999L, new LongVersion(10));
@@ -697,7 +668,8 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         assertEquals(0, data.length);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testStoreMaxLogSegmentSequenceNumberOnNonExistentPath() throws Exception {
         Transaction<Object> updateTxn = lsmStore.transaction();
         Versioned<Long> value = new Versioned<Long>(999L, new LongVersion(10));
@@ -731,7 +703,8 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testStoreMaxTxnId() throws Exception {
         Transaction<Object> updateTxn = lsmStore.transaction();
         Versioned<Long> value = new Versioned<Long>(999L, new LongVersion(0));
@@ -758,7 +731,8 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         assertEquals(1, stat.getVersion());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testStoreMaxTxnIdBadVersion() throws Exception {
         Transaction<Object> updateTxn = lsmStore.transaction();
         Versioned<Long> value = new Versioned<Long>(999L, new LongVersion(10));
@@ -795,7 +769,8 @@ public class TestZKLogSegmentMetadataStore extends TestDistributedLogBase {
         assertEquals(0, data.length);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testStoreMaxTxnIdOnNonExistentPath() throws Exception {
         Transaction<Object> updateTxn = lsmStore.transaction();
         Versioned<Long> value = new Versioned<Long>(999L, new LongVersion(10));

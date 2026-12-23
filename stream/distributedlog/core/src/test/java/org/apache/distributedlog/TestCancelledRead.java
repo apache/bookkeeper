@@ -17,12 +17,12 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.util.concurrent.CompletableFuture;
 import lombok.CustomLog;
 import org.apache.distributedlog.api.LogWriter;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test Cases for RollLogSegments.
@@ -30,7 +30,7 @@ import org.junit.Test;
 @CustomLog
 public class TestCancelledRead extends TestDistributedLogBase {
 
-    @Test(timeout = 600000)
+    @Test
     public void testWritingAndTailing() throws Exception {
         String name = "writing-and-tailing";
         DistributedLogConfiguration conf = new DistributedLogConfiguration()
