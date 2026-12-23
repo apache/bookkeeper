@@ -17,9 +17,9 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.net.URI;
@@ -37,9 +37,8 @@ import org.apache.distributedlog.bk.LedgerAllocatorPool;
 import org.apache.distributedlog.impl.BKNamespaceDriver;
 import org.apache.distributedlog.util.FailpointUtils;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -49,16 +48,15 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestBKLogWriteHandler extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     /**
      * Testcase: when write handler encounters exceptions on starting log segment
      * it should abort the transaction and return the ledger to the pool.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAbortTransactionOnStartLogSegment() throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         ensureURICreated(zkc, uri);
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -100,7 +98,7 @@ public class TestBKLogWriteHandler extends TestDistributedLogBase {
 
     @Test
     public void testLedgerNumber() throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         ensureURICreated(zkc, uri);
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();

@@ -17,13 +17,14 @@
  */
 package org.apache.bookkeeper.tools.cli.commands.bookie;
 
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 
 import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link InitCommand}.
@@ -34,6 +35,7 @@ public class InitCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     public void setup() throws Exception {
         mockServerConfigurationConstruction();
         mockBookKeeperAdminConstruction();

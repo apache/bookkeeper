@@ -20,7 +20,8 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -37,24 +38,20 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test for class {@link LedgersIndexRebuildOp}.
  */
-@RunWith(MockitoJUnitRunner.class)
 public class LedgersIndexRebuildTest {
 
     private final BookieId bookieAddress = BookieId.parse(UUID.randomUUID().toString());
     private ServerConfiguration conf;
     private File tmpDir;
 
-    @Before
+    @BeforeEach
     public void setUp() throws IOException {
         tmpDir = File.createTempFile("bkTest", ".dir");
         tmpDir.delete();
@@ -65,7 +62,7 @@ public class LedgersIndexRebuildTest {
         System.out.println(tmpDir);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws IOException {
         FileUtils.forceDelete(tmpDir);
     }
@@ -100,7 +97,7 @@ public class LedgersIndexRebuildTest {
         shell.setConf(conf);
         int res = shell.run(new String[] { "rebuild-db-ledgers-index", "-v" });
 
-        Assert.assertEquals(0, res);
+        assertEquals(0, res);
 
         // Verify that the ledgers index has the ledgers and that they are fenced
         ledgerStorage = new DbLedgerStorage();

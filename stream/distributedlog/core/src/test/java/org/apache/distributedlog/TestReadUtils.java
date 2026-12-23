@@ -17,9 +17,9 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.util.List;
@@ -31,9 +31,8 @@ import lombok.CustomLog;
 import org.apache.distributedlog.api.AsyncLogWriter;
 import org.apache.distributedlog.logsegment.LogSegmentFilter;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test {@link ReadUtils}.
@@ -41,8 +40,6 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestReadUtils extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     private CompletableFuture<Optional<LogRecordWithDLSN>> getLogRecordNotLessThanTxId(
             BKDistributedLogManager bkdlm, int logsegmentIdx, long transactionId) throws Exception {
@@ -83,35 +80,38 @@ public class TestReadUtils extends TestDistributedLogBase {
         );
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testForwardScanFirstRecord() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0, 5, 1 /* txid */);
 
         DLSN dlsn = new DLSN(1, 0, 0);
         CompletableFuture<LogRecordWithDLSN> futureLogrec = getFirstGreaterThanRecord(bkdlm, 0, dlsn);
         LogRecordWithDLSN logrec = Utils.ioResult(futureLogrec);
-        assertEquals("should be an exact match", dlsn, logrec.getDlsn());
+        assertEquals(dlsn, logrec.getDlsn(), "should be an exact match");
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testForwardScanNotFirstRecord() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0, 5, 1 /* txid */);
 
         DLSN dlsn = new DLSN(1, 1, 0);
         CompletableFuture<LogRecordWithDLSN> futureLogrec = getFirstGreaterThanRecord(bkdlm, 0, dlsn);
         LogRecordWithDLSN logrec = Utils.ioResult(futureLogrec);
-        assertEquals("should be an exact match", dlsn, logrec.getDlsn());
+        assertEquals(dlsn, logrec.getDlsn(), "should be an exact match");
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testForwardScanValidButNonExistentRecord() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0, 5, 1 /* txid */);
 
@@ -122,9 +122,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testForwardScanForRecordAfterLedger() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0, 5 /* user recs */ , 1 /* txid */);
 
@@ -135,9 +136,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testForwardScanForRecordBeforeLedger() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         long txid = 1;
         txid += DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0, 5 /* user recs */ , txid);
@@ -151,9 +153,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testForwardScanControlRecord() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 5 /* control recs */, 5, 1 /* txid */);
 
@@ -164,9 +167,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLastRecordUserRecord() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 5 /* control recs */, 5, 1 /* txid */);
 
@@ -176,9 +180,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLastRecordControlRecord() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
 
         AsyncLogWriter out = bkdlm.startAsyncLogSegmentNonPartitioned();
@@ -196,9 +201,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLastRecordAllControlRecords() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 5 /* control recs */, 0, 1 /* txid */);
 
@@ -208,7 +214,8 @@ public class TestReadUtils extends TestDistributedLogBase {
         bkdlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetEntriesToSearch() throws Exception {
         assertTrue(ReadUtils.getEntriesToSearch(2L, 1L, 10).isEmpty());
         assertEquals(Lists.newArrayList(1L),
@@ -225,7 +232,8 @@ public class TestReadUtils extends TestDistributedLogBase {
                 ReadUtils.getEntriesToSearch(1L, 12L, 10));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetEntriesToSearchByTxnId() throws Exception {
         LogRecordWithDLSN firstRecord =
                 DLMTestUtil.getLogRecordWithDLSNInstance(new DLSN(1L, 0L, 0L), 999L);
@@ -253,9 +261,10 @@ public class TestReadUtils extends TestDistributedLogBase {
                 ReadUtils.getEntriesToSearch(888L, record1, record3, 10));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordNotLessThanTxIdWithGreaterTxId() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0 /* control recs */, 1, 1 /* txid */);
 
@@ -264,9 +273,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         assertFalse(result.isPresent());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordNotLessThanTxIdWithLessTxId() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0 /* control recs */, 1, 999L /* txid */);
 
@@ -278,9 +288,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         assertEquals(0L, result.get().getDlsn().getSlotId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordNotLessThanTxIdOnSmallSegment() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0 /* control recs */, 5, 1L /* txid */);
 
@@ -290,9 +301,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         assertEquals(3L, result.get().getTransactionId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordNotLessThanTxIdOnLargeSegment() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0 /* control recs */, 100, 1L /* txid */);
 
@@ -302,9 +314,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         assertEquals(9L, result.get().getTransactionId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordGreaterThanTxIdOnLargeSegment() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0 /* control recs */, 100, 1L /* txid */, 3L);
 
@@ -314,9 +327,10 @@ public class TestReadUtils extends TestDistributedLogBase {
         assertEquals(25L, result.get().getTransactionId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordGreaterThanTxIdOnSameTxId() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         AsyncLogWriter out = bkdlm.startAsyncLogSegmentNonPartitioned();
         long txid = 1L;
