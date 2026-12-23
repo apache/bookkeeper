@@ -31,9 +31,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test {@link MockExecutorController}.
@@ -46,7 +46,7 @@ public class MockExecutorControllerWithSchedulerTest {
     private ScheduledExecutorService executor;
     private MockExecutorController mockExecutorControl;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.executor = Executors.newSingleThreadScheduledExecutor();
         this.mockExecutor = mock(ScheduledExecutorService.class);
@@ -57,7 +57,7 @@ public class MockExecutorControllerWithSchedulerTest {
             .controlScheduleAtFixedRate(mockExecutor, MAX_SCHEDULES);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != executor) {
             executor.shutdown();

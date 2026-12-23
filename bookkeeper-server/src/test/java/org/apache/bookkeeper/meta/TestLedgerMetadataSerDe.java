@@ -28,8 +28,8 @@ import org.apache.bookkeeper.client.LedgerMetadataBuilder;
 import org.apache.bookkeeper.client.api.DigestType;
 import org.apache.bookkeeper.client.api.LedgerMetadata;
 import org.apache.bookkeeper.net.BookieSocketAddress;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test Ledger Metadata serialization and deserialization.
@@ -69,7 +69,7 @@ public class TestLedgerMetadataSerDe {
         LedgerMetadata md = serDe.parseConfig(Base64.getDecoder().decode(encoded), 59L, Optional.empty());
         String reserialized = Base64.getEncoder().encodeToString(serDe.serialize(md));
 
-        Assert.assertEquals(encoded, reserialized);
+        Assertions.assertEquals(encoded, reserialized);
     }
 
     @Test
@@ -92,19 +92,21 @@ public class TestLedgerMetadataSerDe {
         testDecodeEncode(version3);
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testJunkSerDe() throws Exception {
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
         String junk = "";
-        serDe.parseConfig(junk.getBytes(UTF_8), 59L, Optional.empty());
+        Assertions.assertThrows(IOException.class,
+                () -> serDe.parseConfig(junk.getBytes(UTF_8), 59L, Optional.empty()));
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testJunk2SerDe() throws Exception {
         byte[] randomBytes = new byte[1000];
         new Random().nextBytes(randomBytes);
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
-        serDe.parseConfig(randomBytes, 59L, Optional.empty());
+        Assertions.assertThrows(IOException.class,
+                () -> serDe.parseConfig(randomBytes, 59L, Optional.empty()));
     }
 
     @Test
@@ -134,21 +136,24 @@ public class TestLedgerMetadataSerDe {
         System.arraycopy(lengthVarint, 0, corrupted, header.length, lengthVarint.length);
         // the 8 trailing bytes stay zero, as in a partially written record
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
-        Assert.assertThrows(IOException.class, () -> serDe.parseConfig(corrupted, 59L, Optional.empty()));
+        Assertions.assertThrows(IOException.class,
+                () -> serDe.parseConfig(corrupted, 59L, Optional.empty()));
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testJunkVersionSerDe() throws Exception {
         byte[] junkVersion = "BookieMetadataFormatVersion\tfoobar\nblahblah".getBytes(UTF_8);
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
-        serDe.parseConfig(junkVersion, 59L, Optional.empty());
+        Assertions.assertThrows(IOException.class,
+                () -> serDe.parseConfig(junkVersion, 59L, Optional.empty()));
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testVeryLongVersionSerDe() throws Exception {
         byte[] veryLongVersion = "BookieMetadataFormatVersion\t123456789123456789\nblahblah".getBytes(UTF_8);
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
-        serDe.parseConfig(veryLongVersion, 59L, Optional.empty());
+        Assertions.assertThrows(IOException.class,
+                () -> serDe.parseConfig(veryLongVersion, 59L, Optional.empty()));
     }
 
     @Test
@@ -164,7 +169,7 @@ public class TestLedgerMetadataSerDe {
         byte[] encoded = serDe.serialize(metadata);
 
         LedgerMetadata decoded = serDe.parseConfig(encoded, 59L, Optional.empty());
-        Assert.assertEquals(LedgerMetadataSerDe.METADATA_FORMAT_VERSION_3, decoded.getMetadataFormatVersion());
+        Assertions.assertEquals(LedgerMetadataSerDe.METADATA_FORMAT_VERSION_3, decoded.getMetadataFormatVersion());
     }
 
     @Test
@@ -182,11 +187,11 @@ public class TestLedgerMetadataSerDe {
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
         byte[] serialized = serDe.serialize(lm);
         LedgerMetadata deserialized = serDe.parseConfig(serialized, 59L, Optional.of(654321L));
-        Assert.assertEquals(deserialized.getCtime(), 123456L);
+        Assertions.assertEquals(deserialized.getCtime(), 123456L);
 
         // give it another round
         LedgerMetadata deserialized2 = serDe.parseConfig(serDe.serialize(deserialized), 59L, Optional.of(98765L));
-        Assert.assertEquals(deserialized2.getCtime(), 123456L);
+        Assertions.assertEquals(deserialized2.getCtime(), 123456L);
     }
 
     @Test
@@ -202,10 +207,10 @@ public class TestLedgerMetadataSerDe {
         LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
         byte[] serialized = serDe.serialize(lm);
         LedgerMetadata deserialized = serDe.parseConfig(serialized, 59L, Optional.of(654321L));
-        Assert.assertEquals(654321L, deserialized.getCtime());
+        Assertions.assertEquals(654321L, deserialized.getCtime());
 
         // give it another round
         LedgerMetadata deserialized2 = serDe.parseConfig(serDe.serialize(deserialized), 59L, Optional.of(98765L));
-        Assert.assertEquals(98765L, deserialized2.getCtime());
+        Assertions.assertEquals(98765L, deserialized2.getCtime());
     }
 }

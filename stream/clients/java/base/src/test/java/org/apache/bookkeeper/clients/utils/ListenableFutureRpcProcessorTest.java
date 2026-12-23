@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.clients.utils;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
@@ -41,8 +41,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.clients.impl.channel.StorageServerChannel;
 import org.apache.bookkeeper.clients.impl.container.StorageContainerChannel;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ListenableFutureRpcProcessor}.
@@ -53,7 +53,7 @@ public class ListenableFutureRpcProcessorTest {
     private StorageContainerChannel scChannel;
     private ScheduledExecutorService executor;
 
-    @Before
+    @BeforeEach
     public void setup() {
         executor = Executors.newSingleThreadScheduledExecutor();
         scChannel = mock(StorageContainerChannel.class);
