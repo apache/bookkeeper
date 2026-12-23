@@ -37,7 +37,7 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.tls.SecurityException;
 import org.apache.bookkeeper.util.EventLoopUtil;
-import org.junit.Assert;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 @Slf4j
@@ -138,7 +138,8 @@ public class ClientSocketDisconnectTest extends BookKeeperClusterTestCase {
 
         // Verify: all callback will run in the "BookKeeperClientWorker" thread.
         for (Thread callbackThread : callbackThreadRecorder.records.keySet()) {
-            Assert.assertTrue(callbackThread.getName(), callbackThread.getName().startsWith("BookKeeperClientWorker"));
+            Assertions.assertTrue(callbackThread.getName().startsWith("BookKeeperClientWorker"),
+                    callbackThread.getName());
         }
     }
 }

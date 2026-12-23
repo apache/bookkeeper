@@ -18,10 +18,10 @@
 
 package org.apache.bookkeeper.clients.impl.internal;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -48,7 +48,7 @@ public class TestRootRangeClientDeleteNamespaceRpc extends RootRangeClientImplTe
     protected void doSetup() throws Exception {
         super.doSetup();
 
-        this.colName = testName.getMethodName();
+        this.colName = testName;
     }
 
     @Override

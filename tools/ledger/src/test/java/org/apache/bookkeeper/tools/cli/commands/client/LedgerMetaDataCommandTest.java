@@ -39,8 +39,9 @@ import org.apache.bookkeeper.meta.LedgerMetadataSerDe;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link LedgerMetaDataCommand}.
@@ -57,6 +58,7 @@ public class LedgerMetaDataCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         factory = mock(LedgerManagerFactory.class);
@@ -86,9 +88,9 @@ public class LedgerMetaDataCommandTest extends BookieCommandTestBase {
 
     @Test
     public void testWithDumpToFile() throws IOException {
-        File file = testDir.newFile("testdump");
+        File file = newTempFile("testdump");
         LedgerMetaDataCommand cmd = new LedgerMetaDataCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1", "-d", file.getAbsolutePath() }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1", "-d", file.getAbsolutePath() }));
 
         verify(ledgerManager, times(1)).readLedgerMetadata(anyLong());
         verify(getMockedConstruction(LedgerMetadataSerDe.class).constructed().get(0),
@@ -97,9 +99,9 @@ public class LedgerMetaDataCommandTest extends BookieCommandTestBase {
 
     @Test
     public void testWithRestoreFromFile() throws IOException {
-        File file = testDir.newFile("testrestore");
+        File file = newTempFile("testrestore");
         LedgerMetaDataCommand cmd = new LedgerMetaDataCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1", "-r", file.getAbsolutePath() }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1", "-r", file.getAbsolutePath() }));
 
         verify(getMockedConstruction(LedgerMetadataSerDe.class).constructed().get(0),
                 times(1)).parseConfig(eq(new byte[0]), anyLong(), eq(Optional.empty()));
@@ -109,7 +111,7 @@ public class LedgerMetaDataCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithoutArgs() {
         LedgerMetaDataCommand cmd = new LedgerMetaDataCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1" }));
 
         verify(factory, times(1)).newLedgerManager();
         verify(ledgerManager, times(1)).readLedgerMetadata(anyLong());
@@ -119,9 +121,9 @@ public class LedgerMetaDataCommandTest extends BookieCommandTestBase {
     public void testWithRestoreFromFileWithExistingLedger() throws IOException {
         when(ledgerManager.createLedgerMetadata(anyLong(), any()))
                 .thenReturn(FutureUtils.exception(new BKLedgerExistException()));
-        File file = testDir.newFile("testrestore");
+        File file = newTempFile("testrestore");
         LedgerMetaDataCommand cmd = new LedgerMetaDataCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1", "-u", "-r", file.getAbsolutePath() }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1", "-u", "-r", file.getAbsolutePath() }));
 
         verify(ledgerManager, times(1)).createLedgerMetadata(anyLong(), any(LedgerMetadata.class));
     }

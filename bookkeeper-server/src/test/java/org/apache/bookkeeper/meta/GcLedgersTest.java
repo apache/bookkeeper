@@ -21,12 +21,12 @@
 
 package org.apache.bookkeeper.meta;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
@@ -80,7 +80,7 @@ import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -249,8 +249,8 @@ public class GcLedgersTest extends LedgerManagerTestCase {
             assertTrue(activeLedgers.containsKey(ledger));
         }
         assertTrue(
-                "Wrong ACTIVE_LEDGER_COUNT",
-                garbageCollector.getNumActiveLedgers() == createdLedgers.size());
+                garbageCollector.getNumActiveLedgers() == createdLedgers.size(),
+                "Wrong ACTIVE_LEDGER_COUNT");
     }
 
     @Test
@@ -280,27 +280,27 @@ public class GcLedgersTest extends LedgerManagerTestCase {
             };
 
         garbageCollector.gc(cleaner);
-        assertNull("Should have cleaned nothing", cleaned.poll());
+        assertNull(cleaned.poll(), "Should have cleaned nothing");
         assertTrue(
-                "Wrong ACTIVE_LEDGER_COUNT",
-                garbageCollector.getNumActiveLedgers() == numLedgers);
+                garbageCollector.getNumActiveLedgers() == numLedgers,
+                "Wrong ACTIVE_LEDGER_COUNT");
 
         long last = createdLedgers.last();
         removeLedger(last);
         garbageCollector.gc(cleaner);
-        assertNotNull("Should have cleaned something", cleaned.peek());
-        assertEquals("Should have cleaned last ledger" + last, (long) last, (long) cleaned.poll());
+        assertNotNull(cleaned.peek(), "Should have cleaned something");
+        assertEquals((long) last, (long) cleaned.poll(), "Should have cleaned last ledger" + last);
 
         long first = createdLedgers.first();
         removeLedger(first);
         garbageCollector.gc(cleaner);
-        assertNotNull("Should have cleaned something", cleaned.peek());
-        assertEquals("Should have cleaned first ledger" + first, (long) first, (long) cleaned.poll());
+        assertNotNull(cleaned.peek(), "Should have cleaned something");
+        assertEquals((long) first, (long) cleaned.poll(), "Should have cleaned first ledger" + first);
 
         garbageCollector.gc(cleaner);
         assertTrue(
-                "Wrong ACTIVE_LEDGER_COUNT",
-                garbageCollector.getNumActiveLedgers() == (numLedgers - 2));
+                garbageCollector.getNumActiveLedgers() == (numLedgers - 2),
+                "Wrong ACTIVE_LEDGER_COUNT");
 
     }
 
@@ -334,13 +334,13 @@ public class GcLedgersTest extends LedgerManagerTestCase {
         assertEquals(createdLedgers, scannedLedgers);
 
         garbageCollector.gc(cleaner);
-        assertTrue("Should have cleaned nothing", cleaned.isEmpty());
+        assertTrue(cleaned.isEmpty(), "Should have cleaned nothing");
 
         long first = createdLedgers.first();
         removeLedger(first);
         garbageCollector.gc(cleaner);
-        assertEquals("Should have cleaned something", 1, cleaned.size());
-        assertEquals("Should have cleaned first ledger" + first, (long) first, (long) cleaned.get(0));
+        assertEquals(1, cleaned.size(), "Should have cleaned something");
+        assertEquals((long) first, (long) cleaned.get(0), "Should have cleaned first ledger" + first);
     }
 
 
@@ -387,7 +387,7 @@ public class GcLedgersTest extends LedgerManagerTestCase {
 
         LOG.info("GC operation with rate limit {} took {} ms, theoretical minimum time: {} ms",
                 customRateLimit, duration, minExpectedTime);
-        assertTrue("GC operation should be rate limited", duration >= minExpectedTime * 0.7);
+        assertTrue(duration >= minExpectedTime * 0.7, "GC operation should be rate limited");
     }
 
     /*
@@ -416,7 +416,7 @@ public class GcLedgersTest extends LedgerManagerTestCase {
         validateLedgerRangeIterator(createdLedgers);
 
         garbageCollector.gc(cleaner);
-        assertFalse("Should have cleaned nothing, since no ledger is created", cleanerCalled.get());
+        assertFalse(cleanerCalled.get(), "Should have cleaned nothing, since no ledger is created");
     }
 
     // in this scenario all the created ledgers are in one single ledger range.
@@ -444,14 +444,14 @@ public class GcLedgersTest extends LedgerManagerTestCase {
         validateLedgerRangeIterator(createdLedgers);
 
         garbageCollector.gc(cleaner);
-        assertTrue("Should have cleaned nothing", cleaned.isEmpty());
+        assertTrue(cleaned.isEmpty(), "Should have cleaned nothing");
 
         for (long ledgerId : createdLedgers) {
             removeLedger(ledgerId);
         }
 
         garbageCollector.gc(cleaner);
-        assertEquals("Should have cleaned all the created ledgers", createdLedgers, cleaned);
+        assertEquals(createdLedgers, cleaned, "Should have cleaned all the created ledgers");
     }
 
     /*
@@ -506,7 +506,7 @@ public class GcLedgersTest extends LedgerManagerTestCase {
         validateLedgerRangeIterator(createdLedgers);
 
         garbageCollector.gc(cleaner);
-        assertTrue("Should have cleaned nothing", cleaned.isEmpty());
+        assertTrue(cleaned.isEmpty(), "Should have cleaned nothing");
     }
 
     /*
@@ -555,7 +555,7 @@ public class GcLedgersTest extends LedgerManagerTestCase {
         validateLedgerRangeIterator(createdLedgers);
 
         garbageCollector.gc(cleaner);
-        assertTrue("Should have cleaned nothing", cleaned.isEmpty());
+        assertTrue(cleaned.isEmpty(), "Should have cleaned nothing");
     }
 
     /*
@@ -604,7 +604,7 @@ public class GcLedgersTest extends LedgerManagerTestCase {
         }
 
         garbageCollector.gc(cleaner);
-        assertTrue("Should have cleaned nothing", cleaned.isEmpty());
+        assertTrue(cleaned.isEmpty(), "Should have cleaned nothing");
     }
 
     public void validateLedgerRangeIterator(SortedSet<Long> createdLedgers) throws IOException {
@@ -831,6 +831,6 @@ public class GcLedgersTest extends LedgerManagerTestCase {
         validateLedgerRangeIterator(createdLedgers);
 
         garbageCollector.gc(cleaner);
-        assertEquals("Should have cleaned all ledgers", cleaned.size(), numLedgers);
+        assertEquals(cleaned.size(), numLedgers, "Should have cleaned all ledgers");
     }
 }

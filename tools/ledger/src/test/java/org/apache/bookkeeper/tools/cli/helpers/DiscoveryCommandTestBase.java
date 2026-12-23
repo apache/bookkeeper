@@ -24,7 +24,8 @@ import static org.mockito.Mockito.when;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import org.apache.bookkeeper.discover.RegistrationClient;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
+
 /**
  * A test base for discovery related commands.
  */
@@ -33,7 +34,7 @@ public abstract class DiscoveryCommandTestBase extends ClientCommandTestBase {
     protected RegistrationClient regClient;
     protected ScheduledExecutorService executor;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         super.setup();
 

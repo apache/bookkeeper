@@ -28,8 +28,8 @@ import org.apache.bookkeeper.client.AsyncCallback.AddCallback;
 import org.apache.bookkeeper.client.BookKeeper.DigestType;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -76,12 +76,12 @@ public class TestReadTimeout extends BookKeeperClusterTestCase {
                 }
             }, null);
         Thread.sleep((baseClientConf.getReadTimeout() * 3) * 1000);
-        Assert.assertTrue("Write request did not finish", completed.get());
+        Assertions.assertTrue(completed.get(), "Write request did not finish");
 
         Set<BookieId> afterSet = new HashSet<BookieId>();
         afterSet.addAll(writelh.getLedgerMetadata().getEnsembleAt(numEntries + 1));
         beforeSet.removeAll(afterSet);
-        Assert.assertTrue("Bookie set should not match", beforeSet.size() != 0);
+        Assertions.assertTrue(beforeSet.size() != 0, "Bookie set should not match");
 
     }
 }

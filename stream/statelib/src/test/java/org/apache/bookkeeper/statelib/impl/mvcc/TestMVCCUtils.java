@@ -18,11 +18,11 @@
 
 package org.apache.bookkeeper.statelib.impl.mvcc;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.netty.buffer.ByteBuf;
 import org.apache.bookkeeper.stream.proto.kv.store.Command;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test case for {@link MVCCUtils}.
