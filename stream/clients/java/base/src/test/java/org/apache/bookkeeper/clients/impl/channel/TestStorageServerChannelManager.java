@@ -18,17 +18,17 @@
 
 package org.apache.bookkeeper.clients.impl.channel;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import org.apache.bookkeeper.stream.proto.common.Endpoint;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link StorageServerChannelManager}.
@@ -58,7 +58,7 @@ public class TestStorageServerChannelManager {
             }
         });
 
-    @After
+    @AfterEach
     public void tearDown() {
         channelManager.close();
     }

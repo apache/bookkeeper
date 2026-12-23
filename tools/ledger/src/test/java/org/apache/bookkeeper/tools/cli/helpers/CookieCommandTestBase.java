@@ -19,11 +19,11 @@
 
 package org.apache.bookkeeper.tools.cli.helpers;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import org.apache.bookkeeper.discover.RegistrationManager;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * A test base for testing cookie commands.
@@ -36,41 +36,30 @@ public class CookieCommandTestBase extends CommandTestBase {
     protected RegistrationManager rm;
 
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         this.rm = mock(RegistrationManager.class);
         mockMetadataDriversWithRegistrationManager(rm);
     }
 
     protected void assertBookieIdMissing(String consoleOutput) {
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("No bookie id or more bookie ids is specified")
-        );
+        assertTrue(consoleOutput.contains("No bookie id or more bookie ids is specified"), consoleOutput);
     }
 
     protected void assertInvalidBookieId(String consoleOutput, String bookieId) {
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("Invalid bookie id '" + bookieId + "'"));
+        assertTrue(consoleOutput.contains("Invalid bookie id '" + bookieId + "'"), consoleOutput);
     }
 
     protected void assertOptionMissing(String consoleOutput, String option) {
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("The following option is required: " + option));
+        assertTrue(consoleOutput.contains("The following option is required: " + option), consoleOutput);
     }
 
     protected void assertPrintUsage(String consoleOutput, String usage) {
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("Usage:  " + usage));
+        assertTrue(consoleOutput.contains("Usage:  " + usage), consoleOutput);
     }
 
     protected void assertCookieFileNotExists(String consoleOutput, String cookieFile) {
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("Cookie file '" + cookieFile + "' doesn't exist."));
+        assertTrue(consoleOutput.contains("Cookie file '" + cookieFile + "' doesn't exist."), consoleOutput);
     }
 
 }

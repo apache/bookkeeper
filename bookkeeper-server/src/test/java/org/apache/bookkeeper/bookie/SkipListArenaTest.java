@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.primitives.Ints;
 import java.util.HashMap;
@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import org.apache.bookkeeper.bookie.SkipListArena.MemorySlice;
 import org.apache.bookkeeper.conf.ServerConfiguration;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test the SkipListArena class.
@@ -81,8 +81,7 @@ public class SkipListArenaTest {
                 lastBuffer = alloc.getData();
             }
             assertTrue(expectedOff == alloc.getOffset());
-            assertTrue("Allocation " + alloc + " overruns buffer",
-              alloc.getOffset() + size <= alloc.getData().length);
+            assertTrue(alloc.getOffset() + size <= alloc.getData().length, "Allocation " + alloc + " overruns buffer");
             expectedOff += size;
         }
     }
@@ -91,7 +90,7 @@ public class SkipListArenaTest {
     public void testLargeAllocation() {
         SkipListArena arena = new SkipListArena(cfg);
         MemorySlice alloc = arena.allocateBytes(1024 + 1024);
-        assertNull("2KB allocation shouldn't be satisfied by LAB.", alloc);
+        assertNull(alloc, "2KB allocation shouldn't be satisfied by LAB.");
     }
 
     private class ByteArray {

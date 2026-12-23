@@ -21,12 +21,12 @@
 package org.apache.bookkeeper.bookie;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
@@ -50,9 +50,9 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.SnapshotMap;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test cases for IndexPersistenceMgr.
@@ -64,7 +64,7 @@ public class IndexPersistenceMgrTest {
     LedgerDirsManager ledgerDirsManager;
     LedgerDirsMonitor ledgerMonitor;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         journalDir = File.createTempFile("IndexPersistenceMgr", "Journal");
         journalDir.delete();
@@ -93,7 +93,7 @@ public class IndexPersistenceMgrTest {
         ledgerMonitor.init();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         ledgerMonitor.shutdown();
         FileUtils.deleteDirectory(journalDir);
@@ -145,7 +145,7 @@ public class IndexPersistenceMgrTest {
 
             // get the file info again, state should have been flushed
             fi = indexPersistenceMgr.getFileInfo(lid, masterKey);
-            assertTrue("Fence bit should be persisted", fi.isFenced());
+            assertTrue(fi.isFenced(), "Fence bit should be persisted");
         } finally {
             indexPersistenceMgr.close();
         }
@@ -455,18 +455,18 @@ public class IndexPersistenceMgrTest {
 
         CachedFileInfo fileInfo = indexPersistenceMgr.getFileInfo(ledgerId, masterKey);
         fileInfo.readHeader();
-        assertEquals("ExplicitLac should be null", null, fileInfo.getExplicitLac());
-        assertEquals("Header Version should match with precreated fileinfos headerversion", headerVersion,
-                fileInfo.headerVersion);
-        assertTrue("Masterkey should match with precreated fileinfos masterkey",
-                Arrays.equals(masterKey, fileInfo.masterKey));
+        assertEquals(null, fileInfo.getExplicitLac(), "ExplicitLac should be null");
+        assertEquals(headerVersion, fileInfo.headerVersion,
+                "Header Version should match with precreated fileinfos headerversion");
+        assertTrue(Arrays.equals(masterKey, fileInfo.masterKey),
+                "Masterkey should match with precreated fileinfos masterkey");
         long explicitLac = 22;
         ByteBuf explicitLacByteBuf = digestManager.computeDigestAndPackageForSendingLac(explicitLac).getBuffer(0);
         explicitLacByteBuf.markReaderIndex();
         indexPersistenceMgr.setExplicitLac(ledgerId, explicitLacByteBuf);
         explicitLacByteBuf.resetReaderIndex();
-        assertEquals("explicitLac ByteBuf contents should match", 0,
-                ByteBufUtil.compare(explicitLacByteBuf, indexPersistenceMgr.getExplicitLac(ledgerId)));
+        assertEquals(0, ByteBufUtil.compare(explicitLacByteBuf, indexPersistenceMgr.getExplicitLac(ledgerId)),
+                "explicitLac ByteBuf contents should match");
         /*
          * release fileInfo until it is marked dead and closed, so that
          * contents of it are persisted.
@@ -480,17 +480,17 @@ public class IndexPersistenceMgrTest {
          */
         fileInfo = indexPersistenceMgr.getFileInfo(ledgerId, masterKey);
         fileInfo.readHeader();
-        assertEquals("Header Version should match with precreated fileinfos headerversion even after reopening",
-                headerVersion, fileInfo.headerVersion);
-        assertTrue("Masterkey should match with precreated fileinfos masterkey",
-                Arrays.equals(masterKey, fileInfo.masterKey));
+        assertEquals(headerVersion, fileInfo.headerVersion,
+                "Header Version should match with precreated fileinfos headerversion even after reopening");
+        assertTrue(Arrays.equals(masterKey, fileInfo.masterKey),
+                "Masterkey should match with precreated fileinfos masterkey");
         if (headerVersion == FileInfo.V0) {
-            assertEquals("Since it is V0 Header, explicitLac will not be persisted and should be null after reopening",
-                    null, indexPersistenceMgr.getExplicitLac(ledgerId));
+            assertEquals(null, indexPersistenceMgr.getExplicitLac(ledgerId),
+                    "Since it is V0 Header, explicitLac will not be persisted and should be null after reopening");
         } else {
             explicitLacByteBuf.resetReaderIndex();
-            assertEquals("Since it is V1 Header, explicitLac will be persisted and should not be null after reopening",
-                    0, ByteBufUtil.compare(explicitLacByteBuf, indexPersistenceMgr.getExplicitLac(ledgerId)));
+            assertEquals(0, ByteBufUtil.compare(explicitLacByteBuf, indexPersistenceMgr.getExplicitLac(ledgerId)),
+                    "Since it is V1 Header, explicitLac will be persisted and should not be null after reopening");
         }
     }
 

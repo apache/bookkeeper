@@ -18,8 +18,8 @@
 
 package org.apache.bookkeeper.tests.integration;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.dockerjava.api.DockerClient;
 import java.util.HashSet;
@@ -27,20 +27,20 @@ import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils;
 import org.apache.bookkeeper.tests.integration.utils.DockerUtils;
-import org.jboss.arquillian.junit.Arquillian;
+import org.jboss.arquillian.junit5.ArquillianExtension;
 import org.jboss.arquillian.test.api.ArquillianResource;
-import org.junit.Before;
-import org.junit.FixMethodOrder;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.MethodSorters;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Test `bin/dlog`.
  */
 @Slf4j
-@RunWith(Arquillian.class)
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@ExtendWith(ArquillianExtension.class)
+@TestMethodOrder(MethodOrderer.MethodName.class)
 public class TestDlogCLI {
 
     private static final String DLOG_STREAM_PREFIX = "stream-";
@@ -53,7 +53,7 @@ public class TestDlogCLI {
     private String dlogCLI;
     private String dlogUri;
 
-    @Before
+    @BeforeEach
     public void setup() {
         dlogCLI = "/opt/bookkeeper/" + currentVersion + "/bin/dlog";
         dlogUri = "distributedlog://" + BookKeeperClusterUtils.zookeeperConnectString(docker) + "/distributedlog";

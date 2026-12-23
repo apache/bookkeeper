@@ -45,8 +45,9 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ConvertToInterleavedStorageCommand}.
@@ -61,6 +62,7 @@ public class ConvertToInterleavedStorageCommandTest extends BookieCommandTestBas
         super(3, 3);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -100,14 +102,14 @@ public class ConvertToInterleavedStorageCommandTest extends BookieCommandTestBas
 
     private List<File> getFileList() {
         List<File> files = new LinkedList<>();
-        files.add(testDir.getRoot());
+        files.add(getTestDirRoot());
         return files;
     }
 
     private void createTmpFile() {
         try {
-            testDir.newFile("ledgers");
-            testDir.newFile("locations");
+            newTempFile("ledgers");
+            newTempFile("locations");
         } catch (IOException e) {
             throw new UncheckedExecutionException(e.getMessage(), e);
         }
@@ -116,7 +118,7 @@ public class ConvertToInterleavedStorageCommandTest extends BookieCommandTestBas
     @Test
     public void testConvertToInterleavedStorageCommand() {
         ConvertToInterleavedStorageCommand cmd = new ConvertToInterleavedStorageCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
 
         try {
             final DbLedgerStorage dbStorage = getMockedConstruction(DbLedgerStorage.class).constructed().get(0);
