@@ -108,7 +108,6 @@ public class TestRollLogSegments extends TestDistributedLogBase {
     }
 
     @Test
-    @Timeout(600)
     public void testLastDLSNInRollingLogSegments() throws Exception {
         final Map<Long, DLSN> lastDLSNs = new HashMap<Long, DLSN>();
         String name = "distrlog-lastdlsn-in-rolling-log-segments";

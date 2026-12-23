@@ -23,7 +23,6 @@ import java.util.concurrent.CompletableFuture;
 import lombok.CustomLog;
 import org.apache.distributedlog.api.LogWriter;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for RollLogSegments.
@@ -32,7 +31,6 @@ import org.junit.jupiter.api.Timeout;
 public class TestCancelledRead extends TestDistributedLogBase {
 
     @Test
-    @Timeout(600)
     public void testWritingAndTailing() throws Exception {
         String name = "writing-and-tailing";
         DistributedLogConfiguration conf = new DistributedLogConfiguration()

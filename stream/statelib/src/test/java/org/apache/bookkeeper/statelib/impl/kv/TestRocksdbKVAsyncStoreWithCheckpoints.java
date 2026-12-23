@@ -39,6 +39,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import lombok.CustomLog;
 import org.apache.bookkeeper.common.coder.ByteArrayCoder;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
@@ -132,7 +133,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         store = new RocksdbKVAsyncStore<>(
             () -> new RocksdbKVStore<>(),
             () -> namespace);
-        FutureUtils.result(store.init(initSpec(testName)));
+        FutureUtils.result(store.init(initSpec(testName)), 120, TimeUnit.SECONDS);
     }
 
     private StateStoreSpec initSpec(String streamName) {
@@ -241,7 +242,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         store = new RocksdbKVAsyncStore<>(
             () -> new RocksdbKVStore<>(),
             () -> namespace);
-        FutureUtils.result(store.init(initSpec(testName)));
+        FutureUtils.result(store.init(initSpec(testName)), 120, TimeUnit.SECONDS);
 
         assertTrue(Files.exists(
             Paths.get(localDir.getAbsolutePath())));
@@ -276,7 +277,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         store = new RocksdbKVAsyncStore<>(
             () -> new RocksdbKVStore<>(),
             () -> namespace);
-        FutureUtils.result(store.init(initSpec(testName)));
+        FutureUtils.result(store.init(initSpec(testName)), 120, TimeUnit.SECONDS);
 
         assertTrue(Files.exists(
             Paths.get(localDir.getAbsolutePath())));

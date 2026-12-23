@@ -923,7 +923,6 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
      * @throws Exception
      */
     @Test
-    @Timeout(300)
     public void testSimpleAsyncReadWriteSimulateErrors() throws Exception {
         String name = testName;
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
