@@ -115,12 +115,16 @@ class EntryLoggerAllocator {
                     try {
                         bc = preallocation.get();
                     } catch (ExecutionException ee) {
+                        // the failed preallocation is reported once; drop it so that the next call
+                        // allocates a new entry log instead of rethrowing the same failure
+                        preallocation = null;
                         if (ee.getCause() instanceof IOException) {
                             throw (IOException) (ee.getCause());
                         } else {
                             throw new IOException("Error to execute entry log allocation.", ee);
                         }
                     } catch (CancellationException ce) {
+                        preallocation = null;
                         throw new IOException("Task to allocate a new entry log is cancelled.", ce);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
