@@ -141,15 +141,29 @@ public class SortedLedgerStorage
     public void shutdown() throws InterruptedException {
         // Wait for any jobs currently scheduled to be completed and then shut down.
         scheduler.shutdown();
-        if (!scheduler.awaitTermination(3, TimeUnit.SECONDS)) {
+        boolean interrupted = false;
+        try {
+            if (!scheduler.awaitTermination(3, TimeUnit.SECONDS)) {
+                scheduler.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            // Stop waiting, but still release the resources below.
             scheduler.shutdownNow();
+            interrupted = true;
         }
         try {
             memTable.close();
         } catch (Exception e) {
             log.error().exception(e).log("Error while closing the memtable");
         }
-        interleavedLedgerStorage.shutdown();
+        try {
+            interleavedLedgerStorage.shutdown();
+        } finally {
+            if (interrupted) {
+                log.warn("Interrupted while waiting for the scheduler to terminate");
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     @Override
