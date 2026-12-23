@@ -31,6 +31,7 @@ import java.util.List;
 import lombok.Cleanup;
 import lombok.CustomLog;
 import org.apache.bookkeeper.api.kv.op.CompareResult;
+import org.apache.bookkeeper.api.kv.op.DeleteOp;
 import org.apache.bookkeeper.api.kv.op.OpType;
 import org.apache.bookkeeper.api.kv.op.RangeOp;
 import org.apache.bookkeeper.api.kv.op.TxnOp;
@@ -52,6 +53,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.rocksdb.RocksDBException;
 
 /**
  * Unit test of {@link MVCCStoreImpl}.
@@ -59,9 +61,27 @@ import org.junit.jupiter.api.TestInfo;
 @CustomLog
 public class TestMVCCStoreImpl {
 
+    private static class TestStore extends MVCCStoreImpl<String, String> {
+        void enableTtl() {
+            // Exercise MVCC expiration without RocksDB compacting away expired records.
+            ttlSeconds = 3600;
+        }
+
+        void setExpireTime(String key, long expireTime) throws RocksDBException {
+            byte[] rawKey = keyCoder.encode(key);
+            MVCCRecord record = MVCCRecordCoder.of().decode(db.get(dataCfHandle, rawKey));
+            try {
+                record.setExpireTime(expireTime);
+                db.put(dataCfHandle, rawKey, MVCCRecordCoder.of().encode(record));
+            } finally {
+                record.recycle();
+            }
+        }
+    }
+
     private File tempDir;
     private StateStoreSpec spec;
-    private MVCCStoreImpl<String, String> store;
+    private TestStore store;
 
     @BeforeEach
     public void setUp(TestInfo testInfo) throws IOException {
@@ -74,7 +94,7 @@ public class TestMVCCStoreImpl {
             .localStateStoreDir(tempDir)
             .stream(methodName)
             .build();
-        store = new MVCCStoreImpl<>();
+        store = new TestStore();
     }
 
     @AfterEach
@@ -103,6 +123,72 @@ public class TestMVCCStoreImpl {
         store.init(spec);
         store.put("key", "value", 1L);
         assertEquals("value", store.get("key"));
+    }
+
+    @Test
+    public void testGetWithTtl() throws Exception {
+        store.init(spec);
+        store.enableTtl();
+        store.put("key", "value", 1L);
+        assertEquals("value", store.get("key"));
+
+        store.setExpireTime("key", 1L);
+        assertNull(store.get("key"));
+    }
+
+    @Test
+    public void testIncrementWithTtl() throws Exception {
+        store.init(spec);
+        store.enableTtl();
+        store.increment("key", 100L, 1L);
+        store.increment("key", 100L, 2L);
+        assertEquals(200L, store.getNumber("key"));
+
+        // An expired counter starts again from zero.
+        store.setExpireTime("key", 1L);
+        store.increment("key", 100L, 3L);
+        assertEquals(100L, store.getNumber("key"));
+    }
+
+    @Test
+    public void testDeleteWithTtl() throws Exception {
+        store.init(spec);
+        store.enableTtl();
+        store.put("live", "value", 1L);
+        store.put("expired", "value", 1L);
+        store.setExpireTime("expired", 1L);
+
+        assertEquals(1L, deleteAndCount("live", 2L));
+        assertEquals(0L, deleteAndCount("expired", 2L));
+    }
+
+    private long deleteAndCount(String key, long revision) {
+        // Request the previous value so that the delete reads the record.
+        @Cleanup DeleteOp<String, String> op = store.getOpFactory().newDelete(
+            key,
+            store.getOpFactory().optionFactory().newDeleteOption()
+                .prevKv(true)
+                .build());
+        @Cleanup DeleteResult<String, String> result = store.delete(revision, op);
+        assertEquals(Code.OK, result.code());
+        assertEquals(result.numDeleted(), result.prevKvs().size());
+        return result.numDeleted();
+    }
+
+    @Test
+    public void testReadLegacyRecordWithoutTtl() throws Exception {
+        store.init(spec);
+        store.put("key", "value", 1L);
+
+        // Older writers stored the write time even when TTL was disabled.
+        store.setExpireTime("key", 1L);
+
+        assertEquals("value", store.get("key"));
+        try (KVIterator<String, String> iter = store.range("key", "key")) {
+            assertTrue(iter.hasNext());
+            assertEquals("value", iter.next().value());
+            assertFalse(iter.hasNext());
+        }
     }
 
     @Test
