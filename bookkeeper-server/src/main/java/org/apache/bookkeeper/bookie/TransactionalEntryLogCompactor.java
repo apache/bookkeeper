@@ -262,6 +262,8 @@ public class TransactionalEntryLogCompactor extends AbstractLogCompactor {
                 return true;
             } catch (IOException ioe) {
                 log.warn().exception(ioe).log("Error marking compaction as done");
+                // the compaction log and the collected offsets must not be picked up by the next compaction
+                abort();
                 return false;
             } finally {
                 compactingLogWriteDone();

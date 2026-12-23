@@ -43,8 +43,10 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.apache.bookkeeper.bookie.DefaultEntryLogger;
 import org.apache.bookkeeper.bookie.EntryLocation;
 import org.apache.bookkeeper.bookie.EntryLogMetadata;
 import org.apache.bookkeeper.bookie.MockLedgerStorage;
@@ -346,6 +348,46 @@ public class TestTransactionalEntryLogCompactor {
     }
 
     @Test
+    public void testCompactAgainAfterMarkCompactedFail() throws Exception {
+        File ledgerDir = tmpDirs.createNew("compactMarkCompactedFail", "ledgers");
+        File curDir = new File(ledgerDir, "current");
+        curDir.mkdirs();
+
+        long logId = writeLogData(ledgerDir);
+        MockLedgerStorage ledgerStorage = new MockLedgerStorage();
+        try (EntryLogger entryLogger = newLegacyEntryLoggerFailFirstMarkCompacted(ledgerDir)) {
+            TransactionalEntryLogCompactor compactor = new TransactionalEntryLogCompactor(
+                    new ServerConfiguration(),
+                    entryLogger,
+                    ledgerStorage,
+                    (removedLogId) -> {});
+            EntryLogMetadata meta = entryLogger.getEntryLogMetadata(logId);
+            meta.removeLedgerIf((ledgerId) -> ledgerId == deadLedger);
+
+            assertThat(compactor.compact(meta), equalTo(false));
+            assertThat(ledgerStorage.getUpdatedLocations(), hasSize(0));
+            assertThat(entryLogger.logExists(logId), equalTo(true));
+
+            assertThat(compactor.compact(meta), equalTo(true));
+
+            // only the location written by the second compaction reaches the index
+            assertThat(ledgerStorage.getUpdatedLocations(), hasSize(1));
+            EntryLocation loc = ledgerStorage.getUpdatedLocations().get(0);
+            long compactedLogId = logIdFromLocation(loc.getLocation());
+            assertThat(compactedLogId, not(equalTo(logId)));
+            assertThat(loc.getLedger(), equalTo(liveLedger));
+            assertThat(loc.getEntry(), equalTo(2L));
+
+            ByteBuf bb = entryLogger.readEntry(loc.getLedger(), loc.getEntry(), loc.getLocation());
+            assertEntryEquals(bb, makeEntry(liveLedger, 2L, 1000, (byte) 0xfa));
+
+            // neither compaction leaves its files behind
+            assertThat(compactingFiles(curDir), empty());
+            assertThat(compactedFiles(curDir), empty());
+        }
+    }
+
+    @Test
     public void testIndexFail() throws Exception {
         File ledgerDir = tmpDirs.createNew("compactScanFail", "ledgers");
         File curDir = new File(ledgerDir, "current");
@@ -528,6 +570,26 @@ public class TestTransactionalEntryLogCompactor {
                         @Override
                         public void abort() {}
                     });
+    }
+
+    private static EntryLogger newLegacyEntryLoggerFailFirstMarkCompacted(File ledgerDir) throws Exception {
+        AtomicBoolean failed = new AtomicBoolean(false);
+        return new DefaultEntryLogger(
+                new ServerConfiguration(), newDirsManager(ledgerDir), null,
+                NullStatsLogger.INSTANCE, ByteBufAllocator.DEFAULT) {
+            @Override
+            public CompactionEntryLog newCompactionLog(long logToCompact) throws IOException {
+                return new CompactionEntryLogProxy(super.newCompactionLog(logToCompact)) {
+                    @Override
+                    public void markCompacted() throws IOException {
+                        if (failed.compareAndSet(false, true)) {
+                            throw new IOException("No compact");
+                        }
+                        super.markCompacted();
+                    }
+                };
+            }
+        };
     }
 
     private static DirectEntryLogger newDirectEntryLoggerCompactionOverride(
