@@ -52,6 +52,13 @@ public abstract class ZKMetadataDriverTestBase {
         conf.setMetadataServiceUri(metadataServiceUri);
 
         this.mockZkBuilder = mock(ZooKeeperClient.Builder.class);
+        this.mockZkc = mock(ZooKeeperClient.class);
+
+        zooKeeperClientMockedStatic = Mockito.mockStatic(ZooKeeperClient.class);
+        zooKeeperClientMockedStatic.when(() -> ZooKeeperClient.newBuilder()).thenReturn(mockZkBuilder);
+    }
+
+    protected void setupZkClientBuilder() throws Exception {
         when(mockZkBuilder.connectString(eq("127.0.0.1"))).thenReturn(mockZkBuilder);
         when(mockZkBuilder.sessionTimeoutMs(anyInt())).thenReturn(mockZkBuilder);
         when(mockZkBuilder.operationRetryPolicy(any(RetryPolicy.class)))
@@ -60,14 +67,10 @@ public abstract class ZKMetadataDriverTestBase {
         when(mockZkBuilder.watchers(any())).thenReturn(mockZkBuilder);
         when(mockZkBuilder.statsLogger(any(StatsLogger.class))).thenReturn(mockZkBuilder);
 
-        this.mockZkc = mock(ZooKeeperClient.class);
         when(mockZkc.exists(anyString(), eq(false)))
             .thenReturn(null);
 
         when(mockZkBuilder.build()).thenReturn(mockZkc);
-
-        zooKeeperClientMockedStatic = Mockito.mockStatic(ZooKeeperClient.class);
-        zooKeeperClientMockedStatic.when(() -> ZooKeeperClient.newBuilder()).thenReturn(mockZkBuilder);
     }
 
     public void teardown() {

@@ -20,11 +20,12 @@
  */
 package org.apache.bookkeeper.net;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.UUID;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for BookieId class.
@@ -52,20 +53,20 @@ public class BookieIdTest {
         assertEquals(BookieId.parse("test").hashCode(), BookieId.parse("test").hashCode());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testValidate1() {
-        BookieId.parse("non valid");
+        assertThrows(IllegalArgumentException.class, () -> BookieId.parse("non valid"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testValidate2() {
-        BookieId.parse("non$valid");
+        assertThrows(IllegalArgumentException.class, () -> BookieId.parse("non$valid"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testValidateReservedWord() {
         // 'readonly' is a reserved word for the ZK based implementation
-        BookieId.parse("readonly");
+        assertThrows(IllegalArgumentException.class, () -> BookieId.parse("readonly"));
     }
 
     @Test

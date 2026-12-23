@@ -18,9 +18,9 @@
 package org.apache.distributedlog.io;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.PooledByteBufAllocator;
@@ -29,41 +29,48 @@ import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link CompressionCodec}.
  */
 public class TestCompressionCodec {
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testUnknownCompressionCodec() throws Exception {
         assertEquals(
                 CompressionCodec.Type.UNKNOWN,
                 CompressionUtils.stringToType("unknown"));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testIdentityCompressionCodec() throws Exception {
         testCompressionCodec(CompressionUtils.getCompressionCodec(CompressionCodec.Type.NONE));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testLZ4CompressionCodec() throws Exception {
         testCompressionCodec(CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testIdentityCompressionCodec2() throws Exception {
         testCompressionCodec2(CompressionUtils.getCompressionCodec(CompressionCodec.Type.NONE));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testLZ4CompressionCodec2() throws Exception {
         testCompressionCodec2(CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testLZ4DecompressFailsWhenDecodedLengthDiffersFromDeclaredSize() throws Exception {
         CompressionCodec codec = CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4);
         // {0x10, 'a'} is a valid lz4 block that decodes to exactly one byte ('a')
@@ -75,7 +82,8 @@ public class TestCompressionCodec {
         }
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testLZ4DecompressReleasesOutputBufferOnMalformedData() throws Exception {
         CompressionCodec codec = CompressionUtils.getCompressionCodec(CompressionCodec.Type.LZ4);
         // a run of 0xFF bytes makes the decoder fail after the output buffer is allocated. The declared size is
@@ -98,12 +106,11 @@ public class TestCompressionCodec {
         ByteBuf buf = Unpooled.wrappedBuffer(data);
         ByteBuf compressedBuf = codec.compress(buf, 0);
         ByteBuf decompressedBuf = codec.decompress(compressedBuf, data.length);
-        assertEquals("The length of decompressed buf should be same as the original buffer",
-                data.length, decompressedBuf.readableBytes());
+        assertEquals(data.length, decompressedBuf.readableBytes(),
+                "The length of decompressed buf should be same as the original buffer");
         byte[] decompressedData = new byte[data.length];
         decompressedBuf.readBytes(decompressedData);
-        assertArrayEquals("The decompressed bytes should be same as the original bytes",
-                data, decompressedData);
+        assertArrayEquals(data, decompressedData, "The decompressed bytes should be same as the original bytes");
         ReferenceCountUtil.release(buf);
         ReferenceCountUtil.release(compressedBuf);
         ReferenceCountUtil.release(decompressedBuf);

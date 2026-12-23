@@ -18,42 +18,43 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import org.apache.bookkeeper.bookie.BookieException.Code;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Test a single bookie at readonly mode.
  */
 public class SingleBookieInitializationTest {
 
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
+    @TempDir
+    public Path testDir;
 
     private File journalDir;
     private File ledgerDir;
     private ServerConfiguration conf;
     private Bookie bookie;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
-        this.journalDir = testDir.newFolder("journal");
-        this.ledgerDir = testDir.newFolder("ledgers");
+        this.journalDir = Files.createDirectory(testDir.resolve("journal")).toFile();
+        this.ledgerDir = Files.createDirectory(testDir.resolve("ledgers")).toFile();
 
         this.conf = TestBKConfiguration.newServerConfiguration();
         this.conf.setJournalDirsName(new String[] { journalDir.getAbsolutePath() });
@@ -61,7 +62,7 @@ public class SingleBookieInitializationTest {
         this.conf.setMetadataServiceUri(null);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != this.bookie) {
             this.bookie.shutdown();

@@ -25,7 +25,7 @@ import static org.apache.bookkeeper.bookie.BookKeeperServerStats.BOOKIE_SCOPE;
 import static org.apache.bookkeeper.bookie.BookKeeperServerStats.LD_INDEX_SCOPE;
 import static org.apache.bookkeeper.bookie.BookKeeperServerStats.LD_LEDGER_SCOPE;
 import static org.apache.bookkeeper.util.BookKeeperConstants.AVAILABLE_NODE;
-import static org.junit.Assert.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.google.common.base.Stopwatch;
 import java.io.File;
@@ -83,19 +83,14 @@ import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.PortManager;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.InvocationInterceptor;
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext;
-import org.junit.rules.TestName;
-import org.junit.rules.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -106,12 +101,6 @@ import org.slf4j.LoggerFactory;
 public abstract class BookKeeperClusterTestCase {
 
     static final Logger LOG = LoggerFactory.getLogger(BookKeeperClusterTestCase.class);
-
-    @Rule
-    public final TestName runtime = new TestName();
-
-    @Rule
-    public final Timeout globalTimeout;
 
     private final int testTimeoutSecs;
 
@@ -162,7 +151,6 @@ public abstract class BookKeeperClusterTestCase {
     public BookKeeperClusterTestCase(int numBookies, int numOfZKNodes, int testTimeoutSecs) {
         this.numBookies = numBookies;
         this.testTimeoutSecs = testTimeoutSecs;
-        this.globalTimeout = Timeout.seconds(testTimeoutSecs);
         if (numOfZKNodes == 1) {
             zkUtil = new ZooKeeperUtil();
         } else {
@@ -174,20 +162,9 @@ public abstract class BookKeeperClusterTestCase {
         }
     }
 
-    @Before
     @BeforeEach
     public void setUp() throws Exception {
         setUp("/ledgers");
-    }
-
-    @Before
-    public void setTestNameJunit4() {
-        testName = runtime.getMethodName();
-    }
-
-    @BeforeEach
-    void setTestNameJunit5(TestInfo testInfo) {
-        testName = testInfo.getDisplayName();
     }
 
     protected void setUp(String ledgersRootPath) throws Exception {
@@ -215,7 +192,6 @@ public abstract class BookKeeperClusterTestCase {
         return zkUtil.getMetadataServiceUri(ledgersRootPath);
     }
 
-    @After
     @AfterEach
     public void tearDown() throws Exception {
         boolean failed = false;
@@ -223,7 +199,7 @@ public abstract class BookKeeperClusterTestCase {
             LOG.error("Got async exception: ", e);
             failed = true;
         }
-        assertFalse("Async failure", failed);
+        assertFalse(failed, "Async failure");
         Stopwatch sw = Stopwatch.createStarted();
         LOG.info("TearDown");
         Exception tearDownException = null;
@@ -254,17 +230,25 @@ public abstract class BookKeeperClusterTestCase {
         }
     }
 
-    @After
     @AfterEach
     public void clearMetricsThreadRegistry() throws Exception {
         ThreadRegistry.clear();
     }
 
     /**
-     * Applies the per-test timeout given by the {@code testTimeoutSecs} constructor argument to tests
-     * running on the JUnit 5 engine, which ignores the JUnit 4 {@link Timeout} rule.
+     * Populates {@code testName} before {@code @BeforeEach} methods run and applies the per-test
+     * timeout given by the {@code testTimeoutSecs} constructor argument.
      */
-    static final class TestTimeoutExtension implements InvocationInterceptor {
+    static final class TestTimeoutExtension implements InvocationInterceptor, BeforeEachCallback {
+
+        @Override
+        public void beforeEach(ExtensionContext extensionContext) {
+            BookKeeperClusterTestCase testCase =
+                    (BookKeeperClusterTestCase) extensionContext.getRequiredTestInstance();
+            testCase.testName = extensionContext.getTestMethod()
+                    .map(Method::getName)
+                    .orElse(extensionContext.getDisplayName());
+        }
 
         @Override
         public void interceptTestMethod(Invocation<Void> invocation,

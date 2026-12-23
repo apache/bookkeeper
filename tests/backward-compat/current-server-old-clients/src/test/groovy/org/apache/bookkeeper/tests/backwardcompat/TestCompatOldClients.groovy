@@ -21,14 +21,14 @@ import com.github.dockerjava.api.DockerClient
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
 import org.apache.bookkeeper.tests.integration.utils.ThreadReaper
-import org.jboss.arquillian.junit.Arquillian
+import org.jboss.arquillian.junit5.ArquillianExtension
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 
-@RunWith(Arquillian.class)
+@ExtendWith(ArquillianExtension.class)
 class TestCompatOldClients {
     private static byte[] PASSWD = "foobar".getBytes()
 
@@ -37,15 +37,15 @@ class TestCompatOldClients {
 
     private String currentVersion = BookKeeperClusterUtils.CURRENT_VERSION
 
-    @Before
+    @BeforeEach
     public void before() throws Exception {
-        Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
+        Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
         // First test to run, formats metadata and bookies
         if (BookKeeperClusterUtils.metadataFormatIfNeeded(docker, currentVersion)) {
             BookKeeperClusterUtils.formatAllBookies(docker, currentVersion)
         }
         // If already started, this has no effect
-        Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
+        Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
     }
 
     private void testReads(String writeVersion, String readerVersion) throws Exception {
@@ -69,11 +69,11 @@ class TestCompatOldClients {
             def ledger1 = readBK.openLedger(ledger0.getId(), readCL.digestType("CRC32"), PASSWD)
 
             def entries = ledger1.readEntries(0, ledger1.getLastAddConfirmed())
-            Assert.assertEquals(numEntries, ledger1.getLastAddConfirmed() + 1 /* counts from 0 */)
+            Assertions.assertEquals(numEntries, ledger1.getLastAddConfirmed() + 1 /* counts from 0 */)
             int j = 0
             while (entries.hasMoreElements()) {
                 def e = entries.nextElement()
-                Assert.assertEquals(new String(e.getEntry()), "foobar"+ j)
+                Assertions.assertEquals(new String(e.getEntry()), "foobar"+ j)
                 j++
             }
             ledger1.close()
@@ -105,13 +105,13 @@ class TestCompatOldClients {
             try {
                 def ledger1 = readBK.openLedger(ledger0.getId(), readCL.digestType("CRC32"), PASSWD)
                 if (expectFail) {
-                    Assert.fail("For older versions Openledger call is expected to fail with ZKException, writerVersion: " + writeVersion + ", readerVersion: " + readerVersion)
+                    Assertions.fail("For older versions Openledger call is expected to fail with ZKException, writerVersion: " + writeVersion + ", readerVersion: " + readerVersion)
                 }
             } catch (Exception exc) {
                 if (!expectFail) {
-                    Assert.fail("For older versions Openledger call is expected to work, writerVersion: " + writeVersion + ", readerVersion: " + readerVersion)
+                    Assertions.fail("For older versions Openledger call is expected to work, writerVersion: " + writeVersion + ", readerVersion: " + readerVersion)
                 }
-                Assert.assertEquals(exc.getClass().getName(),
+                Assertions.assertEquals(exc.getClass().getName(),
                                 "org.apache.bookkeeper.client.BKException\$ZKException")
             }
         } finally {

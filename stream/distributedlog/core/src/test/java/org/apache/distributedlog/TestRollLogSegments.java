@@ -18,9 +18,9 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.List;
@@ -38,7 +38,8 @@ import org.apache.distributedlog.feature.CoreFeatureKeys;
 import org.apache.distributedlog.impl.logsegment.BKLogSegmentEntryReader;
 import org.apache.distributedlog.util.FailpointUtils;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for RollLogSegments.
@@ -56,7 +57,8 @@ public class TestRollLogSegments extends TestDistributedLogBase {
         assertEquals(1, numInprogress);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDisableRollingLogSegments() throws Exception {
         String name = "distrlog-disable-rolling-log-segments";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -105,7 +107,7 @@ public class TestRollLogSegments extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 600000)
+    @Test
     public void testLastDLSNInRollingLogSegments() throws Exception {
         final Map<Long, DLSN> lastDLSNs = new HashMap<Long, DLSN>();
         String name = "distrlog-lastdlsn-in-rolling-log-segments";
@@ -178,7 +180,8 @@ public class TestRollLogSegments extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUnableToRollLogSegments() throws Exception {
         String name = "distrlog-unable-to-roll-log-segments";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -247,7 +250,8 @@ public class TestRollLogSegments extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testRollingLogSegments() throws Exception {
         log.info("start testRollingLogSegments");
         String name = "distrlog-rolling-logsegments-hightraffic";
@@ -335,7 +339,8 @@ public class TestRollLogSegments extends TestDistributedLogBase {
         assertEquals(expectedReaderPosition, readPosition.getEntryId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     @SuppressWarnings("deprecation")
     public void testCaughtUpReaderOnLogSegmentRolling() throws Exception {
         String name = "distrlog-caughtup-reader-on-logsegment-rolling";

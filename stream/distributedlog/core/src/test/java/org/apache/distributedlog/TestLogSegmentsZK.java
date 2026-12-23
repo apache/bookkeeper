@@ -18,8 +18,8 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.github.merlimat.slog.Logger;
 import java.io.IOException;
@@ -35,9 +35,8 @@ import org.apache.distributedlog.exceptions.UnexpectedException;
 import org.apache.distributedlog.metadata.LogMetadata;
 import org.apache.distributedlog.util.DLUtils;
 import org.apache.zookeeper.data.Stat;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for LogSegmentsZK.
@@ -63,20 +62,19 @@ public class TestLogSegmentsZK extends TestDistributedLogBase {
         zkc.get().setData(logSegmentsPath, data, -1);
     }
 
-    @Rule
-    public TestName testName = new TestName();
 
     private URI createURI() throws Exception {
-        return createDLMURI("/" + testName.getMethodName());
+        return createDLMURI("/" + testName);
     }
 
     /**
      * Create Log Segment for an pre-create stream. No max ledger sequence number recorded.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogSegmentOnPrecreatedStream() throws Exception {
         URI uri = createURI();
-        String streamName = testName.getMethodName();
+        String streamName = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration()
                 .setLockTimeout(99999)
                 .setOutputBufferSize(0)
@@ -104,10 +102,11 @@ public class TestLogSegmentsZK extends TestDistributedLogBase {
     /**
      * Create Log Segment when no max sequence number recorded in /ledgers. e.g. old version.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogSegmentMissingMaxSequenceNumber() throws Exception {
         URI uri = createURI();
-        String streamName = testName.getMethodName();
+        String streamName = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration()
                 .setLockTimeout(99999)
                 .setOutputBufferSize(0)
@@ -161,10 +160,11 @@ public class TestLogSegmentsZK extends TestDistributedLogBase {
     /**
      * Create Log Segment while max sequence number isn't match with list of log segments.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogSegmentUnmatchMaxSequenceNumber() throws Exception {
         URI uri = createURI();
-        String streamName = testName.getMethodName();
+        String streamName = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration()
                 .setLockTimeout(99999)
                 .setOutputBufferSize(0)
@@ -217,10 +217,11 @@ public class TestLogSegmentsZK extends TestDistributedLogBase {
         namespace.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCompleteLogSegmentConflicts() throws Exception {
         URI uri = createURI();
-        String streamName = testName.getMethodName();
+        String streamName = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration()
                 .setLockTimeout(99999)
                 .setOutputBufferSize(0)

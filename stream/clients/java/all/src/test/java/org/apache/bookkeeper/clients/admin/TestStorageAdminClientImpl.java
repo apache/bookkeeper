@@ -19,7 +19,7 @@
 package org.apache.bookkeeper.clients.admin;
 
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -33,10 +33,9 @@ import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.stream.proto.NamespaceConfiguration;
 import org.apache.bookkeeper.stream.proto.NamespaceProperties;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test for {@link StorageAdminClientImpl}.
@@ -70,15 +69,14 @@ public class TestStorageAdminClientImpl {
         return p;
     }
 
-    @Rule
-    public TestName testName = new TestName();
-
+    private String methodName;
     private RootRangeClient mockRootRangeClient = mock(RootRangeClient.class);
     private StorageServerClientManager mockManager = mock(StorageServerClientManager.class);
     private StorageAdminClientImpl adminClient;
 
-    @Before
-    public void setUp() {
+    @BeforeEach
+    public void setUp(TestInfo testInfo) {
+        this.methodName = testInfo.getTestMethod().get().getName();
         when(mockManager.getRootRangeClient()).thenReturn(mockRootRangeClient);
         this.adminClient = new StorageAdminClientImpl(
             StorageClientSettings.newBuilder()
@@ -90,7 +88,7 @@ public class TestStorageAdminClientImpl {
 
     @Test
     public void testCreateNamespace() throws Exception {
-        String colName = testName.getMethodName();
+        String colName = methodName;
         when(mockRootRangeClient.createNamespace(colName, colConf))
             .thenReturn(FutureUtils.value(colProps));
         assertEquals(colProps, FutureUtils.result(adminClient.createNamespace(colName, colConf)));
@@ -99,7 +97,7 @@ public class TestStorageAdminClientImpl {
 
     @Test
     public void testDeleteNamespace() throws Exception {
-        String colName = testName.getMethodName();
+        String colName = methodName;
         when(mockRootRangeClient.deleteNamespace(colName))
             .thenReturn(FutureUtils.value(true));
         assertEquals(true, FutureUtils.result(adminClient.deleteNamespace(colName)));
@@ -108,7 +106,7 @@ public class TestStorageAdminClientImpl {
 
     @Test
     public void testGetNamespace() throws Exception {
-        String colName = testName.getMethodName();
+        String colName = methodName;
         when(mockRootRangeClient.getNamespace(colName))
             .thenReturn(FutureUtils.value(colProps));
         assertEquals(colProps, FutureUtils.result(adminClient.getNamespace(colName)));
@@ -117,7 +115,7 @@ public class TestStorageAdminClientImpl {
 
     @Test
     public void testCreateStream() throws Exception {
-        String colName = testName.getMethodName();
+        String colName = methodName;
         String streamName = colName + "_stream";
         when(mockRootRangeClient.createStream(colName, streamName, DEFAULT_STREAM_CONF))
             .thenReturn(FutureUtils.value(streamProps));
@@ -128,7 +126,7 @@ public class TestStorageAdminClientImpl {
 
     @Test
     public void testDeleteStream() throws Exception {
-        String colName = testName.getMethodName();
+        String colName = methodName;
         String streamName = colName + "_stream";
         when(mockRootRangeClient.deleteStream(colName, streamName))
             .thenReturn(FutureUtils.value(true));
@@ -138,7 +136,7 @@ public class TestStorageAdminClientImpl {
 
     @Test
     public void testGetStream() throws Exception {
-        String colName = testName.getMethodName();
+        String colName = methodName;
         String streamName = colName + "_stream";
         when(mockRootRangeClient.getStream(colName, streamName))
             .thenReturn(FutureUtils.value(streamProps));
