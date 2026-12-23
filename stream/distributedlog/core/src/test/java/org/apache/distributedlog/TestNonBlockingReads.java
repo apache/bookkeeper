@@ -224,9 +224,6 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
 
     private long createStreamWithInconsistentMetadata(String name) throws Exception {
         DistributedLogManager dlm = createNewDLM(conf, name);
-        ZooKeeperClient zkClient = TestZooKeeperClientBuilder.newBuilder()
-                .uri(createDLMURI("/"))
-                .build();
         long txid = 1;
 
         long numRecordsWritten = 0;
@@ -243,14 +240,21 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
 
         BKLogWriteHandler blplm = ((BKDistributedLogManager) (dlm)).createWriteHandler(true);
         String completedZNode = blplm.completedLedgerZNode(txid - segmentSize, txid - 1, 3);
-        LogSegmentMetadata metadata = Utils.ioResult(LogSegmentMetadata.read(zkClient, completedZNode));
-        zkClient.get().delete(completedZNode, -1);
-        LogSegmentMetadata metadataToChange =
-                metadata.mutator()
-                        .setLastEntryId(metadata.getLastEntryId() + 100)
-                        .setLastTxId(metadata.getLastTxId() + 100)
-                        .build();
-        metadataToChange.write(zkClient);
+        ZooKeeperClient zkClient = TestZooKeeperClientBuilder.newBuilder()
+                .uri(createDLMURI("/"))
+                .build();
+        try {
+            LogSegmentMetadata metadata = Utils.ioResult(LogSegmentMetadata.read(zkClient, completedZNode));
+            zkClient.get().delete(completedZNode, -1);
+            LogSegmentMetadata metadataToChange =
+                    metadata.mutator()
+                            .setLastEntryId(metadata.getLastEntryId() + 100)
+                            .setLastTxId(metadata.getLastTxId() + 100)
+                            .build();
+            metadataToChange.write(zkClient);
+        } finally {
+            zkClient.close();
+        }
 
         txid += 100;
 
