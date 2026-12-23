@@ -20,10 +20,10 @@
  */
 package org.apache.bookkeeper.test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -86,9 +86,9 @@ import org.apache.bookkeeper.util.IOUtils;
 import org.apache.bookkeeper.util.PortManager;
 import org.awaitility.Awaitility;
 import org.awaitility.reflect.WhiteboxImpl;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test the bookie client.
@@ -103,7 +103,7 @@ public class BookieClientTest {
     public OrderedExecutor executor;
     private ScheduledExecutorService scheduler;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         tmpDir = IOUtils.createTempDir("bookieClient", "test");
         // Since this test does not rely on the BookKeeper client needing to
@@ -130,7 +130,7 @@ public class BookieClientTest {
                 new DefaultThreadFactory("BookKeeperClientScheduler"));
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         scheduler.shutdown();
         bs.shutdown();
@@ -227,7 +227,7 @@ public class BookieClientTest {
             bc.readEntry(addr, 1, 7, recb, arc, BookieProtocol.FLAG_NONE);
             arc.wait(1000);
             assertEquals(0, arc.rc);
-            assertEquals(7, arc.entry.getInt(), BookieProtocol.FLAG_NONE);
+            assertEquals(7, arc.entry.getInt());
         }
         synchronized (arc) {
             bc.readEntry(addr, 1, 1, recb, arc, BookieProtocol.FLAG_NONE);
@@ -361,17 +361,18 @@ public class BookieClientTest {
         obj.latch.await();
         System.out.println("Return code: " + obj.rc + "FreeDiskSpace: " + obj.freeDiskSpace + " TotalCapacity: "
                 + obj.totalDiskCapacity);
-        assertTrue("GetBookieInfo failed with error " + obj.rc, obj.rc == Code.OK);
-        assertTrue("GetBookieInfo failed with error " + obj.rc, obj.freeDiskSpace <= obj.totalDiskCapacity);
-        assertTrue("GetBookieInfo failed with error " + obj.rc, obj.totalDiskCapacity > 0);
+        assertTrue(obj.rc == Code.OK, "GetBookieInfo failed with error " + obj.rc);
+        assertTrue(obj.freeDiskSpace <= obj.totalDiskCapacity, "GetBookieInfo failed with error " + obj.rc);
+        assertTrue(obj.totalDiskCapacity > 0, "GetBookieInfo failed with error " + obj.rc);
 
         TestOpStatsLogger perChannelBookieClientScopeOfThisAddr = (TestOpStatsLogger) statsLogger
                 .scope(BookKeeperClientStats.CHANNEL_SCOPE)
                 .scopeLabel(BookKeeperClientStats.BOOKIE_LABEL, addr.toBookieId().toString())
                 .getOpStatsLogger(BookKeeperClientStats.GET_BOOKIE_INFO_OP);
         int expectedBookieInfoSuccessCount = (limitStatsLogging) ? 0 : 1;
-        assertEquals("BookieInfoSuccessCount", expectedBookieInfoSuccessCount,
-                perChannelBookieClientScopeOfThisAddr.getSuccessCount());
+        assertEquals(expectedBookieInfoSuccessCount,
+                perChannelBookieClientScopeOfThisAddr.getSuccessCount(),
+                "BookieInfoSuccessCount");
     }
 
     @Test

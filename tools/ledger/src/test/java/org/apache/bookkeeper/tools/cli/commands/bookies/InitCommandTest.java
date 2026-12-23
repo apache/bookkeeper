@@ -23,8 +23,9 @@ import static org.mockito.ArgumentMatchers.any;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 /**
@@ -36,6 +37,7 @@ public class InitCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -49,6 +51,6 @@ public class InitCommandTest extends BookieCommandTestBase {
     @Test
     public void testCommand() {
         InitCommand initCommand = new InitCommand();
-        Assert.assertTrue(initCommand.apply(bkFlags, new String[] {}));
+        Assertions.assertTrue(initCommand.apply(bkFlags, new String[] {}));
     }
 }

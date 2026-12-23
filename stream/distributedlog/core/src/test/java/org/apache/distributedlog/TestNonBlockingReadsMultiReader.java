@@ -17,7 +17,7 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.google.common.util.concurrent.RateLimiter;
 import java.io.IOException;
@@ -30,7 +30,8 @@ import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.exceptions.DLInterruptedException;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -91,7 +92,8 @@ public class TestNonBlockingReadsMultiReader extends TestDistributedLogBase {
 
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMultiReaders() throws Exception {
         String name = "distrlog-multireaders";
         final RateLimiter limiter = RateLimiter.create(1000);
