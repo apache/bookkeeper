@@ -253,6 +253,67 @@ public class SyncThreadTest {
         t.shutdown();
     }
 
+    /**
+     * A checkpoint-persist IOException that is not a
+     * NoWritableLedgerDirException must not be reported as allDisksFull:
+     * no ledger directory is filled in that case, so LedgerDirsMonitor
+     * would never emit the matching allDisksWritable/diskWritable release
+     * and the bookie would stay read-only until restart or manual
+     * intervention. A NoWritableLedgerDirException from the same call
+     * must still be reported as allDisksFull.
+     */
+    @Test
+    public void testCheckpointCompleteFailureOnlyReportsDiskFullWhenNoWritableDir() throws Exception {
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
+        AtomicInteger allDisksFullCount = new AtomicInteger(0);
+        LedgerDirsListener listener = new LedgerDirsListener() {
+                @Override
+                public void allDisksFull(boolean highPriorityWritesAllowed) {
+                    allDisksFullCount.incrementAndGet();
+                }
+            };
+        LedgerStorage storage = new DummyLedgerStorage();
+
+        CheckpointSource failingCheckpointSource = new CheckpointSource() {
+                @Override
+                public Checkpoint newCheckpoint() {
+                    return Checkpoint.MAX;
+                }
+
+                @Override
+                public void checkpointComplete(Checkpoint checkpoint, boolean compact)
+                        throws IOException {
+                    throw new IOException("Transient failure persisting last log mark");
+                }
+            };
+        SyncThread t = new SyncThread(conf, listener, storage, failingCheckpointSource,
+                NullStatsLogger.INSTANCE);
+        // checkpoint() runs synchronously, so the count is final on return.
+        t.checkpoint(Checkpoint.MAX);
+        assertEquals("Generic checkpoint-persist failure must not report allDisksFull",
+                0, allDisksFullCount.get());
+        t.shutdown();
+
+        CheckpointSource noWritableCheckpointSource = new CheckpointSource() {
+                @Override
+                public Checkpoint newCheckpoint() {
+                    return Checkpoint.MAX;
+                }
+
+                @Override
+                public void checkpointComplete(Checkpoint checkpoint, boolean compact)
+                        throws IOException {
+                    throw new NoWritableLedgerDirException("No writable ledger directories");
+                }
+            };
+        SyncThread t2 = new SyncThread(conf, listener, storage, noWritableCheckpointSource,
+                NullStatsLogger.INSTANCE);
+        t2.checkpoint(Checkpoint.MAX);
+        assertEquals("NoWritableLedgerDirException must still report allDisksFull",
+                1, allDisksFullCount.get());
+        t2.shutdown();
+    }
+
     private static class DummyCheckpointSource implements CheckpointSource {
         @Override
         public Checkpoint newCheckpoint() {
