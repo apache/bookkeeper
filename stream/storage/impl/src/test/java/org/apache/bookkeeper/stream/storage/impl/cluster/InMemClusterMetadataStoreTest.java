@@ -18,7 +18,7 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -31,9 +31,9 @@ import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.stream.proto.cluster.ClusterAssignmentData;
 import org.apache.bookkeeper.stream.proto.cluster.ClusterMetadata;
 import org.apache.bookkeeper.stream.proto.cluster.ServerAssignmentData;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link InMemClusterMetadataStore}.
@@ -44,12 +44,12 @@ public class InMemClusterMetadataStoreTest {
 
     private InMemClusterMetadataStore store;
 
-    @Before
+    @BeforeEach
     public void setup() {
         store = new InMemClusterMetadataStore(NUM_STORAGE_CONTAINERS);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != store) {
             store.close();

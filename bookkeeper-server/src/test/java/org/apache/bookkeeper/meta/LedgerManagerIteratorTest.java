@@ -21,10 +21,10 @@
 
 package org.apache.bookkeeper.meta;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.io.IOException;
@@ -56,9 +56,9 @@ import org.apache.bookkeeper.util.ZkUtils;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.Assert;
-import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test the ledger manager iterator.
@@ -105,8 +105,8 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
         long last = -1;
         while (lri.hasNext()) {
             LedgerManager.LedgerRange lr = lri.next();
-            assertFalse("ledger range must not be empty", lr.getLedgers().isEmpty());
-            assertTrue("ledger ranges must not overlap", last < lr.start());
+            assertFalse(lr.getLedgers().isEmpty(), "ledger range must not be empty");
+            assertTrue(last < lr.start(), "ledger ranges must not overlap");
             ret.addAll(lr.getLedgers());
             last = lr.end();
         }
@@ -127,7 +127,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
         }, null, BKException.Code.OK, BKException.Code.ReadException);
 
         latch.await();
-        assertEquals("Final RC of asyncProcessLedgers", BKException.Code.OK, finalRC.get());
+        assertEquals(BKException.Code.OK, finalRC.get(), "Final RC of asyncProcessLedgers");
         return ledgersReadAsync;
     }
 
@@ -157,7 +157,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
         assertEquals(lids.iterator().next().longValue(), id);
 
         Set<Long> ledgersReadAsync = getLedgerIdsByUsingAsyncProcessLedgers(lm);
-        assertEquals("Comparing LedgersIds read asynchronously", lids, ledgersReadAsync);
+        assertEquals(lids, ledgersReadAsync, "Comparing LedgersIds read asynchronously");
     }
 
     @Test
@@ -175,7 +175,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
         assertEquals(ids, returnedIds);
 
         Set<Long> ledgersReadAsync = getLedgerIdsByUsingAsyncProcessLedgers(lm);
-        assertEquals("Comparing LedgersIds read asynchronously", ids, ledgersReadAsync);
+        assertEquals(ids, ledgersReadAsync, "Comparing LedgersIds read asynchronously");
     }
 
     @Test
@@ -194,7 +194,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
         assertEquals(ids, returnedIds);
 
         Set<Long> ledgersReadAsync = getLedgerIdsByUsingAsyncProcessLedgers(lm);
-        assertEquals("Comparing LedgersIds read asynchronously", ids, ledgersReadAsync);
+        assertEquals(ids, ledgersReadAsync, "Comparing LedgersIds read asynchronously");
     }
 
     @Test
@@ -285,7 +285,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
         assertEquals(ids, returnedIds);
 
         Set<Long> ledgersReadAsync = getLedgerIdsByUsingAsyncProcessLedgers(lm);
-        assertEquals("Comparing LedgersIds read asynchronously", ids, ledgersReadAsync);
+        assertEquals(ids, ledgersReadAsync, "Comparing LedgersIds read asynchronously");
 
         lri = lm.getLedgerRanges(0);
         int emptyRanges = 0;
@@ -335,7 +335,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
         assertEquals(ids, returnedIds);
 
         Set<Long> ledgersReadAsync = getLedgerIdsByUsingAsyncProcessLedgers(lm);
-        assertEquals("Comparing LedgersIds read asynchronously", ids, ledgersReadAsync);
+        assertEquals(ids, ledgersReadAsync, "Comparing LedgersIds read asynchronously");
     }
 
     @Test
@@ -424,7 +424,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
          * this testcase applies only ZK based ledgermanager so it doesnt work
          * for MSLedgerManager
          */
-        Assume.assumeTrue(!baseConf.getLedgerManagerFactoryClass().equals(MSLedgerManagerFactory.class));
+        Assumptions.assumeTrue(!baseConf.getLedgerManagerFactoryClass().equals(MSLedgerManagerFactory.class));
         AbstractZkLedgerManager lm = (AbstractZkLedgerManager) getLedgerManager();
         List<Long> ledgerIds;
         if (baseConf.getLedgerManagerFactoryClass().equals(HierarchicalLedgerManagerFactory.class)
@@ -439,8 +439,8 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
                 ZKMetadataDriverBase.resolveZkLedgersRootPath(baseConf) + "/",
                 "");
             String[] znodesOfLedger = ledgerPath.split("/");
-            Assert.assertTrue(znodesOfLedger[0] + " is supposed to be valid parent ",
-                    lm.isLedgerParentNode(znodesOfLedger[0]));
+            Assertions.assertTrue(lm.isLedgerParentNode(znodesOfLedger[0]),
+                    znodesOfLedger[0] + " is supposed to be valid parent ");
         }
     }
 
@@ -452,7 +452,7 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
          * this testcase applies only ZK based ledgermanager so it doesnt work
          * for MSLedgerManager
          */
-        Assume.assumeTrue(!baseConf.getLedgerManagerFactoryClass().equals(MSLedgerManagerFactory.class));
+        Assumptions.assumeTrue(!baseConf.getLedgerManagerFactoryClass().equals(MSLedgerManagerFactory.class));
         AbstractZkLedgerManager lm = (AbstractZkLedgerManager) getLedgerManager();
         Collection<Long> ids = Arrays.asList(1234567890L, 2L, 32345L, 23456789L);
         if (baseConf.getLedgerManagerFactoryClass().equals(HierarchicalLedgerManagerFactory.class)
@@ -494,16 +494,17 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
                 new ZkLayoutManager(zkc, zkLedgersRootPath, ZkUtils.getACLs(baseConf)));
         List<String> childrenOfLedgersRootPathAfterFormat = zkc.getChildren(zkLedgersRootPath, false);
         int totalChildrenOfLedgersRootPathAfterFormat = childrenOfLedgersRootPathAfterFormat.size();
-        Assert.assertEquals("totalChildrenOfLedgersRootPathAfterFormat",
-                totalChildrenOfLedgersRootPath - totalParentNodesOfLedgers, totalChildrenOfLedgersRootPathAfterFormat);
+        Assertions.assertEquals(totalChildrenOfLedgersRootPath - totalParentNodesOfLedgers,
+                totalChildrenOfLedgersRootPathAfterFormat,
+                "totalChildrenOfLedgersRootPathAfterFormat");
 
-        Assert.assertTrue("ChildrenOfLedgersRootPathAfterFormat should contain all the invalid znodes created",
-                childrenOfLedgersRootPathAfterFormat.containsAll(invalidZnodes));
+        Assertions.assertTrue(childrenOfLedgersRootPathAfterFormat.containsAll(invalidZnodes),
+                "ChildrenOfLedgersRootPathAfterFormat should contain all the invalid znodes created");
     }
 
     @Test
     public void hierarchicalLedgerManagerAsyncProcessLedgersTest() throws Throwable {
-        Assume.assumeTrue(baseConf.getLedgerManagerFactoryClass().equals(HierarchicalLedgerManagerFactory.class));
+        Assumptions.assumeTrue(baseConf.getLedgerManagerFactoryClass().equals(HierarchicalLedgerManagerFactory.class));
         LedgerManager lm = getLedgerManager();
         LedgerRangeIterator lri = lm.getLedgerRanges(0);
 
@@ -512,8 +513,8 @@ public class LedgerManagerIteratorTest extends LedgerManagerTestCase {
             createLedger(lm, ledgerId);
         }
         Set<Long> ledgersReadThroughIterator = ledgerRangeToSet(lri);
-        assertEquals("Comparing LedgersIds read through Iterator", ledgerIds, ledgersReadThroughIterator);
+        assertEquals(ledgerIds, ledgersReadThroughIterator, "Comparing LedgersIds read through Iterator");
         Set<Long> ledgersReadAsync = getLedgerIdsByUsingAsyncProcessLedgers(lm);
-        assertEquals("Comparing LedgersIds read asynchronously", ledgerIds, ledgersReadAsync);
+        assertEquals(ledgerIds, ledgersReadAsync, "Comparing LedgersIds read asynchronously");
     }
 }

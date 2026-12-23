@@ -25,8 +25,9 @@ import static org.mockito.Mockito.verify;
 
 import org.apache.bookkeeper.bookie.InterleavedStorageRegenerateIndexOp;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link RegenerateInterleavedStorageIndexFileCommand}.
@@ -37,6 +38,7 @@ public class RegenerateInterleavedStorageIndexFileCommandTest extends BookieComm
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -52,7 +54,7 @@ public class RegenerateInterleavedStorageIndexFileCommandTest extends BookieComm
                          doNothing().when(op).initiate(anyBoolean());
         });
         RegenerateInterleavedStorageIndexFileCommand cmd = new RegenerateInterleavedStorageIndexFileCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-p", password, "-l", ledgerIds }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-p", password, "-l", ledgerIds }));
         verify(getMockedConstruction(InterleavedStorageRegenerateIndexOp.class).constructed().get(0),
                 times(1)).initiate(anyBoolean());
     }

@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -45,9 +45,8 @@ import org.apache.distributedlog.impl.BKNamespaceDriver;
 import org.apache.distributedlog.lock.LockClosedException;
 import org.apache.distributedlog.namespace.NamespaceDriver;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * TestAsyncReaderLock.
@@ -55,21 +54,20 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestAsyncReaderLock extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     void assertAcquiredFlagsSet(boolean[] acquiredFlags, int endIndex) {
         for (int i = 0; i < endIndex; i++) {
-            assertTrue("reader " + i + " should have acquired lock", acquiredFlags[i]);
+            assertTrue(acquiredFlags[i], "reader " + i + " should have acquired lock");
         }
         for (int i = endIndex; i < acquiredFlags.length; i++) {
-            assertFalse("reader " + i + " should not have acquired lock", acquiredFlags[i]);
+            assertFalse(acquiredFlags[i], "reader " + i + " should not have acquired lock");
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockIfLockPathDoesntExist() throws Exception {
-        final String name = runtime.getMethodName();
+        final String name = testName;
         DistributedLogManager dlm = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -96,9 +94,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         DLMTestUtil.verifyLogRecord(record);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockCloseInAcquireCallback() throws Exception {
-        final String name = runtime.getMethodName();
+        final String name = testName;
         DistributedLogManager dlm = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -119,9 +118,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockBackgroundReaderLockAcquire() throws Exception {
-        final String name = runtime.getMethodName();
+        final String name = testName;
         DistributedLogManager dlm = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -176,9 +176,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         return done;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockManyLocks() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogManager dlm = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -217,9 +218,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockDlmClosed() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogManager dlm0 = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm0.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -247,9 +249,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         dlm1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockSessionExpires() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         URI uri = createDLMURI("/" + name);
         ensureURICreated(uri);
         Namespace ns0 = NamespaceBuilder.newBuilder()
@@ -292,9 +295,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         ns1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockFutureCancelledWhileWaiting() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogManager dlm0 = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm0.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -327,9 +331,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         dlm2.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockFutureCancelledWhileLocked() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogManager dlm0 = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm0.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -349,9 +354,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         dlm1.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockSharedDlmDoesNotConflict() throws Exception {
-        String name = runtime.getMethodName();
+        String name = testName;
         DistributedLogManager dlm0 = createNewDLM(conf, name);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) (dlm0.startAsyncLogSegmentNonPartitioned());
         writer.write(DLMTestUtil.getLogRecordInstance(1L));
@@ -429,9 +435,10 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderLockMultiReadersScenario() throws Exception {
-        final String name = runtime.getMethodName();
+        final String name = testName;
         URI uri = createDLMURI("/" + name);
         ensureURICreated(uri);
 
@@ -534,7 +541,8 @@ public class TestAsyncReaderLock extends TestDistributedLogBase {
         executorService.shutdown();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncReadWithSubscriberId() throws Exception {
         String name = "distrlog-asyncread-with-sbuscriber-id";
         String subscriberId = "asyncreader";

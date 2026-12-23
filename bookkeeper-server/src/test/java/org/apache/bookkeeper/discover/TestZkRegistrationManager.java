@@ -18,16 +18,16 @@
  */
 package org.apache.bookkeeper.discover;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.test.ZooKeeperCluster;
 import org.apache.bookkeeper.test.ZooKeeperUtil;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link RegistrationManager}.
@@ -37,13 +37,13 @@ public class TestZkRegistrationManager {
     private ZooKeeperCluster localZkServer;
     private ZooKeeper zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         localZkServer = new ZooKeeperUtil();
         localZkServer.startCluster();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         localZkServer.stopCluster();
     }

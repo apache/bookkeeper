@@ -19,10 +19,10 @@
 package org.apache.bookkeeper.clients.impl.internal;
 
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -56,8 +56,8 @@ public class TestRootRangeClientCreateStreamRpc extends RootRangeClientImplTestB
         super.doSetup();
 
         this.streamId = System.currentTimeMillis();
-        this.colName = testName.getMethodName() + "_col";
-        this.streamName = testName.getMethodName() + "_stream";
+        this.colName = testName + "_col";
+        this.streamName = testName + "_stream";
         this.streamProps = new StreamProperties();
         this.streamProps.setStorageContainerId(System.currentTimeMillis());
         this.streamProps.setStreamId(streamId);

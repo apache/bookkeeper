@@ -19,11 +19,12 @@
 package org.apache.distributedlog.fs;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -43,9 +44,8 @@ import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.Path;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Integration test for {@link DLFileSystem}.
@@ -53,13 +53,13 @@ import org.junit.rules.TemporaryFolder;
 @CustomLog
 public class TestDLFileSystem extends TestDLFSBase {
 
-    @Rule
-    public TemporaryFolder tmpDir = new TemporaryFolder();
+    @TempDir
+    public File tmpDir;
 
-    @Test(expected = FileNotFoundException.class)
-    public void testOpenFileNotFound() throws Exception {
+    @Test
+    public void testOpenFileNotFound() {
         Path path = new Path("not-found-file");
-        fs.open(path, 1024);
+        assertThrows(FileNotFoundException.class, () -> fs.open(path, 1024));
     }
 
     private DLFileSystem fileSystemWithNamespace(Namespace namespace) throws Exception {
@@ -104,7 +104,7 @@ public class TestDLFileSystem extends TestDLFSBase {
 
     @Test
     public void testBasicIO() throws Exception {
-        Path path = new Path("/path/to/" + runtime.getMethodName());
+        Path path = new Path("/path/to/" + testName);
 
         assertFalse(fs.exists(path));
 
@@ -116,15 +116,15 @@ public class TestDLFileSystem extends TestDLFSBase {
         }
         assertTrue(fs.exists(path));
 
-        File tempFile = tmpDir.newFile();
+        File tempFile = File.createTempFile("tmp", "", tmpDir);
         Path localDst = new Path(tempFile.getPath());
         // copy the file
         fs.copyToLocalFile(path, localDst);
         // copy the file to dest
-        fs.copyFromLocalFile(localDst, new Path(runtime.getMethodName() + "-copied"));
+        fs.copyFromLocalFile(localDst, new Path(testName + "-copied"));
 
         // rename
-        Path dstPath = new Path(runtime.getMethodName() + "-renamed");
+        Path dstPath = new Path(testName + "-renamed");
         fs.rename(path, dstPath);
         assertFalse(fs.exists(path));
         assertTrue(fs.exists(dstPath));
@@ -147,7 +147,7 @@ public class TestDLFileSystem extends TestDLFSBase {
 
     @Test
     public void testListStatuses() throws Exception {
-        Path parentPath = new Path("/path/to/" + runtime.getMethodName());
+        Path parentPath = new Path("/path/to/" + testName);
         assertFalse(fs.exists(parentPath));
         try (FSDataOutputStream parentOut = fs.create(parentPath)) {
             parentOut.writeBytes("parent");
@@ -157,8 +157,8 @@ public class TestDLFileSystem extends TestDLFSBase {
 
         int numLogs = 3;
         for (int i = 0; i < numLogs; i++) {
-            Path path = new Path("/path/to/" + runtime.getMethodName()
-                + "/" + runtime.getMethodName() + "-" + i);
+            Path path = new Path("/path/to/" + testName
+                + "/" + testName + "-" + i);
             assertFalse(fs.exists(path));
             try (FSDataOutputStream out = fs.create(path)) {
                 out.writeBytes("line");
@@ -166,7 +166,7 @@ public class TestDLFileSystem extends TestDLFSBase {
             }
             assertTrue(fs.exists(path));
         }
-        FileStatus[] files = fs.listStatus(new Path("/path/to/" + runtime.getMethodName()));
+        FileStatus[] files = fs.listStatus(new Path("/path/to/" + testName));
 
         assertEquals(3, files.length);
         for (int i = 0; i < numLogs; i++) {
@@ -176,32 +176,32 @@ public class TestDLFileSystem extends TestDLFSBase {
             assertEquals(3, file.getReplication());
             assertEquals(0L, file.getModificationTime());
             assertEquals(
-                new Path("/path/to/" + runtime.getMethodName() + "/" + runtime.getMethodName() + "-" + i),
+                new Path("/path/to/" + testName + "/" + testName + "-" + i),
                 file.getPath());
         }
     }
 
     @Test
     public void testMkDirs() throws Exception {
-        Path path = new Path("/path/to/" + runtime.getMethodName());
+        Path path = new Path("/path/to/" + testName);
         assertFalse(fs.exists(path));
         assertTrue(fs.mkdirs(path));
         assertTrue(fs.exists(path));
         assertTrue(fs.mkdirs(path));
     }
 
-    @Test(expected = UnsupportedOperationException.class)
-    public void testTruncation() throws Exception {
-        Path path = new Path("/path/to/" + runtime.getMethodName());
-        fs.truncate(path, 10);
+    @Test
+    public void testTruncation() {
+        Path path = new Path("/path/to/" + testName);
+        assertThrows(UnsupportedOperationException.class, () -> fs.truncate(path, 10));
     }
 
     @Test
     public void testDeleteRecursive() throws Exception {
         int numLogs = 3;
         for (int i = 0; i < numLogs; i++) {
-            Path path = new Path("/path/to/" + runtime.getMethodName()
-                + "/" + runtime.getMethodName() + "-" + i);
+            Path path = new Path("/path/to/" + testName
+                + "/" + testName + "-" + i);
             assertFalse(fs.exists(path));
             try (FSDataOutputStream out = fs.create(path)) {
                 out.writeBytes("line");
@@ -210,14 +210,14 @@ public class TestDLFileSystem extends TestDLFSBase {
             assertTrue(fs.exists(path));
         }
 
-        fs.delete(new Path("/path/to/" + runtime.getMethodName()), true);
-        FileStatus[] files = fs.listStatus(new Path("/path/to/" + runtime.getMethodName()));
+        fs.delete(new Path("/path/to/" + testName), true);
+        FileStatus[] files = fs.listStatus(new Path("/path/to/" + testName));
         assertEquals(0, files.length);
     }
 
     @Test
     public void testCreateOverwrite() throws Exception {
-        Path path = new Path("/path/to/" + runtime.getMethodName());
+        Path path = new Path("/path/to/" + testName);
         assertFalse(fs.exists(path));
         byte[] originData = "original".getBytes(UTF_8);
         try (FSDataOutputStream out = fs.create(path)) {
@@ -248,7 +248,7 @@ public class TestDLFileSystem extends TestDLFSBase {
 
     @Test
     public void testAppend() throws Exception {
-        Path path = new Path("/path/to/" + runtime.getMethodName());
+        Path path = new Path("/path/to/" + testName);
         assertFalse(fs.exists(path));
         byte[] originData = "original".getBytes(UTF_8);
         try (FSDataOutputStream out = fs.create(path)) {

@@ -14,10 +14,11 @@
 
 package org.apache.bookkeeper.stream.server;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.beust.jcommander.ParameterException;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link StorageServer#main(String[])}.
@@ -31,11 +32,11 @@ public class TestStorageServerMain {
             StorageServer.doMain(new String[]{"-h"}));
     }
 
-    @Test(expected = ParameterException.class)
+    @Test
     public void testIllegalPort() {
-        assertEquals(
-            ExitCode.INVALID_CONF.code(),
-            StorageServer.doMain(new String[]{"-p", "abcd"}));
+        assertThrows(
+            ParameterException.class,
+            () -> StorageServer.doMain(new String[]{"-p", "abcd"}));
     }
 
 }

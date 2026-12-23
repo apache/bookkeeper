@@ -23,8 +23,8 @@ import org.apache.bookkeeper.shims.zk.ZooKeeperServerShim;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 
 
 /**
@@ -44,7 +44,7 @@ public class ZooKeeperClusterTestCase {
     protected static String zkServers;
     protected static int zkPort;
 
-    @BeforeClass
+    @BeforeAll
     public static void setupZooKeeper() throws Exception {
         zkDir = IOUtils.createTempDir("zookeeper", ZooKeeperClusterTestCase.class.getName());
         Pair<ZooKeeperServerShim, Integer> serverAndPort = LocalDLMEmulator.runZookeeperOnAnyPort(zkDir);
@@ -55,7 +55,7 @@ public class ZooKeeperClusterTestCase {
         log.info().attr("zkServers", zkServers).log("--- Setup zookeeper ---");
     }
 
-    @AfterClass
+    @AfterAll
     public static void shutdownZooKeeper() throws Exception {
         log.info().attr("zkServers", zkServers).log("--- Shutdown zookeeper ---");
         zks.stop();
