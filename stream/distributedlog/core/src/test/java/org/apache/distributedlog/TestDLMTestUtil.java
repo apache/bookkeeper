@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.google.common.io.Closer;
 import java.io.File;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.CustomLog;
@@ -66,6 +69,13 @@ public class TestDLMTestUtil {
                 Pair<ZooKeeperServerShim, Integer> serverAndPort = LocalDLMEmulator.runZookeeperOnAnyPort(7000, dir);
                 closer.register(serverAndPort.getLeft()::stop);
                 ports.add(serverAndPort.getRight());
+            }
+        } finally {
+            // The closer has already run here, so every server that started must be down.
+            for (int port : ports) {
+                assertThrows(ConnectException.class,
+                        () -> new Socket(InetAddress.getLoopbackAddress(), port).close(),
+                        () -> "ZooKeeper server still accepts connections on port " + port);
             }
         }
         return ports;
