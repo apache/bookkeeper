@@ -25,8 +25,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link NukeExistingClusterCommand}.
@@ -37,6 +38,7 @@ public class NukeExistingClusterCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -46,13 +48,13 @@ public class NukeExistingClusterCommandTest extends BookieCommandTestBase {
     @Test
     public void commandWithoutFlags() throws Exception {
         NukeExistingClusterCommand cmd = new NukeExistingClusterCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[] { "" }));
     }
 
     @Test
     public void commandWithoutForceAndInstanceId() {
         NukeExistingClusterCommand cmd = new NukeExistingClusterCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[] { "-p", "" }));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[] { "-p", "" }));
     }
 
     @Test
@@ -62,6 +64,6 @@ public class NukeExistingClusterCommandTest extends BookieCommandTestBase {
                     .thenReturn(true);
 
         NukeExistingClusterCommand cmd = new NukeExistingClusterCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-p", "", "-i", "1" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-p", "", "-i", "1" }));
     }
 }

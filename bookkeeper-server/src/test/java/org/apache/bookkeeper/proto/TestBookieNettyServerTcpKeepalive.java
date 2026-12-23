@@ -18,9 +18,9 @@
 
 package org.apache.bookkeeper.proto;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.channel.DefaultEventLoopGroup;
 import io.netty.channel.epoll.Epoll;
@@ -29,7 +29,7 @@ import io.netty.channel.uring.IoUring;
 import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.util.EventLoopUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for TCP keepalive configuration in BookieNettyServer.
@@ -46,27 +46,27 @@ public class TestBookieNettyServerTcpKeepalive {
         ServerConfiguration conf = new ServerConfiguration();
 
         // Test default values (should be -1 as per implementation)
-        assertEquals("Default server TCP keep idle should be -1", -1, conf.getServerTcpKeepIdle());
-        assertEquals("Default server TCP keep interval should be -1", -1, conf.getServerTcpKeepIntvl());
-        assertEquals("Default server TCP keep count should be -1", -1, conf.getServerTcpKeepCnt());
+        assertEquals(-1, conf.getServerTcpKeepIdle(), "Default server TCP keep idle should be -1");
+        assertEquals(-1, conf.getServerTcpKeepIntvl(), "Default server TCP keep interval should be -1");
+        assertEquals(-1, conf.getServerTcpKeepCnt(), "Default server TCP keep count should be -1");
 
         // Test setter and getter methods
         conf.setServerTcpKeepIdle(60);
         conf.setServerTcpKeepIntvl(30);
         conf.setServerTcpKeepCnt(5);
 
-        assertEquals("Server TCP keep idle should be 60", 60, conf.getServerTcpKeepIdle());
-        assertEquals("Server TCP keep interval should be 30", 30, conf.getServerTcpKeepIntvl());
-        assertEquals("Server TCP keep count should be 5", 5, conf.getServerTcpKeepCnt());
+        assertEquals(60, conf.getServerTcpKeepIdle(), "Server TCP keep idle should be 60");
+        assertEquals(30, conf.getServerTcpKeepIntvl(), "Server TCP keep interval should be 30");
+        assertEquals(5, conf.getServerTcpKeepCnt(), "Server TCP keep count should be 5");
 
         // Test that -1 means use system default (as per implementation comments)
         conf.setServerTcpKeepIdle(-1);
         conf.setServerTcpKeepIntvl(-1);
         conf.setServerTcpKeepCnt(-1);
 
-        assertEquals("Server TCP keep idle should be -1 for system default", -1, conf.getServerTcpKeepIdle());
-        assertEquals("Server TCP keep interval should be -1 for system default", -1, conf.getServerTcpKeepIntvl());
-        assertEquals("Server TCP keep count should be -1 for system default", -1, conf.getServerTcpKeepCnt());
+        assertEquals(-1, conf.getServerTcpKeepIdle(), "Server TCP keep idle should be -1 for system default");
+        assertEquals(-1, conf.getServerTcpKeepIntvl(), "Server TCP keep interval should be -1 for system default");
+        assertEquals(-1, conf.getServerTcpKeepCnt(), "Server TCP keep count should be -1 for system default");
     }
 
     /**
@@ -81,36 +81,36 @@ public class TestBookieNettyServerTcpKeepalive {
         conf.setServerTcpKeepIntvl(30);
         conf.setServerTcpKeepCnt(5);
 
-        assertTrue("Server TCP keep idle should be > 0", conf.getServerTcpKeepIdle() > 0);
-        assertTrue("Server TCP keep interval should be > 0", conf.getServerTcpKeepIntvl() > 0);
-        assertTrue("Server TCP keep count should be > 0", conf.getServerTcpKeepCnt() > 0);
+        assertTrue(conf.getServerTcpKeepIdle() > 0, "Server TCP keep idle should be > 0");
+        assertTrue(conf.getServerTcpKeepIntvl() > 0, "Server TCP keep interval should be > 0");
+        assertTrue(conf.getServerTcpKeepCnt() > 0, "Server TCP keep count should be > 0");
 
         // Test with zero values
         conf.setServerTcpKeepIdle(0);
         conf.setServerTcpKeepIntvl(0);
         conf.setServerTcpKeepCnt(0);
 
-        assertFalse("Server TCP keep idle should not be configured for zero", conf.getServerTcpKeepIdle() > 0);
-        assertFalse("Server TCP keep interval should not be configured for zero", conf.getServerTcpKeepIntvl() > 0);
-        assertFalse("Server TCP keep count should not be configured for zero", conf.getServerTcpKeepCnt() > 0);
+        assertFalse(conf.getServerTcpKeepIdle() > 0, "Server TCP keep idle should not be configured for zero");
+        assertFalse(conf.getServerTcpKeepIntvl() > 0, "Server TCP keep interval should not be configured for zero");
+        assertFalse(conf.getServerTcpKeepCnt() > 0, "Server TCP keep count should not be configured for zero");
 
         // Test with negative values (system default)
         conf.setServerTcpKeepIdle(-1);
         conf.setServerTcpKeepIntvl(-1);
         conf.setServerTcpKeepCnt(-1);
 
-        assertFalse("Server TCP keep idle should not be configured for negative", conf.getServerTcpKeepIdle() > 0);
-        assertFalse("Server TCP keep interval should not be configured for negative", conf.getServerTcpKeepIntvl() > 0);
-        assertFalse("Server TCP keep count should not be configured for negative", conf.getServerTcpKeepCnt() > 0);
+        assertFalse(conf.getServerTcpKeepIdle() > 0, "Server TCP keep idle should not be configured for negative");
+        assertFalse(conf.getServerTcpKeepIntvl() > 0, "Server TCP keep interval should not be configured for negative");
+        assertFalse(conf.getServerTcpKeepCnt() > 0, "Server TCP keep count should not be configured for negative");
 
         // Test partial configuration
         conf.setServerTcpKeepIdle(60);
         conf.setServerTcpKeepIntvl(0);
         conf.setServerTcpKeepCnt(5);
 
-        assertTrue("Server TCP keep idle should be configured", conf.getServerTcpKeepIdle() > 0);
-        assertFalse("Server TCP keep interval should not be configured", conf.getServerTcpKeepIntvl() > 0);
-        assertTrue("Server TCP keep count should be configured", conf.getServerTcpKeepCnt() > 0);
+        assertTrue(conf.getServerTcpKeepIdle() > 0, "Server TCP keep idle should be configured");
+        assertFalse(conf.getServerTcpKeepIntvl() > 0, "Server TCP keep interval should not be configured");
+        assertTrue(conf.getServerTcpKeepCnt() > 0, "Server TCP keep count should be configured");
     }
 
     /**
@@ -120,18 +120,18 @@ public class TestBookieNettyServerTcpKeepalive {
     public void testEventLoopGroupTypeDetection() {
         // Test NIO event loop group detection
         NioEventLoopGroup nioGroup = new NioEventLoopGroup(1);
-        assertFalse("NIO event loop group should not be detected as Epoll",
-                nioGroup.getClass().getName().contains("Epoll"));
-        assertFalse("NIO event loop group should not be detected as IoUring",
-                EventLoopUtil.isIoUringGroup(nioGroup));
+        assertFalse(nioGroup.getClass().getName().contains("Epoll"),
+                "NIO event loop group should not be detected as Epoll");
+        assertFalse(EventLoopUtil.isIoUringGroup(nioGroup),
+                "NIO event loop group should not be detected as IoUring");
         nioGroup.shutdownGracefully(0, 0, TimeUnit.MILLISECONDS);
 
         // Test DefaultEventLoopGroup detection
         DefaultEventLoopGroup defaultGroup = new DefaultEventLoopGroup(1);
-        assertFalse("Default event loop group should not be detected as Epoll",
-                defaultGroup.getClass().getName().contains("Epoll"));
-        assertFalse("Default event loop group should not be detected as IoUring",
-                EventLoopUtil.isIoUringGroup(defaultGroup));
+        assertFalse(defaultGroup.getClass().getName().contains("Epoll"),
+                "Default event loop group should not be detected as Epoll");
+        assertFalse(EventLoopUtil.isIoUringGroup(defaultGroup),
+                "Default event loop group should not be detected as IoUring");
         defaultGroup.shutdownGracefully(0, 0, TimeUnit.MILLISECONDS);
 
         // Test Epoll support detection: use Epoll.isAvailable() to verify that the native
@@ -147,7 +147,7 @@ public class TestBookieNettyServerTcpKeepalive {
 
         // The important thing is that the detection logic works correctly
         // The actual result depends on the platform
-        assertTrue("EventLoopUtil should be available", EventLoopUtil.class != null);
+        assertTrue(EventLoopUtil.class != null, "EventLoopUtil should be available");
     }
 
     /**
@@ -162,26 +162,26 @@ public class TestBookieNettyServerTcpKeepalive {
         conf.setServerTcpKeepIntvl(1);
         conf.setServerTcpKeepCnt(1);
 
-        assertTrue("Minimum TCP keep idle should be valid", conf.getServerTcpKeepIdle() > 0);
-        assertTrue("Minimum TCP keep interval should be valid", conf.getServerTcpKeepIntvl() > 0);
-        assertTrue("Minimum TCP keep count should be valid", conf.getServerTcpKeepCnt() > 0);
+        assertTrue(conf.getServerTcpKeepIdle() > 0, "Minimum TCP keep idle should be valid");
+        assertTrue(conf.getServerTcpKeepIntvl() > 0, "Minimum TCP keep interval should be valid");
+        assertTrue(conf.getServerTcpKeepCnt() > 0, "Minimum TCP keep count should be valid");
 
         // Test typical production values
         conf.setServerTcpKeepIdle(300);
         conf.setServerTcpKeepIntvl(60);
         conf.setServerTcpKeepCnt(3);
 
-        assertEquals("Production TCP keep idle should be 300", 300, conf.getServerTcpKeepIdle());
-        assertEquals("Production TCP keep interval should be 60", 60, conf.getServerTcpKeepIntvl());
-        assertEquals("Production TCP keep count should be 3", 3, conf.getServerTcpKeepCnt());
+        assertEquals(300, conf.getServerTcpKeepIdle(), "Production TCP keep idle should be 300");
+        assertEquals(60, conf.getServerTcpKeepIntvl(), "Production TCP keep interval should be 60");
+        assertEquals(3, conf.getServerTcpKeepCnt(), "Production TCP keep count should be 3");
 
         // Test boundary values
         conf.setServerTcpKeepIdle(Integer.MAX_VALUE);
         conf.setServerTcpKeepIntvl(Integer.MAX_VALUE);
         conf.setServerTcpKeepCnt(Integer.MAX_VALUE);
 
-        assertTrue("Maximum TCP keep idle should be valid", conf.getServerTcpKeepIdle() > 0);
-        assertTrue("Maximum TCP keep interval should be valid", conf.getServerTcpKeepIntvl() > 0);
-        assertTrue("Maximum TCP keep count should be valid", conf.getServerTcpKeepCnt() > 0);
+        assertTrue(conf.getServerTcpKeepIdle() > 0, "Maximum TCP keep idle should be valid");
+        assertTrue(conf.getServerTcpKeepIntvl() > 0, "Maximum TCP keep interval should be valid");
+        assertTrue(conf.getServerTcpKeepCnt() > 0, "Maximum TCP keep count should be valid");
     }
 }

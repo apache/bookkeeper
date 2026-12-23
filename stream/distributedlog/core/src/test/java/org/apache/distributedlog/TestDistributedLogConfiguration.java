@@ -17,9 +17,9 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
@@ -27,7 +27,8 @@ import org.apache.bookkeeper.net.DNSToSwitchMapping;
 import org.apache.commons.configuration2.StrictConfigurationComparator;
 import org.apache.distributedlog.net.DNSResolverForRacks;
 import org.apache.distributedlog.net.DNSResolverForRows;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -51,7 +52,9 @@ public class TestDistributedLogConfiguration {
         }
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void loadStreamConfGoodOverrideAccepted() throws Exception {
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         assertEquals(conf.getPeriodicFlushFrequencyMilliSeconds(),
@@ -71,7 +74,8 @@ public class TestDistributedLogConfiguration {
     }
 
     @SuppressWarnings("deprecation")
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void loadStreamConfBadOverrideIgnored() throws Exception {
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         assertEquals(conf.getBKClientWriteTimeout(),
@@ -84,7 +88,9 @@ public class TestDistributedLogConfiguration {
             DistributedLogConfiguration.BKDL_BKCLIENT_WRITE_TIMEOUT_DEFAULT);
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void loadStreamConfNullOverrides() throws Exception {
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         DistributedLogConfiguration confClone = new DistributedLogConfiguration();
@@ -95,7 +101,9 @@ public class TestDistributedLogConfiguration {
         assertTrue(comp.compare(conf, confClone));
     }
 
-    @Test(timeout = 200000)
+    @Test
+
+    @Timeout(200)
     public void getEnsemblePlacementResolverClass() throws Exception {
         DistributedLogConfiguration conf1 = new DistributedLogConfiguration();
         assertEquals(DNSResolverForRacks.class, conf1.getEnsemblePlacementDnsResolverClass());
@@ -109,7 +117,8 @@ public class TestDistributedLogConfiguration {
     }
 
     @SuppressWarnings("deprecation")
-    @Test(timeout = 200000)
+    @Test
+    @Timeout(200)
     public void validateConfiguration(){
         boolean exceptionThrown = false;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
