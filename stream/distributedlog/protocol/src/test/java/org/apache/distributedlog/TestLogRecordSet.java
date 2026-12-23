@@ -19,6 +19,7 @@ package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
+import static org.apache.distributedlog.LogRecordSet.COUNT_OFFSET;
 import static org.apache.distributedlog.LogRecordSet.HEADER_LEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -171,6 +173,74 @@ public class TestLogRecordSet {
         }
         assertEquals(10, numReads);
         reader.release();
+    }
+
+    @Test
+    @Timeout(60)
+    public void testReadOpDoesNotLeakBufferOnNegativeRecordCount() throws Exception {
+        // a record set with one record, written without compression
+        Writer writer = LogRecordSet.newWriter(1024, Type.NONE);
+        writer.writeRecord(ByteBuffer.wrap("record-0".getBytes(UTF_8)), new CompletableFuture<>());
+        ByteBuf recordSetBuf = writer.getBuffer();
+        // corrupt the stored record count to make it negative
+        recordSetBuf.setInt(COUNT_OFFSET, -1);
+
+        // wrap the record set into an entry buffer, the same way LogRecord.Writer does
+        ByteBuf entry = Unpooled.buffer();
+        LogRecordWithDLSN recordSet = new LogRecordWithDLSN(new DLSN(1L, 0L, 0L), 1L, recordSetBuf, 1L);
+        recordSet.setRecordSet();
+        new LogRecord.Writer(entry).writeOp(recordSet);
+        recordSetBuf.release();
+        writer.completeTransmit(1L, 0L, 0L);
+        assertEquals(1, entry.refCnt(), "the entry buffer should be owned by the test only");
+
+        LogRecord.Reader reader = new LogRecord.Reader(new RecordStream() {
+            @Override
+            public void advance(int numRecords) {
+            }
+
+            @Override
+            public DLSN getCurrentPosition() {
+                return new DLSN(1L, 0L, 0L);
+            }
+
+            @Override
+            public String getName() {
+                return "test-stream";
+            }
+        }, entry, 0L);
+
+        assertNull(reader.readOp(), "a negative record count should not produce a record");
+        assertEquals(1, entry.refCnt(), "the decompressed buffer must be released, so the entry buffer refCnt"
+                + " should be back to the single reference owned by the test");
+        entry.release();
+        assertEquals(0, entry.refCnt(), "the entry buffer should be reclaimable after the caller releases it");
+    }
+
+    @Test
+    @Timeout(60)
+    public void testReleaseWithNegativeRecordCountDoesNotOverRelease() throws Exception {
+        Writer writer = LogRecordSet.newWriter(1024, Type.NONE);
+        writer.writeRecord(ByteBuffer.wrap("record-0".getBytes(UTF_8)), new CompletableFuture<>());
+        ByteBuf recordSetBuf = writer.getBuffer();
+        recordSetBuf.setInt(COUNT_OFFSET, -1);
+
+        LogRecordWithDLSN recordSet = new LogRecordWithDLSN(new DLSN(1L, 0L, 0L), 1L, recordSetBuf, 1L);
+        recordSet.setRecordSet();
+        recordSetBuf.release();
+        writer.completeTransmit(1L, 0L, 0L);
+
+        // the record holds a copy of recordSetBuf and the reader takes over the reference of the record,
+        // so keep one more reference to observe what the reader releases
+        ByteBuf payload = recordSet.getPayloadBuf().retain();
+        Reader reader = LogRecordSet.of(recordSet);
+        assertNull(reader.nextRecord());
+        assertEquals(1, payload.refCnt(),
+                "the reader should not hold a reference of a record set without records");
+
+        reader.release();
+        assertEquals(1, payload.refCnt(), "release() must not release the buffer a second time");
+        payload.release();
     }
 
 }

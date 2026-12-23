@@ -83,7 +83,9 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
         } finally {
             ReferenceCountUtil.release(compressedBuf);
         }
-        if (numRecords == 0) {
+        // nextRecord() returns null when there are no records left to read, so the caller never
+        // releases the reader. Release the decompressed buffer here, also for a corrupted negative count.
+        if (numRecords <= 0) {
             ReferenceCountUtil.release(this.reader);
         }
     }
@@ -119,7 +121,7 @@ class EnvelopedRecordSetReader implements LogRecordSet.Reader {
 
     @Override
     public void release() {
-        if (0 != numRecords) {
+        if (numRecords > 0) {
             numRecords = 0;
             ReferenceCountUtil.release(reader);
         }
