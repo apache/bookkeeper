@@ -19,6 +19,7 @@ package org.apache.distributedlog.acl;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
@@ -75,11 +76,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
         assertEquals(zkac, readZKAC);
 
         ZKAccessControl another = new ZKAccessControl(ace, zkPath);
-        try {
-            FutureUtils.result(another.create(zkc));
-        } catch (KeeperException.NodeExistsException ke) {
-            // expected
-        }
+        assertThrows(KeeperException.NodeExistsException.class,
+                () -> FutureUtils.result(another.create(zkc)));
     }
 
     @Test
@@ -98,11 +96,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
 
         Utils.ioResult(ZKAccessControl.delete(zkc, zkPath));
 
-        try {
-            FutureUtils.result(ZKAccessControl.read(zkc, zkPath, null));
-        } catch (KeeperException.NoNodeException nne) {
-            // expected.
-        }
+        assertThrows(KeeperException.NoNodeException.class,
+                () -> FutureUtils.result(ZKAccessControl.read(zkc, zkPath, null)));
         Utils.ioResult(ZKAccessControl.delete(zkc, zkPath));
     }
 
@@ -127,11 +122,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
 
         zkc.get().create(zkPath, "corrupted-data".getBytes(UTF_8), zkc.getDefaultACL(), CreateMode.PERSISTENT);
 
-        try {
-            Utils.ioResult(ZKAccessControl.read(zkc, zkPath, null));
-        } catch (ZKAccessControl.CorruptedAccessControlException cace) {
-            // expected
-        }
+        assertThrows(ZKAccessControl.CorruptedAccessControlException.class,
+                () -> Utils.ioResult(ZKAccessControl.read(zkc, zkPath, null)));
     }
 
     @Test
@@ -154,11 +146,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
         ZKAccessControl readZKAC2 = Utils.ioResult(ZKAccessControl.read(zkc, zkPath, null));
         assertEquals(newZKAC, readZKAC2);
 
-        try {
-            FutureUtils.result(readZKAC.update(zkc));
-        } catch (KeeperException.BadVersionException bve) {
-            // expected
-        }
+        assertThrows(KeeperException.BadVersionException.class,
+                () -> FutureUtils.result(readZKAC.update(zkc)));
         readZKAC2.getAccessControlEntry().setDenyTruncate(true);
         Utils.ioResult(readZKAC2.update(zkc));
         ZKAccessControl readZKAC3 = Utils.ioResult(ZKAccessControl.read(zkc, zkPath, null));
