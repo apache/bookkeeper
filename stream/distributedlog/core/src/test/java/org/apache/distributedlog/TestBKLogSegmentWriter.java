@@ -54,6 +54,7 @@ import org.apache.distributedlog.util.ConfUtils;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
+import org.apache.zookeeper.ZooKeeper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,7 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
     private OrderedScheduler lockStateExecutor;
     private ZooKeeperClient zkc;
     private ZooKeeperClient zkc0;
+    private ZooKeeper zk0;
     private BookKeeperClient bkc;
 
     @BeforeEach
@@ -91,6 +93,7 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
                 .name("test-zkc0")
                 .uri(uri)
                 .build();
+        zk0 = zkc0.get();
         // build bookkeeper client
         BKDLConfig bkdlConfig = BKDLConfig.resolveDLConfig(zkc, uri);
         bkc = BookKeeperClientBuilder.newBuilder()
@@ -110,6 +113,9 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         if (null != zkc) {
             zkc.close();
         }
+        if (null != zkc0) {
+            zkc0.close();
+        }
         if (null != lockStateExecutor) {
             lockStateExecutor.shutdown();
         }
@@ -117,6 +123,9 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
             scheduler.shutdown();
         }
         super.teardown();
+        if (null != zk0) {
+            assertEquals(ZooKeeper.States.CLOSED, zk0.getState());
+        }
     }
 
     private DistributedLogConfiguration newLocalConf() {

@@ -49,6 +49,7 @@ import org.apache.distributedlog.util.DLUtils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.ZooDefs;
+import org.apache.zookeeper.ZooKeeper;
 import org.apache.zookeeper.data.Stat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -68,6 +69,8 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
                 .setEnableLedgerAllocatorPool(true).setLedgerAllocatorPoolName("test");
 
     private ZooKeeperClient zooKeeperClient;
+    private ZooKeeperClient unprivZkc;
+    private ZooKeeper unprivZk;
 
     @BeforeEach
     public void setup() throws Exception {
@@ -80,6 +83,12 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
     @AfterEach
     public void teardown() throws Exception {
         zooKeeperClient.close();
+        if (null != unprivZkc) {
+            unprivZkc.close();
+        }
+        if (null != unprivZk) {
+            assertEquals(ZooKeeper.States.CLOSED, unprivZk.getState());
+        }
     }
 
     @Test
@@ -296,13 +305,14 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         initDlogMeta(namespace, "test-un", "test-stream");
         URI uri = createDLMURI(namespace);
 
-        ZooKeeperClient zkc = TestZooKeeperClientBuilder.newBuilder()
+        unprivZkc = TestZooKeeperClientBuilder.newBuilder()
             .name("unpriv")
             .uri(uri)
             .build();
+        unprivZk = unprivZkc.get();
 
         try {
-            zkc.get().create(uri.getPath() + "/test-stream/test-garbage",
+            unprivZkc.get().create(uri.getPath() + "/test-stream/test-garbage",
                 new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
             fail("write should have failed due to perms");
         } catch (KeeperException.NoAuthException ex) {
@@ -310,7 +320,7 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         }
 
         try {
-            zkc.get().setData(uri.getPath() + "/test-stream", new byte[0], 0);
+            unprivZkc.get().setData(uri.getPath() + "/test-stream", new byte[0], 0);
             fail("write should have failed due to perms");
         } catch (KeeperException.NoAuthException ex) {
             log.info().exception(ex).log("caught exception trying to write with no perms");
@@ -325,13 +335,14 @@ public class TestBKDistributedLogNamespace extends TestDistributedLogBase {
         initDlogMeta(namespace, "test-un", "test-stream");
         URI uri = createDLMURI(namespace);
 
-        ZooKeeperClient zkc = TestZooKeeperClientBuilder.newBuilder()
+        unprivZkc = TestZooKeeperClientBuilder.newBuilder()
             .name("unpriv")
             .uri(uri)
             .build();
+        unprivZk = unprivZkc.get();
 
-        zkc.get().getChildren(uri.getPath() + "/test-stream", false, new Stat());
-        zkc.get().getData(uri.getPath() + "/test-stream", false, new Stat());
+        unprivZkc.get().getChildren(uri.getPath() + "/test-stream", false, new Stat());
+        unprivZkc.get().getData(uri.getPath() + "/test-stream", false, new Stat());
     }
 
     @Test

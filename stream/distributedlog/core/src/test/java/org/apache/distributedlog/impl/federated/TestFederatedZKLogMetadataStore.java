@@ -48,6 +48,7 @@ import org.apache.distributedlog.exceptions.UnexpectedException;
 import org.apache.distributedlog.impl.BKNamespaceDriver;
 import org.apache.distributedlog.metadata.LogMetadataStore;
 import org.apache.distributedlog.util.Utils;
+import org.apache.zookeeper.ZooKeeper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -119,6 +120,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
             new DistributedLogConfiguration()
                     .setFederatedMaxLogsPerSubnamespace(maxLogsPerSubnamespace);
     protected ZooKeeperClient zkc;
+    private ZooKeeperClient anotherZkc;
+    private ZooKeeper anotherZk;
     protected FederatedZKLogMetadataStore metadataStore;
     protected OrderedScheduler scheduler;
     protected URI uri;
@@ -145,8 +148,14 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         if (null != zkc) {
             zkc.close();
         }
+        if (null != anotherZkc) {
+            anotherZkc.close();
+        }
         if (null != scheduler) {
             scheduler.shutdown();
+        }
+        if (null != anotherZk) {
+            assertEquals(ZooKeeper.States.CLOSED, anotherZk.getState());
         }
     }
 
@@ -205,10 +214,11 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
     public void testCreateLog() throws Exception {
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);
-        ZooKeeperClient anotherZkc = TestZooKeeperClientBuilder.newBuilder()
+        anotherZkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(uri)
                 .sessionTimeoutMs(zkSessionTimeoutMs)
                 .build();
+        anotherZk = anotherZkc.get();
         FederatedZKLogMetadataStore anotherMetadataStore =
                 new FederatedZKLogMetadataStore(conf, uri, anotherZkc, scheduler);
         for (int i = 0; i < 2 * maxLogsPerSubnamespace; i++) {
@@ -437,10 +447,11 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
 
         DistributedLogConfiguration anotherConf = new DistributedLogConfiguration();
         anotherConf.addConfiguration(baseConf);
-        ZooKeeperClient anotherZkc = TestZooKeeperClientBuilder.newBuilder()
+        anotherZkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(uri)
                 .sessionTimeoutMs(zkSessionTimeoutMs)
                 .build();
+        anotherZk = anotherZkc.get();
         FederatedZKLogMetadataStore anotherMetadataStore =
                 new FederatedZKLogMetadataStore(anotherConf, uri, anotherZkc, scheduler);
         Utils.ioResult(anotherMetadataStore.createLog(testLogName));
