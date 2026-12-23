@@ -59,7 +59,9 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
 
     private static final int sessionTimeoutMs = 2000;
 
+    private final List<ZooKeeperClient> clients = new ArrayList<>();
     private ZooKeeperClient zkc;
+    private ZooKeeper reconnectedHandle;
 
     @BeforeEach
     public void setup() throws Exception {
@@ -67,8 +69,16 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     }
 
     @AfterEach
-    public void teardown() throws Exception {
-        zkc.close();
+    public void teardown() {
+        clients.forEach(ZooKeeperClient::close);
+        if (reconnectedHandle != null) {
+            assertEquals(ZooKeeper.States.CLOSED, reconnectedHandle.getState());
+        }
+    }
+
+    private ZooKeeperClient trackClient(ZooKeeperClient client) {
+        clients.add(client);
+        return client;
     }
 
     private ZooKeeperClientBuilder clientBuilder() throws Exception {
@@ -86,11 +96,11 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     }
 
     private ZooKeeperClient buildClient() throws Exception {
-        return clientBuilder().zkAclId(null).build();
+        return trackClient(clientBuilder().zkAclId(null).build());
     }
 
     private ZooKeeperClient buildAuthdClient(String id) throws Exception {
-        return clientBuilder().zkAclId(id).build();
+        return trackClient(clientBuilder().zkAclId(id).build());
     }
 
     private void rmAll(ZooKeeperClient client, String path) throws Exception {
@@ -215,8 +225,8 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     @Timeout(60)
     public void testAclFailedAuthenticationCanBeRecovered() throws Exception {
         FailingCredentials credentials = new FailingCredentials();
-        ZooKeeperClient zkc = new ZooKeeperClient("test", 2000, 2000, zkServers,
-                null, NullStatsLogger.INSTANCE, 1, 10000, credentials);
+        ZooKeeperClient zkc = trackClient(new ZooKeeperClient("test", 2000, 2000, zkServers,
+                null, NullStatsLogger.INSTANCE, 1, 10000, credentials));
 
         try {
             zkc.get();
@@ -299,7 +309,7 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     @Test
     @Timeout(60)
     public void testAclAuthSpansExpirationNonRetryableClient() throws Exception {
-        ZooKeeperClient zkcAuth = clientBuilder().retryPolicy(null).zkAclId("test").build();
+        ZooKeeperClient zkcAuth = trackClient(clientBuilder().retryPolicy(null).zkAclId("test").build());
         zkcAuth.get().create("/test", new byte[0],
                 DistributedLogConstants.EVERYONE_READ_CREATOR_ALL, CreateMode.PERSISTENT);
 
@@ -426,7 +436,7 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
     @Timeout(60)
     public void testZooKeeperReconnection() throws Exception {
         int sessionTimeoutMs = 100;
-        ZooKeeperClient zkc = clientBuilder(sessionTimeoutMs).zkAclId(null).build();
+        ZooKeeperClient zkc = trackClient(clientBuilder(sessionTimeoutMs).zkAclId(null).build());
         ZooKeeper zk = zkc.get();
         long sessionId = zk.getSessionId();
         ZooKeeperClientUtils.expireSession(zkc, zkServers, 2 * sessionTimeoutMs);
@@ -437,6 +447,7 @@ public class TestZooKeeperClient extends ZooKeeperClusterTestCase {
         long newSessionId = newZk.getSessionId();
         assertTrue(newZk == zk);
         assertFalse(sessionId == newSessionId);
+        reconnectedHandle = newZk;
     }
 
     @Test
