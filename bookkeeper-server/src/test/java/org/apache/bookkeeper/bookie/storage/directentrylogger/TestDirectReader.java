@@ -22,10 +22,21 @@ package org.apache.bookkeeper.bookie.storage.directentrylogger;
 
 import static org.apache.bookkeeper.bookie.storage.directentrylogger.DirectEntryLogger.logFilename;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.arrayContaining;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.common.util.concurrent.MoreExecutors;
 import io.github.merlimat.slog.Logger;
+import io.netty.buffer.AbstractByteBufAllocator;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
@@ -39,6 +50,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOImpl;
 import org.apache.bookkeeper.stats.NullStatsLogger;
@@ -491,6 +503,103 @@ public class TestDirectReader {
             } finally {
                 bbread.release();
             }
+        }
+    }
+
+    @Test
+    public void testConstructorClosesFdWhenInitFailsAfterOpen() throws Exception {
+        File ledgerDir = tmpDirs.createNew("ctorFailsAfterOpen", "logs");
+        writeFileWithPattern(ledgerDir, 1234, 0xdeadbeef, 0, 1 << 20);
+
+        FdTrackingNativeIO nativeIO = new FdTrackingNativeIO() {
+                @Override
+                public long lseek(int fd, long offset, int whence) throws NativeIOException {
+                    // simulate an lseek failure right after a successful open
+                    throw new NativeIOException("Simulated lseek failure", 29);
+                }
+            };
+
+        // The constructor must fail with the lseek error ...
+        Assertions.assertThrows(IOException.class, () -> new DirectReader(
+                1234, logFilename(ledgerDir, 1234), ByteBufAllocator.DEFAULT, nativeIO,
+                Buffer.ALIGNMENT, 1 << 20, opLogger));
+
+        // ... and the fd it opened must not leak: the failed constructor has to close it.
+        assertThat("constructor opened exactly one fd", nativeIO.openedFds, hasSize(1));
+        assertThat("fd opened by the failed constructor must be closed, not leaked",
+                   nativeIO.closedFds, contains(nativeIO.openedFds.get(0)));
+    }
+
+    @Test
+    public void testConstructorClosesFdWhenBufferAllocationFails() throws Exception {
+        File ledgerDir = tmpDirs.createNew("ctorBufferAllocFails", "logs");
+        writeFileWithPattern(ledgerDir, 1234, 0xdeadbeef, 0, 1 << 20);
+
+        FdTrackingNativeIO nativeIO = new FdTrackingNativeIO();
+        ByteBufAllocator failingAllocator = new AbstractByteBufAllocator(true) {
+                @Override
+                public boolean isDirectBufferPooled() {
+                    return false;
+                }
+
+                @Override
+                protected ByteBuf newHeapBuffer(int initialCapacity, int maxCapacity) {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                protected ByteBuf newDirectBuffer(int initialCapacity, int maxCapacity) {
+                    // simulate direct memory exhaustion right after a successful open
+                    throw new OutOfMemoryError("Simulated direct memory exhaustion");
+                }
+            };
+
+        // The constructor must fail with the allocation error ...
+        Assertions.assertThrows(OutOfMemoryError.class, () -> new DirectReader(
+                1234, logFilename(ledgerDir, 1234), failingAllocator, nativeIO,
+                Buffer.ALIGNMENT, 1 << 20, opLogger));
+
+        // ... and the fd it opened must not leak: the failed constructor has to close it.
+        assertThat("constructor opened exactly one fd", nativeIO.openedFds, hasSize(1));
+        assertThat("fd opened by the failed constructor must be closed, not leaked",
+                   nativeIO.closedFds, contains(nativeIO.openedFds.get(0)));
+    }
+
+    @Test
+    public void testConstructorKeepsInitFailureWhenCloseAlsoFails() throws Exception {
+        int fd = 42;
+        NativeIOException closeFailure = new NativeIOException("Simulated close failure", 5);
+        NativeIO nativeIO = mock(NativeIO.class);
+        when(nativeIO.open(anyString(), anyInt(), anyInt())).thenReturn(fd);
+        when(nativeIO.lseek(anyInt(), anyLong(), anyInt()))
+            .thenThrow(new NativeIOException("Simulated lseek failure", 29));
+        when(nativeIO.close(fd)).thenThrow(closeFailure);
+
+        IOException thrown = Assertions.assertThrows(IOException.class, () -> new DirectReader(
+                1234, "1234.log", ByteBufAllocator.DEFAULT, nativeIO,
+                Buffer.ALIGNMENT, 1 << 20, opLogger));
+
+        // The close failure must not hide the error that made the constructor fail.
+        verify(nativeIO).close(fd);
+        assertThat(thrown.getMessage(), containsString("Simulated lseek failure"));
+        assertThat(thrown.getSuppressed(), arrayContaining(closeFailure));
+    }
+
+    private static class FdTrackingNativeIO extends NativeIOImpl {
+        final List<Integer> openedFds = new ArrayList<>();
+        final List<Integer> closedFds = new ArrayList<>();
+
+        @Override
+        public int open(String pathname, int flags, int mode) throws NativeIOException {
+            int fd = super.open(pathname, flags, mode);
+            openedFds.add(fd);
+            return fd;
+        }
+
+        @Override
+        public int close(int fd) throws NativeIOException {
+            closedFds.add(fd);
+            return super.close(fd);
         }
     }
 
