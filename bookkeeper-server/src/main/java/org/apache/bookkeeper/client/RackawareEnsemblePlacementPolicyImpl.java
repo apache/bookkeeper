@@ -309,6 +309,7 @@ public class RackawareEnsemblePlacementPolicyImpl extends TopologyAwareEnsembleP
                 if (dnsResolver instanceof RackChangeNotifier) {
                     ((RackChangeNotifier) dnsResolver).registerRackChangeListener(this);
                 }
+                ownedDnsResolver = dnsResolver;
             } catch (RuntimeException re) {
                 if (!conf.getEnforceMinNumRacksPerWriteQuorum()) {
                     log.warn()
@@ -353,7 +354,7 @@ public class RackawareEnsemblePlacementPolicyImpl extends TopologyAwareEnsembleP
 
     @Override
     public void uninitalize() {
-        // do nothing
+        closeOwnedDnsResolver();
     }
 
     /*
