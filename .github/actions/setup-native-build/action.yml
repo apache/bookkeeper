@@ -32,6 +32,11 @@ runs:
 
     - name: Set up Zig
       uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+      with:
+        # setup-zig saves its cache under a new key on every run. Saving it
+        # from pull requests filled the repository's Actions cache, so pull
+        # requests skip it; push, schedule and workflow_dispatch keep it.
+        use-cache: ${{ github.event_name != 'pull_request' }}
 
     - name: Install cargo-zigbuild
       run: cargo install --locked cargo-zigbuild
