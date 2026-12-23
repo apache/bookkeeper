@@ -17,11 +17,16 @@
  */
 package org.apache.distributedlog;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.io.File;
+import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 import lombok.CustomLog;
 import org.apache.bookkeeper.shims.zk.ZooKeeperServerShim;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.distributedlog.exceptions.LogRecordTooLongException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
@@ -35,6 +40,17 @@ public class TestDLMTestUtil {
         // org.apache.zookeeper.test.ClientBase uses FourLetterWordMain, from 3.5.3 four letter words
         // are disabled by default due to security reasons
         System.setProperty("zookeeper.4lw.commands.whitelist", "*");
+    }
+
+    @Test
+    public void testValidateFutureFailedRequiresExpectedFailure() {
+        DLMTestUtil.validateFutureFailed(CompletableFuture.failedFuture(new LogRecordTooLongException("too long")),
+                LogRecordTooLongException.class);
+        assertThrows(AssertionError.class, () -> DLMTestUtil.validateFutureFailed(
+                CompletableFuture.failedFuture(new IOException("other failure")), LogRecordTooLongException.class));
+        assertThrows(AssertionError.class, () -> DLMTestUtil.validateFutureFailed(
+                CompletableFuture.completedFuture("ok"), LogRecordTooLongException.class),
+                "validateFutureFailed must reject a successfully completed future");
     }
 
     @Test

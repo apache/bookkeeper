@@ -479,6 +479,7 @@ public class DLMTestUtil {
     public static <T> void validateFutureFailed(CompletableFuture<T> future, Class exClass) {
         try {
             Utils.ioResult(future);
+            fail("Expected " + exClass.getName() + " but the future completed successfully");
         } catch (Exception ex) {
             log.info().attr("expected", exClass.getName()).attr("actual", ex.getClass().getName())
                     .log("Validating future exception");
