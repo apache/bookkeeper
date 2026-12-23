@@ -20,15 +20,16 @@
 package org.apache.bookkeeper.bookie;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -76,18 +77,18 @@ import org.apache.commons.cli.BasicParser;
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.MissingArgumentException;
 import org.apache.commons.cli.ParseException;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
  * Unit test for {@link BookieShell}.
  */
-@RunWith(MockitoJUnitRunner.class)
+@ExtendWith(MockitoExtension.class)
 public class BookieShellTest {
 
     private ClientConfiguration clientConf;
@@ -104,7 +105,7 @@ public class BookieShellTest {
     private MockedStatic<BookKeeperAdmin> bookKeeperAdminMockedStatic;
     private MockedStatic<ListBookiesCommand.Flags> listBookiesCommandflagsMockedStatic;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         this.shell = new BookieShell(LedgerIdFormatter.LONG_LEDGERID_FORMATTER, EntryFormatter.STRING_FORMATTER);
 
@@ -113,7 +114,7 @@ public class BookieShellTest {
         listBookiesCommandflagsMockedStatic.when(() -> ListBookiesCommand.Flags.newFlags())
                 .thenReturn(mockListBookiesFlags);
         this.mockListBookiesCommand = spy(new ListBookiesCommand());
-        doReturn(true).when(mockListBookiesCommand)
+        lenient().doReturn(true).when(mockListBookiesCommand)
                 .apply(any(ServerConfiguration.class), any(ListBookiesCommand.Flags.class));
         listBookiesCommandMockedStatic = mockStatic(ListBookiesCommand.class);
         listBookiesCommandMockedStatic.when(() -> ListBookiesCommand.newListBookiesCommand(mockListBookiesFlags))
@@ -127,7 +128,7 @@ public class BookieShellTest {
                 .thenReturn(admin);
         this.clientConf = new ClientConfiguration();
         this.clientConf.setMetadataServiceUri("zk://127.0.0.1/path/to/ledgers");
-        when(admin.getConf()).thenReturn(this.clientConf);
+        lenient().when(admin.getConf()).thenReturn(this.clientConf);
         this.rm = mock(RegistrationManager.class);
         this.cookie = Cookie.newBuilder()
             .setBookieId("127.0.0.1:3181")
@@ -137,7 +138,7 @@ public class BookieShellTest {
             .setLayoutVersion(Cookie.CURRENT_COOKIE_LAYOUT_VERSION)
             .build();
         this.version = new LongVersion(1L);
-        when(rm.readCookie(any(BookieId.class)))
+        lenient().when(rm.readCookie(any(BookieId.class)))
             .thenReturn(new Versioned<>(cookie.toString().getBytes(UTF_8), version));
 
         metadataDriversMockedStatic = mockStatic(MetadataDrivers.class);
@@ -151,7 +152,7 @@ public class BookieShellTest {
                 });
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         listBookiesCommandMockedStatic.close();
         listBookiesCommandflagsMockedStatic.close();
@@ -277,8 +278,8 @@ public class BookieShellTest {
                 verify(rm, times(0)).readCookie(any(BookieId.class));
                 verify(rm, times(0)).removeCookie(any(BookieId.class), eq(version));
             }
-            assertFalse("invalid value for option detected:\n" + outContent,
-                    outContent.toString().contains("invalid value for option"));
+            assertFalse(outContent.toString().contains("invalid value for option"),
+                    "invalid value for option detected:\n" + outContent);
         } finally {
             System.setErr(oldPs);
         }
@@ -380,8 +381,8 @@ public class BookieShellTest {
                 verify(rm, times(0)).readCookie(any(BookieId.class));
                 verify(rm, times(0)).removeCookie(any(BookieId.class), eq(version));
             }
-            assertFalse("invalid value for option detected:\n" + outContent,
-                    outContent.toString().contains("invalid value for option"));
+            assertFalse(outContent.toString().contains("invalid value for option"),
+                    "invalid value for option detected:\n" + outContent);
         } finally {
             System.setErr(oldPs);
         }

@@ -18,10 +18,10 @@
 package org.apache.distributedlog.lock;
 
 import static org.apache.distributedlog.lock.ZKSessionLock.asyncParseClientID;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -48,11 +48,10 @@ import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Distributed Lock Tests.
@@ -60,8 +59,6 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestDistributedLock extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     private static final  int sessionTimeoutMs = 2000;
 
@@ -69,7 +66,7 @@ public class TestDistributedLock extends TestDistributedLogBase {
     private ZooKeeperClient zkc0; // used for checking
     private OrderedScheduler lockStateExecutor;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = ZooKeeperClientBuilder.newBuilder()
                 .name("zkc")
@@ -89,7 +86,7 @@ public class TestDistributedLock extends TestDistributedLogBase {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
         zkc0.close();
@@ -192,7 +189,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZooKeeperConnectionLossOnLockCreation() throws Exception {
         String lockPath = "/test-zookeeper-connection-loss-on-lock-creation-" + System.currentTimeMillis();
         String clientId = "zookeeper-connection-loss";
@@ -252,7 +250,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBasicAcquireRelease() throws Exception {
         String lockPath = "/test-basic-acquire-release-" + System.currentTimeMillis();
         String clientId = "basic-acquire-release";
@@ -307,7 +306,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
         assertFalse(lock.haveLock());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCheckWriteLockFailureWhenLockIsAcquiredByOthers() throws Exception {
         String lockPath = "/test-check-write-lock-failure-when-lock-is-acquired-by-others-"
                 + System.currentTimeMillis();
@@ -336,7 +336,7 @@ public class TestDistributedLock extends TestDistributedLogBase {
         checkLockAndReacquire(lock0, true);
 
         Pair<String, Long> lockId0_2 = ((ZKSessionLock) lock0.getInternalLock()).getLockId();
-        assertFalse("New lock should be created under different session", lockId0_1.equals(lockId0_2));
+        assertFalse(lockId0_1.equals(lockId0_2), "New lock should be created under different session");
 
         children = getLockWaiters(zkc, lockPath);
         assertEquals(1, children.size());
@@ -393,7 +393,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
      * If no lock is acquired between session expired and re-acquisition, check write lock will acquire the lock.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockReacquireSuccessAfterCheckWriteLock() throws Exception {
         testLockReacquireSuccess(true);
     }
@@ -402,7 +403,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
      * If no lock is acquired between session expired and re-acquisition, check write lock will acquire the lock.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockReacquireSuccessWithoutCheckWriteLock() throws Exception {
         testLockReacquireSuccess(false);
     }
@@ -464,7 +466,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
      * If lock is acquired between session expired and re-acquisition, check write lock will be failed.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockReacquireFailureAfterCheckWriteLock() throws Exception {
         testLockReacquireFailure(true);
     }
@@ -473,7 +476,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
      * If lock is acquired between session expired and re-acquisition, check write lock will be failed.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockReacquireFailureWithoutCheckWriteLock() throws Exception {
         testLockReacquireFailure(false);
     }
@@ -582,7 +586,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
         assertEquals(0, children.size());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockReacquire() throws Exception {
         String lockPath = "/reacquirePath";
         Utils.zkCreateFullPathOptimistic(zkc, lockPath, new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE,
@@ -618,7 +623,8 @@ public class TestDistributedLock extends TestDistributedLogBase {
         Utils.ioResult(lock2.asyncClose());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockReacquireMultiple() throws Exception {
         String lockPath = "/reacquirePathMultiple";
         Utils.zkCreateFullPathOptimistic(zkc, lockPath, new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE,
@@ -668,10 +674,10 @@ public class TestDistributedLock extends TestDistributedLogBase {
 
     void assertLatchesSet(CountDownLatch[] latches, int endIndex) {
         for (int i = 0; i < endIndex; i++) {
-            assertEquals("latch " + i + " should have been set", 0, latches[i].getCount());
+            assertEquals(0, latches[i].getCount(), "latch " + i + " should have been set");
         }
         for (int i = endIndex; i < latches.length; i++) {
-            assertEquals("latch " + i + " should not have been set", 1, latches[i].getCount());
+            assertEquals(1, latches[i].getCount(), "latch " + i + " should not have been set");
         }
     }
 
@@ -686,9 +692,10 @@ public class TestDistributedLock extends TestDistributedLogBase {
         assertEquals(waiters, getLockWaiters(zkc, lockPath).size());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncAcquireBasics() throws Exception {
-        TestLockFactory locks = new TestLockFactory(runtime.getMethodName(), zkc, lockStateExecutor);
+        TestLockFactory locks = new TestLockFactory(testName, zkc, lockStateExecutor);
 
         int count = 3;
         ArrayList<CompletableFuture<ZKDistributedLock>> results =
@@ -726,9 +733,10 @@ public class TestDistributedLock extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncAcquireSyncThenAsyncOnSameLock() throws Exception {
-        TestLockFactory locks = new TestLockFactory(runtime.getMethodName(), zkc, lockStateExecutor);
+        TestLockFactory locks = new TestLockFactory(testName, zkc, lockStateExecutor);
         final ZKDistributedLock lock0 = locks.createLock(0, zkc);
         final ZKDistributedLock lock1 = locks.createLock(1, zkc0);
 
@@ -765,9 +773,10 @@ public class TestDistributedLock extends TestDistributedLogBase {
         assertLockState(lock0, false, false, lock1, false, false, 0, locks.getLockPath());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncAcquireExpireDuringWait() throws Exception {
-        TestLockFactory locks = new TestLockFactory(runtime.getMethodName(), zkc, lockStateExecutor);
+        TestLockFactory locks = new TestLockFactory(testName, zkc, lockStateExecutor);
         final ZKDistributedLock lock0 = locks.createLock(0, zkc);
         final ZKDistributedLock lock1 = locks.createLock(1, zkc0);
 
@@ -791,9 +800,10 @@ public class TestDistributedLock extends TestDistributedLogBase {
         lock1.asyncClose();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncAcquireCloseDuringWait() throws Exception {
-        TestLockFactory locks = new TestLockFactory(runtime.getMethodName(), zkc, lockStateExecutor);
+        TestLockFactory locks = new TestLockFactory(testName, zkc, lockStateExecutor);
         final ZKDistributedLock lock0 = locks.createLock(0, zkc);
         final ZKDistributedLock lock1 = locks.createLock(1, zkc0);
 
@@ -810,9 +820,10 @@ public class TestDistributedLock extends TestDistributedLogBase {
         lock0.asyncClose();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncAcquireCloseAfterAcquire() throws Exception {
-        TestLockFactory locks = new TestLockFactory(runtime.getMethodName(), zkc, lockStateExecutor);
+        TestLockFactory locks = new TestLockFactory(testName, zkc, lockStateExecutor);
         final ZKDistributedLock lock0 = locks.createLock(0, zkc);
 
         CompletableFuture<ZKDistributedLock> result = lock0.asyncAcquire();
