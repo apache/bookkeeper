@@ -18,7 +18,7 @@
  */
 package org.apache.distributedlog.impl.logsegment;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -42,24 +42,25 @@ import org.apache.distributedlog.Entry;
 import org.apache.distributedlog.LogSegmentMetadata;
 import org.apache.distributedlog.injector.AsyncFailureInjector;
 import org.apache.distributedlog.util.Utils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Tests that {@link BKLogSegmentEntryReader} releases the reference it holds on
  * a delivered {@link LedgerEntry} buffer after handing the entry to a read
  * request. See apache/bookkeeper#5061: the finally block of
- * {@code readEntriesFromReadAheadCache} calls
+ * {@code readEntriesFromReadAheadCache} called
  * {@code ReferenceCountUtil.release(removedEntry)}, which is a no-op because
  * {@code CacheEntry} is not a Netty {@code ReferenceCounted}, so the cache's own
- * reference on the delivered buffer is never released.
+ * reference on the delivered buffer was never released.
  */
 public class TestBKLogSegmentEntryReaderRefCounts {
 
     private OrderedScheduler scheduler;
 
-    @Before
+    @BeforeEach
     public void setup() {
         scheduler = OrderedScheduler.newSchedulerBuilder()
                 .name("test-bk-logsegment-entry-reader-refcounts")
@@ -67,14 +68,15 @@ public class TestBKLogSegmentEntryReaderRefCounts {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != scheduler) {
             scheduler.shutdown();
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReleasesCacheEntryReferenceAfterSuccessfulRead() throws Exception {
         // The buffer delivered for ledger entry 0. Its initial refCnt of 1 is the
         // single reference the bookie client hands to the read path: the CacheEntry
@@ -133,14 +135,14 @@ public class TestBKLogSegmentEntryReaderRefCounts {
             // Entry.Reader returned to the caller (the slice taken by
             // Entry.Builder#setEntry). The read-ahead cache must have released the
             // reference it held on the buffer.
-            assertEquals("the read-ahead cache must release its reference on the delivered "
-                            + "entry buffer once the entry is handed to the read request",
-                    1, entryBuffer.refCnt());
+            assertEquals(1, entryBuffer.refCnt(),
+                    "the read-ahead cache must release its reference on the delivered "
+                            + "entry buffer once the entry is handed to the read request");
 
             // Releasing the entry reader releases the last reference.
             readers.get(0).release();
-            assertEquals("the entry buffer must be fully released once the entry reader is released",
-                    0, entryBuffer.refCnt());
+            assertEquals(0, entryBuffer.refCnt(),
+                    "the entry buffer must be fully released once the entry reader is released");
         } finally {
             Utils.closeQuietly(reader);
             while (entryBuffer.refCnt() > 0) {
