@@ -481,6 +481,9 @@ class ReadAheadEntryReader implements
         log.debug().attr("streamName", streamName).attr("state", state).log("Closing read ahead");
         state = State.CLOSED;
 
+        // release the entries that were read ahead but never consumed
+        releaseQueuedEntries();
+
         List<CompletableFuture<Void>> closeFutures = Lists.newArrayListWithExpectedSize(
                 segmentReaders.size() + segmentReadersToClose.size() + 1);
         if (null != currentSegmentReader) {
@@ -497,6 +500,13 @@ class ReadAheadEntryReader implements
         FutureUtils.proxyTo(
             FutureUtils.collect(closeFutures).thenApply((value) -> null),
             closePromise);
+    }
+
+    private void releaseQueuedEntries() {
+        Entry.Reader entry;
+        while ((entry = entryQueue.poll()) != null) {
+            entry.release();
+        }
     }
 
     //
@@ -597,6 +607,12 @@ class ReadAheadEntryReader implements
 
         lastEntryAddedTime.reset().start();
         entryQueue.addAll(entries);
+        if (isClosed()) {
+            // the reader was closed while the entries were being added, and the close may have
+            // drained the queue already, so release what is left
+            releaseQueuedEntries();
+            return;
+        }
         if (!entries.isEmpty()) {
             Entry.Reader lastEntry = entries.get(entries.size() - 1);
             nextEntryPosition.advance(lastEntry.getLSSN(), lastEntry.getEntryId() + 1);
