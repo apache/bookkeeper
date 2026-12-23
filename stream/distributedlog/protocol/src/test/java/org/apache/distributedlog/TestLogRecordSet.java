@@ -28,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -211,14 +210,7 @@ public class TestLogRecordSet {
             }
         }, entry, 0L);
 
-        LogRecordWithDLSN result = null;
-        try {
-            result = reader.readOp();
-        } catch (IOException ioe) {
-            // a fix may reject the negative record count with an IOException instead
-            // of treating it as an exhausted record set
-        }
-        assertNull(result, "a negative record count should not produce a record");
+        assertNull(reader.readOp(), "a negative record count should not produce a record");
         assertEquals(1, entry.refCnt(), "the decompressed buffer must be released, so the entry buffer refCnt"
                 + " should be back to the single reference owned by the test");
         entry.release();
@@ -232,19 +224,23 @@ public class TestLogRecordSet {
         writer.writeRecord(ByteBuffer.wrap("record-0".getBytes(UTF_8)), new CompletableFuture<>());
         ByteBuf recordSetBuf = writer.getBuffer();
         recordSetBuf.setInt(COUNT_OFFSET, -1);
-        int refCnt = recordSetBuf.refCnt();
 
         LogRecordWithDLSN recordSet = new LogRecordWithDLSN(new DLSN(1L, 0L, 0L), 1L, recordSetBuf, 1L);
         recordSet.setRecordSet();
+        recordSetBuf.release();
+        writer.completeTransmit(1L, 0L, 0L);
+
+        // the record holds a copy of recordSetBuf and the reader takes over the reference of the record,
+        // so keep one more reference to observe what the reader releases
+        ByteBuf payload = recordSet.getPayloadBuf().retain();
         Reader reader = LogRecordSet.of(recordSet);
         assertNull(reader.nextRecord());
-        assertEquals(refCnt, recordSetBuf.refCnt(),
+        assertEquals(1, payload.refCnt(),
                 "the reader should not hold a reference of a record set without records");
 
         reader.release();
-        assertEquals(refCnt, recordSetBuf.refCnt(), "release() must not release the buffer a second time");
-        recordSetBuf.release();
-        writer.completeTransmit(1L, 0L, 0L);
+        assertEquals(1, payload.refCnt(), "release() must not release the buffer a second time");
+        payload.release();
     }
 
 }
