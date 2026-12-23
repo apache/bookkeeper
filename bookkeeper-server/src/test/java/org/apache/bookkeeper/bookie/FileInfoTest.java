@@ -20,8 +20,8 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -31,7 +31,7 @@ import java.io.File;
 import java.nio.channels.FileChannel;
 import java.nio.channels.WritableByteChannel;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for {@link FileInfo}.
@@ -69,7 +69,7 @@ public class FileInfoTest {
 
         FileInfo.transferFully(src, dst, size, new File("new.idx.rloc"));
 
-        assertEquals("exactly size bytes must be copied", size, totalTransferred.get());
+        assertEquals(size, totalTransferred.get(), "exactly size bytes must be copied");
     }
 
     /**

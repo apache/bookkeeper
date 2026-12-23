@@ -28,10 +28,10 @@ import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetNam
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetStreamRequest;
 import static org.apache.bookkeeper.stream.storage.impl.metadata.RootRangeStoreImpl.NS_ID_KEY;
 import static org.apache.bookkeeper.stream.storage.impl.metadata.RootRangeStoreImpl.STREAM_ID_KEY;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CompletableFuture;
 import lombok.CustomLog;
@@ -48,7 +48,7 @@ import org.apache.bookkeeper.stream.proto.storage.GetStreamResponse;
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.storage.impl.sc.StorageContainerPlacementPolicyImpl;
 import org.apache.bookkeeper.stream.storage.impl.store.MVCCAsyncStoreTestBase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link RootRangeStoreImpl}.
@@ -168,7 +168,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testCreateNamespaceSuccess() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
 
         CreateNamespaceResponse response = createNamespaceAndVerify(nsName, 0L);
 
@@ -178,7 +178,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testCreateNamespaceExists() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
 
         // create first namespace
         CreateNamespaceResponse response = createNamespaceAndVerify(nsName, 0L);
@@ -214,7 +214,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testDeleteNamespaceSuccess() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
 
         CreateNamespaceResponse createResp = createNamespaceAndVerify(nsName, 0L);
         verifyNamespaceExists(nsName, createResp.getNsProps().getNamespaceId());
@@ -227,7 +227,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testDeleteNamespaceNotFound() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
         CompletableFuture<DeleteNamespaceResponse> deleteFuture = rootRangeStore.deleteNamespace(
             createDeleteNamespaceRequest(nsName));
         // create first namespace
@@ -249,7 +249,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetNamespaceNotFound() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
         CompletableFuture<GetNamespaceResponse> getFuture = rootRangeStore.getNamespace(
             createGetNamespaceRequest(nsName));
         // create first namespace
@@ -262,7 +262,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetNamespaceSuccess() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
 
         CreateNamespaceResponse response = createNamespaceAndVerify(nsName, 0L);
         getNamespaceAndVerify(nsName, 0L, namespaceConf.getDefaultStreamConf());
@@ -276,7 +276,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testCreateStreamInvalidName() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
         String streamName = "";
         CompletableFuture<CreateStreamResponse> createFuture = rootRangeStore.createStream(
             createCreateStreamRequest(nsName, streamName, streamConf));
@@ -286,8 +286,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testCreateStreamNamespaceNotFound() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
         CompletableFuture<CreateStreamResponse> createFuture = rootRangeStore.createStream(
             createCreateStreamRequest(nsName, streamName, streamConf));
         CreateStreamResponse response = FutureUtils.result(createFuture);
@@ -328,8 +328,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testCreateStreamSuccess() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
 
         CreateNamespaceResponse createResp = createNamespaceAndVerify(nsName, 0L);
         createStreamAndVerify(nsName, streamName, MIN_DATA_STREAM_ID);
@@ -343,8 +343,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testCreateStreamExists() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
 
         CreateNamespaceResponse createResp = createNamespaceAndVerify(nsName, 0L);
         createStreamAndVerify(nsName, streamName, MIN_DATA_STREAM_ID);
@@ -367,7 +367,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testDeleteStreamInvalidName() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
         String streamName = "";
         CompletableFuture<DeleteStreamResponse> deleteFuture = rootRangeStore.deleteStream(
             createDeleteStreamRequest(nsName, streamName));
@@ -377,8 +377,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testDeleteStreamNamespaceNotFound() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
         CompletableFuture<DeleteStreamResponse> deleteFuture = rootRangeStore.deleteStream(
             createDeleteStreamRequest(nsName, streamName));
         DeleteStreamResponse response = FutureUtils.result(deleteFuture);
@@ -387,8 +387,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testDeleteStreamSuccess() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
 
         CreateNamespaceResponse createResp = createNamespaceAndVerify(nsName, 0L);
         createStreamAndVerify(nsName, streamName, MIN_DATA_STREAM_ID);
@@ -413,8 +413,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testDeleteStreamNotFound() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
 
         createNamespaceAndVerify(nsName, 0L);
 
@@ -428,7 +428,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetStreamInvalidName() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
         String streamName = "";
         CompletableFuture<GetStreamResponse> getFuture = rootRangeStore.getStream(
             createGetStreamRequest(nsName, streamName));
@@ -438,8 +438,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetStreamNamespaceNotFound() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
         CompletableFuture<GetStreamResponse> getFuture = rootRangeStore.getStream(
             createGetStreamRequest(nsName, streamName));
         GetStreamResponse response = FutureUtils.result(getFuture);
@@ -448,8 +448,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetStreamSuccess() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
 
         createNamespaceAndVerify(nsName, 0L);
         createStreamAndVerify(nsName, streamName, MIN_DATA_STREAM_ID);
@@ -466,8 +466,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetStreamByIdSuccess() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
 
         createNamespaceAndVerify(nsName, 0L);
         createStreamAndVerify(nsName, streamName, MIN_DATA_STREAM_ID);
@@ -484,8 +484,8 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetStreamNotFound() throws Exception {
-        String nsName = name.getMethodName();
-        String streamName = name.getMethodName();
+        String nsName = testName;
+        String streamName = testName;
 
         createNamespaceAndVerify(nsName, 0L);
 
@@ -499,7 +499,7 @@ public class TestRootRangeStoreImpl extends MVCCAsyncStoreTestBase {
 
     @Test
     public void testGetStreamByIdNotFound() throws Exception {
-        String nsName = name.getMethodName();
+        String nsName = testName;
 
         createNamespaceAndVerify(nsName, 0L);
 

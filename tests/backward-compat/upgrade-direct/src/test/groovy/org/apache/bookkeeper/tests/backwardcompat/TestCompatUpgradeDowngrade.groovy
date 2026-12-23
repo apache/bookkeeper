@@ -22,13 +22,13 @@ import static org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUti
 import com.github.dockerjava.api.DockerClient
 import com.google.common.collect.Lists
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
-import org.jboss.arquillian.junit.Arquillian
+import org.jboss.arquillian.junit5.ArquillianExtension
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.FixMethodOrder
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.MethodSorters
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.MethodOrderer
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestMethodOrder
+import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -36,8 +36,8 @@ import org.slf4j.LoggerFactory
  * Sequentially upgrade bookies with different versions and check compatibility.
  * Uses DbLedgerStorage/RocksDB.
  */
-@RunWith(Arquillian.class)
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@ExtendWith(ArquillianExtension.class)
+@TestMethodOrder(MethodOrderer.MethodName.class)
 class TestCompatUpgradeDowngrade {
     private static final Logger LOG = LoggerFactory.getLogger(TestCompatUpgradeDowngrade.class)
     private static byte[] PASSWD = "foobar".getBytes()
@@ -129,7 +129,7 @@ class TestCompatUpgradeDowngrade {
         int numEntries = 10
 
         LOG.info("Starting bookies with old version {}", oldVersion)
-        Assert.assertTrue(startAllBookiesWithVersion(docker, oldVersion))
+        Assertions.assertTrue(startAllBookiesWithVersion(docker, oldVersion))
 
         def oldCL = MavenClassLoader.forBookKeeperVersion(oldVersion)
         def oldBK = oldCL.newBookKeeper(zookeeper)
@@ -145,8 +145,8 @@ class TestCompatUpgradeDowngrade {
             testRead(ledger1, numEntries, oldBK, oldCL)
 
             LOG.info("Upgrade: Stopping all bookies, starting with new version {}", newVersion)
-            Assert.assertTrue(stopAllBookies(docker))
-            Assert.assertTrue(startAllBookiesWithVersion(docker, newVersion))
+            Assertions.assertTrue(stopAllBookies(docker))
+            Assertions.assertTrue(startAllBookiesWithVersion(docker, newVersion))
 
             LOG.info("Reading ledger with old client")
             testRead(ledger0, numEntries, oldBK, oldCL)
@@ -157,8 +157,8 @@ class TestCompatUpgradeDowngrade {
             testRead(ledger1, numEntries, newBK, newCL)
 
             LOG.info("Downgrade: Stopping all bookies, starting with old version {}", oldVersion)
-            Assert.assertTrue(stopAllBookies(docker))
-            Assert.assertTrue(startAllBookiesWithVersion(docker, oldVersion))
+            Assertions.assertTrue(stopAllBookies(docker))
+            Assertions.assertTrue(startAllBookiesWithVersion(docker, oldVersion))
 
             LOG.info("Reading ledgers with old client")
             testRead(ledger0, numEntries, oldBK, oldCL)
@@ -205,12 +205,12 @@ class TestCompatUpgradeDowngrade {
     private void testRead(long ledgerId, int numEntries, Object client, Object classLoader) {
         def ledger = client.openLedger(ledgerId, classLoader.digestType(DIGEST_TYPE), PASSWD)
         try {
-            Assert.assertEquals(numEntries, ledger.getLastAddConfirmed() + 1 /* counts from 0 */)
+            Assertions.assertEquals(numEntries, ledger.getLastAddConfirmed() + 1 /* counts from 0 */)
             def entries = ledger.readEntries(0, ledger.getLastAddConfirmed())
             int j = 0
             while (entries.hasMoreElements()) {
                 def e = entries.nextElement()
-                Assert.assertEquals(new String(e.getEntry()), "foobar"+ j)
+                Assertions.assertEquals(new String(e.getEntry()), "foobar"+ j)
                 j++
             }
         } finally {

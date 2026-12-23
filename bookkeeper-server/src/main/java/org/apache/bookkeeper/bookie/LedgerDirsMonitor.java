@@ -82,7 +82,24 @@ class LedgerDirsMonitor {
             // Check all writable dirs disk space usage.
             for (File dir : writableDirs) {
                 try {
-                    diskUsages.put(dir, diskChecker.checkDir(dir));
+                    float usage = diskChecker.checkDir(dir);
+                    Float prevUsage = diskUsages.put(dir, usage);
+                    // A dir which only exceeded the warn threshold is never added to the filled dirs
+                    // list, so it is not revisited by the full-filled dirs loop below. Without the
+                    // notification here, listeners which throttled themselves on 'diskAlmostFull'
+                    // (e.g. suspended major compaction) would never be resumed once the usage drops
+                    // back to normal, unless the dir went all the way above the usage threshold.
+                    if (null != prevUsage && prevUsage > diskChecker.getDiskUsageWarnThreshold()) {
+                        log.info()
+                                .attr("directory", dir)
+                                .attr("usage", usage)
+                                .attr("previousUsage", prevUsage)
+                                .attr("warnThreshold", () -> diskChecker.getDiskUsageWarnThreshold())
+                                .log("Ledger directory dropped back below the warn threshold");
+                        for (LedgerDirsListener listener : ldm.getListeners()) {
+                            listener.diskWritable(dir);
+                        }
+                    }
                 } catch (DiskErrorException e) {
                     log.error()
                             .exception(e)

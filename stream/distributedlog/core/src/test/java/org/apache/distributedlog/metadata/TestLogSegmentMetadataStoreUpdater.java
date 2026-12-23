@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog.metadata;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.net.URI;
 import java.util.HashMap;
@@ -40,9 +40,10 @@ import org.apache.distributedlog.logsegment.LogSegmentMetadataStore;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test update for {@link LogSegmentMetadataStore}s.
@@ -56,7 +57,7 @@ public class TestLogSegmentMetadataStoreUpdater extends ZooKeeperClusterTestCase
     private DistributedLogConfiguration conf = new DistributedLogConfiguration()
             .setDLLedgerMetadataLayoutVersion(LogSegmentMetadata.LEDGER_METADATA_CURRENT_LAYOUT_VERSION);
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         scheduler = OrderedScheduler.newSchedulerBuilder()
                 .name("test-logsegment-metadata-store-updater")
@@ -69,7 +70,7 @@ public class TestLogSegmentMetadataStoreUpdater extends ZooKeeperClusterTestCase
         metadataStore = new ZKLogSegmentMetadataStore(conf, zkc, scheduler);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         metadataStore.close();
         scheduler.shutdown();
@@ -84,7 +85,8 @@ public class TestLogSegmentMetadataStoreUpdater extends ZooKeeperClusterTestCase
         return DLMTestUtil.readLogSegments(zkc, ledgerPath);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testChangeSequenceNumber() throws Exception {
         String ledgerPath = "/testChangeSequenceNumber";
         zkc.get().create(ledgerPath, new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
@@ -138,7 +140,8 @@ public class TestLogSegmentMetadataStoreUpdater extends ZooKeeperClusterTestCase
         assertEquals(3L, segmentChanged.getLogSegmentId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUpdateLastDLSN() throws Exception {
         String ledgerPath = "/testUpdateLastDLSN";
         zkc.get().create(ledgerPath, new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
@@ -231,7 +234,8 @@ public class TestLogSegmentMetadataStoreUpdater extends ZooKeeperClusterTestCase
         assertEquals(inprogressLogSegment, readInprogressLogSegment);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testChangeTruncationStatus() throws Exception {
         String ledgerPath = "/ledgers2";
         zkc.get().create(ledgerPath, new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);

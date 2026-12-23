@@ -35,8 +35,9 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 /**
@@ -52,6 +53,7 @@ public class DecommissionCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -88,7 +90,7 @@ public class DecommissionCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithoutBookieId() throws Exception {
         DecommissionCommand cmd = new DecommissionCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
 
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0),
                 times(1)).decommissionBookie(any(BookieId.class));
@@ -99,7 +101,7 @@ public class DecommissionCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithBookieId() throws Exception {
         DecommissionCommand cmd = new DecommissionCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-b", bookieID }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-b", bookieID }));
 
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0),
                 times(1)).decommissionBookie(any(BookieId.class));

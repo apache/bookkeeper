@@ -19,12 +19,12 @@
 package org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Sets;
 import com.google.common.io.ByteStreams;
@@ -55,12 +55,12 @@ import org.apache.bookkeeper.statelib.impl.kv.TestStateStore;
 import org.apache.bookkeeper.statelib.impl.rocksdb.RocksUtils;
 import org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.fs.FSCheckpointManager;
 import org.apache.bookkeeper.stream.proto.kv.store.CheckpointMetadata;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 import org.rocksdb.Checkpoint;
 
@@ -70,11 +70,10 @@ import org.rocksdb.Checkpoint;
 @CustomLog
 public class RocksCheckpointerTest {
 
-    @Rule
-    public final TestName runtime = new TestName();
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
+    @TempDir
+    File testDir;
 
+    private String methodName;
     private File localDir;
     private File localCheckpointsDir;
     private File remoteDir;
@@ -82,29 +81,32 @@ public class RocksCheckpointerTest {
     private RocksdbKVStore<String, String> store;
     private CheckpointStore checkpointStore;
 
-    @Before
-    public void setUp() throws Exception {
-        localDir = testDir.newFolder("local");
+    @BeforeEach
+    public void setUp(TestInfo testInfo) throws Exception {
+        methodName = testInfo.getTestMethod().get().getName();
+        localDir = new File(testDir, "local");
+        assertTrue(localDir.mkdir());
         localCheckpointsDir = new File(localDir, "checkpoints");
         assertTrue(
-            "Not able to create checkpoints directory",
-            localCheckpointsDir.mkdir());
-        remoteDir = testDir.newFolder("remote");
+            localCheckpointsDir.mkdir(),
+            "Not able to create checkpoints directory");
+        remoteDir = new File(testDir, "remote");
+        assertTrue(remoteDir.mkdir());
 
         checkpointStore = new FSCheckpointManager(remoteDir);
 
         spec = StateStoreSpec.builder()
-            .name(runtime.getMethodName())
+            .name(methodName)
             .keyCoder(StringUtf8Coder.of())
             .valCoder(StringUtf8Coder.of())
             .localStateStoreDir(localDir)
-            .stream(runtime.getMethodName())
+            .stream(methodName)
             .build();
         store = new RocksdbKVStore<>();
         store.init(spec);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != store) {
             store.close();
@@ -234,8 +236,8 @@ public class RocksCheckpointerTest {
     @Test
     public void testCheckpointRestore() throws Exception {
         final int numKvs = 100;
-        final String dbName = runtime.getMethodName();
-        final byte[] txid = runtime.getMethodName().getBytes(UTF_8);
+        final String dbName = methodName;
+        final byte[] txid = methodName.getBytes(UTF_8);
 
         // first prepare rocksdb with 100 kvs;
         writeNumKvs(numKvs, 0);
@@ -257,8 +259,8 @@ public class RocksCheckpointerTest {
         // checkpoint directory exists
         File checkpointedDir = new File(localCheckpointsDir, checkpointId);
         assertTrue(
-            "local checkpointed dir " + checkpointedDir + " doesn't exists when `removeLocalCheckpoints` is false",
-            checkpointedDir.exists());
+            checkpointedDir.exists(),
+            "local checkpointed dir " + checkpointedDir + " doesn't exists when `removeLocalCheckpoints` is false");
 
         // remote checkpoint metadata file exists
         String checkpointMetadataFile = RocksUtils.getDestCheckpointMetadataPath(store.name(), checkpointId);
@@ -377,11 +379,12 @@ public class RocksCheckpointerTest {
 
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testRestoreBlockedSlow() throws Exception {
         final int numKvs = 100;
         TestStateStore testStore = Mockito.spy(new TestStateStore(
-            runtime.getMethodName(), localDir, remoteDir, true, false));
+            methodName, localDir, remoteDir, true, false));
 
         store.close();
 
@@ -395,7 +398,7 @@ public class RocksCheckpointerTest {
         String baseCheckpoint = testStore.checkpoint("checkpoint-1");
         testStore.close();
 
-        String dbName = runtime.getMethodName();
+        String dbName = methodName;
 
         CheckpointInfo checkpoint = testStore.getLatestCheckpoint();
         CheckpointStore mockCheckpointStore = Mockito.spy(testStore.getCheckpointStore());
@@ -419,11 +422,12 @@ public class RocksCheckpointerTest {
         }
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testRestoreBlockedTimeout() throws Exception {
         final int numKvs = 100;
         TestStateStore testStore = Mockito.spy(new TestStateStore(
-            runtime.getMethodName(), localDir, remoteDir, true, false));
+            methodName, localDir, remoteDir, true, false));
 
         store.close();
 
@@ -437,7 +441,7 @@ public class RocksCheckpointerTest {
         String baseCheckpoint = testStore.checkpoint("checkpoint-1");
         testStore.close();
 
-        String dbName = runtime.getMethodName();
+        String dbName = methodName;
 
         CheckpointInfo checkpoint = testStore.getLatestCheckpoint();
         CheckpointStore mockCheckpointStore = Mockito.spy(testStore.getCheckpointStore());
@@ -465,7 +469,7 @@ public class RocksCheckpointerTest {
     public void testStaleSSTFile() throws Exception {
         final int numKvs = 100;
         TestStateStore testStore = new TestStateStore(
-            runtime.getMethodName(), localDir, remoteDir, true, false);
+            methodName, localDir, remoteDir, true, false);
 
         store.close();
 
@@ -504,7 +508,7 @@ public class RocksCheckpointerTest {
     public void testRestoreDowngradeWithoutChecksumCompatible() throws Exception {
         store.close();
         TestStateStore testStore = new TestStateStore(
-            runtime.getMethodName(), localDir, remoteDir, true, false);
+            methodName, localDir, remoteDir, true, false);
 
         testStore.checkpointChecksumCompatible(true);
         downgradeWithoutChecksum(testStore);
@@ -516,7 +520,7 @@ public class RocksCheckpointerTest {
     public void testRestoreDowngradeWithoutChecksumNonCompatible() throws Exception {
         store.close();
         TestStateStore testStore = new TestStateStore(
-            runtime.getMethodName(), localDir, remoteDir, true, false);
+            methodName, localDir, remoteDir, true, false);
 
         testStore.checkpointChecksumCompatible(false);
         try {
@@ -549,7 +553,7 @@ public class RocksCheckpointerTest {
 
     private RocksdbRestoreTask getDowngradeRestoreTask() {
         return new RocksdbRestoreTask(
-            runtime.getMethodName(), localCheckpointsDir, checkpointStore) {
+            methodName, localCheckpointsDir, checkpointStore) {
 
             @Override
             protected List<CheckpointFile> getCheckpointFiles(File checkpointedDir, CheckpointMetadata metadata) {
@@ -567,7 +571,7 @@ public class RocksCheckpointerTest {
     public void testRestoreOldCheckpointWithoutChecksum() throws Exception {
         final int numKvs = 100;
         TestStateStore testStore = new TestStateStore(
-            runtime.getMethodName(), localDir, remoteDir, true, false);
+            methodName, localDir, remoteDir, true, false);
 
         store.close();
 
@@ -682,8 +686,8 @@ public class RocksCheckpointerTest {
         createMultipleCheckpoints(numGoodCheckpoints, false, false);
 
         final int numKvs = 100;
-        final String dbName = runtime.getMethodName();
-        final byte[] txid = runtime.getMethodName().getBytes(UTF_8);
+        final String dbName = methodName;
+        final byte[] txid = methodName.getBytes(UTF_8);
 
         // first prepare rocksdb with 100 kvs;
         writeNumKvs(numKvs, 100 * numGoodCheckpoints);

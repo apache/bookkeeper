@@ -20,7 +20,7 @@
 package org.apache.bookkeeper.grpc.resolver;
 
 import static org.apache.bookkeeper.util.BookKeeperConstants.AVAILABLE_NODE;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.grpc.Attributes;
 import io.grpc.EquivalentAddressGroup;
@@ -49,9 +49,9 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs.Ids;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link BKRegistrationNameResolver}.
@@ -72,7 +72,7 @@ public class BKRegistrationNameResolverTest extends BookKeeperClusterTestCase {
         this.resolverProvider = new BKRegistrationNameResolverProvider();
     }
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -93,7 +93,7 @@ public class BKRegistrationNameResolverTest extends BookKeeperClusterTestCase {
         regManager = bookieDriver.createRegistrationManager();
     }
 
-    @After
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         regManager.close();

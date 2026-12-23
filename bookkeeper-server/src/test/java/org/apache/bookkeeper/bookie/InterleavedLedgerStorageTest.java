@@ -22,10 +22,10 @@ package org.apache.bookkeeper.bookie;
 
 import static org.apache.bookkeeper.bookie.BookKeeperServerStats.BOOKIE_SCOPE;
 import static org.apache.bookkeeper.bookie.BookKeeperServerStats.STORAGE_SCRUB_PAGE_RETRIES;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -36,7 +36,6 @@ import io.netty.buffer.UnpooledByteBufAllocator;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.PrimitiveIterator.OfLong;
@@ -48,6 +47,7 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.apache.bookkeeper.bookie.CheckpointSource.Checkpoint;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
@@ -59,29 +59,20 @@ import org.apache.bookkeeper.util.EntryFormatter;
 import org.apache.bookkeeper.util.LedgerIdFormatter;
 import org.apache.commons.lang3.mutable.MutableInt;
 import org.apache.commons.lang3.mutable.MutableLong;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Test for InterleavedLedgerStorage.
  */
-@RunWith(Parameterized.class)
 public class InterleavedLedgerStorageTest {
     private static final Logger LOG = LoggerFactory.getLogger(InterleavedLedgerStorageTest.class);
 
-    @Parameterized.Parameters
-    public static Iterable<Boolean> elplSetting() {
-        return Arrays.asList(true, false);
-    }
-
-    public InterleavedLedgerStorageTest(boolean elplSetting) {
-        conf.setEntryLogSizeLimit(2048);
-        conf.setEntryLogPerLedgerEnabled(elplSetting);
+    public static Stream<Boolean> elplSetting() {
+        return Stream.of(true, false);
     }
 
     CheckpointSource checkpointSource = new CheckpointSource() {
@@ -148,8 +139,9 @@ public class InterleavedLedgerStorageTest {
     final long entriesPerWrite = 2;
     final long numOfLedgers = 5;
 
-    @Before
-    public void setUp() throws Exception {
+    private void setUp(boolean elplSetting) throws Exception {
+        conf.setEntryLogSizeLimit(2048);
+        conf.setEntryLogPerLedgerEnabled(elplSetting);
         File tmpDir = File.createTempFile("bkTest", ".dir");
         tmpDir.delete();
         tmpDir.mkdir();
@@ -185,44 +177,50 @@ public class InterleavedLedgerStorageTest {
         }
     }
 
-    @Test
-    public void testIndexEntryIterator() throws Exception {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testIndexEntryIterator(boolean elplSetting) throws Exception {
+        setUp(elplSetting);
         try (LedgerCache.PageEntriesIterable pages = interleavedStorage.getIndexEntries(0)) {
             MutableLong curEntry = new MutableLong(0);
             for (LedgerCache.PageEntries page : pages) {
                 try (LedgerEntryPage lep = page.getLEP()) {
                     lep.getEntries((entry, offset) -> {
-                        Assert.assertEquals(curEntry.longValue(), entry);
-                        Assert.assertNotEquals(0, offset);
+                        Assertions.assertEquals(curEntry.longValue(), entry);
+                        Assertions.assertNotEquals(0, offset);
                         curEntry.setValue(entriesPerWrite + entry);
                         return true;
                     });
                 }
             }
-            Assert.assertEquals(entriesPerWrite * numWrites, curEntry.longValue());
+            Assertions.assertEquals(entriesPerWrite * numWrites, curEntry.longValue());
         }
     }
 
-    @Test
-    public void testGetListOfEntriesOfLedger() throws IOException {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testGetListOfEntriesOfLedger(boolean elplSetting) throws Exception {
+        setUp(elplSetting);
         for (long ledgerId = 0; ledgerId < numOfLedgers; ledgerId++) {
             OfLong entriesOfLedger = interleavedStorage.getListOfEntriesOfLedger(ledgerId);
             ArrayList<Long> arrayList = new ArrayList<Long>();
             Consumer<Long> addMethod = arrayList::add;
             entriesOfLedger.forEachRemaining(addMethod);
-            assertEquals("Number of entries", numWrites, arrayList.size());
-            assertTrue("Entries of Ledger", IntStream.range(0, arrayList.size()).allMatch(i -> {
+            assertEquals(numWrites, arrayList.size(), "Number of entries");
+            assertTrue(IntStream.range(0, arrayList.size()).allMatch(i -> {
                 return arrayList.get(i) == (i * entriesPerWrite);
-            }));
+            }), "Entries of Ledger");
         }
 
         long nonExistingLedger = 456789L;
         OfLong entriesOfLedger = interleavedStorage.getListOfEntriesOfLedger(nonExistingLedger);
-        assertFalse("There shouldn't be any entry", entriesOfLedger.hasNext());
+        assertFalse(entriesOfLedger.hasNext(), "There shouldn't be any entry");
     }
 
-    @Test
-    public void testGetListOfEntriesOfLedgerAfterFlush() throws IOException {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testGetListOfEntriesOfLedgerAfterFlush(boolean elplSetting) throws Exception {
+        setUp(elplSetting);
         interleavedStorage.flush();
 
         // Insert some more ledger & entries in the interleaved storage
@@ -242,15 +240,17 @@ public class InterleavedLedgerStorageTest {
             ArrayList<Long> arrayList = new ArrayList<Long>();
             Consumer<Long> addMethod = arrayList::add;
             entriesOfLedger.forEachRemaining(addMethod);
-            assertEquals("Number of entries", moreNumOfWrites, arrayList.size());
-            assertTrue("Entries of Ledger", IntStream.range(0, arrayList.size()).allMatch(i -> {
+            assertEquals(moreNumOfWrites, arrayList.size(), "Number of entries");
+            assertTrue(IntStream.range(0, arrayList.size()).allMatch(i -> {
                 return arrayList.get(i) == (i * entriesPerWrite);
-            }));
+            }), "Entries of Ledger");
         }
     }
 
-    @Test
-    public void testConsistencyCheckConcurrentGC() throws Exception {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testConsistencyCheckConcurrentGC(boolean elplSetting) throws Exception {
+        setUp(elplSetting);
         final long signalDone = -1;
         final List<Exception> asyncErrors = new ArrayList<>();
         final LinkedBlockingQueue<Long> toCompact = new LinkedBlockingQueue<>();
@@ -307,7 +307,7 @@ public class InterleavedLedgerStorageTest {
         for (LedgerStorage.DetectedInconsistency e: inconsistencies) {
             LOG.error("Found: {}", e);
         }
-        Assert.assertEquals(0, inconsistencies.size());
+        Assertions.assertEquals(0, inconsistencies.size());
 
         toCompact.offer(signalDone);
         mutator.join();
@@ -316,26 +316,30 @@ public class InterleavedLedgerStorageTest {
         }
 
         if (!conf.isEntryLogPerLedgerEnabled()) {
-            Assert.assertNotEquals(
+            Assertions.assertNotEquals(
                     0,
                     statsProvider.getCounter(BOOKIE_SCOPE + "." + STORAGE_SCRUB_PAGE_RETRIES).get().longValue());
         }
     }
 
-    @Test
-    public void testConsistencyMissingEntry() throws Exception {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testConsistencyMissingEntry(boolean elplSetting) throws Exception {
+        setUp(elplSetting);
         // set 1, 1 to nonsense
         interleavedStorage.ledgerCache.putEntryOffset(1, 1, 0xFFFFFFFFFFFFFFFFL);
 
         List<LedgerStorage.DetectedInconsistency> errors = interleavedStorage.localConsistencyCheck(Optional.empty());
-        Assert.assertEquals(1, errors.size());
+        Assertions.assertEquals(1, errors.size());
         LedgerStorage.DetectedInconsistency inconsistency = errors.remove(0);
-        Assert.assertEquals(1, inconsistency.getEntryId());
-        Assert.assertEquals(1, inconsistency.getLedgerId());
+        Assertions.assertEquals(1, inconsistency.getEntryId());
+        Assertions.assertEquals(1, inconsistency.getLedgerId());
     }
 
-    @Test
-    public void testWrongEntry() throws Exception {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testWrongEntry(boolean elplSetting) throws Exception {
+        setUp(elplSetting);
         // set 1, 1 to nonsense
         interleavedStorage.ledgerCache.putEntryOffset(
                 1,
@@ -343,14 +347,17 @@ public class InterleavedLedgerStorageTest {
                 interleavedStorage.ledgerCache.getEntryOffset(0, 0));
 
         List<LedgerStorage.DetectedInconsistency> errors = interleavedStorage.localConsistencyCheck(Optional.empty());
-        Assert.assertEquals(1, errors.size());
+        Assertions.assertEquals(1, errors.size());
         LedgerStorage.DetectedInconsistency inconsistency = errors.remove(0);
-        Assert.assertEquals(1, inconsistency.getEntryId());
-        Assert.assertEquals(1, inconsistency.getLedgerId());
+        Assertions.assertEquals(1, inconsistency.getEntryId());
+        Assertions.assertEquals(1, inconsistency.getLedgerId());
     }
 
-    @Test
-    public void testShutdownReleasesResourcesWhenInterruptedWhileWaitingForCompaction() throws Exception {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testShutdownReleasesResourcesWhenInterruptedWhileWaitingForCompaction(boolean elplSetting)
+            throws Exception {
+        setUp(elplSetting);
         DefaultEntryLogger spiedEntryLogger = spy(entryLogger);
         // close() flushes the entry log, which fails on a thread with the interrupt flag set
         AtomicBoolean interruptedOnClose = new AtomicBoolean(true);
@@ -366,16 +373,18 @@ public class InterleavedLedgerStorageTest {
         try {
             assertThrows(InterruptedException.class, interleavedStorage::shutdown);
             verify(spiedEntryLogger).close();
-            assertFalse("The entry logger must be closed with the interrupt flag clear", interruptedOnClose.get());
-            assertFalse("The interrupt flag must stay clear for the caller", Thread.currentThread().isInterrupted());
+            assertFalse(interruptedOnClose.get(), "The entry logger must be closed with the interrupt flag clear");
+            assertFalse(Thread.currentThread().isInterrupted(), "The interrupt flag must stay clear for the caller");
         } finally {
             Thread.interrupted(); // clear the interrupt flag for cleanup
             interleavedStorage.gcThread.compacting.set(false);
         }
     }
 
-    @Test
-    public void testShellCommands() throws Exception {
+    @ParameterizedTest
+    @MethodSource("elplSetting")
+    public void testShellCommands(boolean elplSetting) throws Exception {
+        setUp(elplSetting);
         interleavedStorage.flush();
         interleavedStorage.shutdown();
         final Pattern entryPattern = Pattern.compile(
@@ -413,17 +422,17 @@ public class InterleavedLedgerStorageTest {
 
                 Matcher isFencedMatcher = isFencedPattern.matcher(s);
                 if (isFencedMatcher.matches()) {
-                    Assert.assertEquals("true", isFencedMatcher.group(1));
+                    Assertions.assertEquals("true", isFencedMatcher.group(1));
                     foundFenced = true;
                     return;
                 }
             }
 
             void validate(long foundEntries) {
-                Assert.assertTrue(entries >= numWrites * entriesPerWrite);
-                Assert.assertEquals(entries, foundEntries);
-                Assert.assertTrue(foundFenced);
-                Assert.assertNotEquals(-1, size);
+                Assertions.assertTrue(entries >= numWrites * entriesPerWrite);
+                Assertions.assertEquals(entries, foundEntries);
+                Assertions.assertTrue(foundFenced);
+                Assertions.assertNotEquals(-1, size);
             }
         }
         final Metadata foundMetadata = new Metadata();
@@ -441,17 +450,17 @@ public class InterleavedLedgerStorageTest {
 
                     if (matcher.group("na") == null) {
                         String logId = matcher.group("logid");
-                        Assert.assertNotEquals(matcher.group("logid"), null);
-                        Assert.assertNotEquals(matcher.group("pos"), null);
-                        Assert.assertTrue((curEntry.get() % entriesPerWrite) == 0);
-                        Assert.assertTrue(curEntry.get() <= numWrites * entriesPerWrite);
+                        Assertions.assertNotEquals(matcher.group("logid"), null);
+                        Assertions.assertNotEquals(matcher.group("pos"), null);
+                        Assertions.assertTrue((curEntry.get() % entriesPerWrite) == 0);
+                        Assertions.assertTrue(curEntry.get() <= numWrites * entriesPerWrite);
                         if (someEntryLogger.get() == -1) {
                             someEntryLogger.set(Long.parseLong(logId));
                         }
                     } else {
-                        Assert.assertEquals(matcher.group("logid"), null);
-                        Assert.assertEquals(matcher.group("pos"), null);
-                        Assert.assertTrue(((curEntry.get() % entriesPerWrite) != 0)
+                        Assertions.assertEquals(matcher.group("logid"), null);
+                        Assertions.assertEquals(matcher.group("pos"), null);
+                        Assertions.assertTrue(((curEntry.get() % entriesPerWrite) != 0)
                                 || ((curEntry.get() >= (entriesPerWrite * numWrites))));
                     }
                     curEntry.incrementAndGet();
@@ -462,13 +471,13 @@ public class InterleavedLedgerStorageTest {
         };
         shell.setConf(conf);
         int res = shell.run(new String[] { "ledger", "-m", "0" });
-        Assert.assertEquals(0, res);
-        Assert.assertTrue(curEntry.get() >= numWrites * entriesPerWrite);
+        Assertions.assertEquals(0, res);
+        Assertions.assertTrue(curEntry.get() >= numWrites * entriesPerWrite);
         foundMetadata.validate(curEntry.get());
 
         // Should pass consistency checker
         res = shell.run(new String[] { "localconsistencycheck" });
-        Assert.assertEquals(0, res);
+        Assertions.assertEquals(0, res);
 
 
         // Remove a logger
@@ -477,6 +486,6 @@ public class InterleavedLedgerStorageTest {
 
         // Should fail consistency checker
         res = shell.run(new String[] { "localconsistencycheck" });
-        Assert.assertEquals(1, res);
+        Assertions.assertEquals(1, res);
     }
 }
