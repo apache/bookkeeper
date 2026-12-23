@@ -43,8 +43,11 @@ public class IdentityCompressionCodec implements CompressionCodec {
             return uncompressed.retain();
         } else {
             CompositeByteBuf composited = PooledByteBufAllocator.DEFAULT.compositeBuffer(2);
-            composited.addComponent(PooledByteBufAllocator.DEFAULT.buffer(headerLen, headerLen));
-            composited.addComponent(uncompressed.retain());
+            // the header is reserved as readable bytes and the writer index of the composite
+            // is advanced over all the components, so that the header is part of the result.
+            ByteBuf header = PooledByteBufAllocator.DEFAULT.buffer(headerLen, headerLen);
+            header.writerIndex(headerLen);
+            composited.addComponents(true, header, uncompressed.retain());
             return composited;
         }
     }

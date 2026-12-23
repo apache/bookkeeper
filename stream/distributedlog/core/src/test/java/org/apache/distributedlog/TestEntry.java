@@ -180,6 +180,58 @@ public class TestEntry {
 
     @Test
     @Timeout(20)
+    public void testWriteAndReadBackRecordsWithUnknownCompressionType() throws Exception {
+        Writer writer = Entry.newEntry(
+                "test-write-records-unknown-compression",
+                1024,
+                true,
+                CompressionCodec.Type.UNKNOWN);
+        assertEquals(HEADER_LENGTH, writer.getNumBytes(), "zero bytes");
+        assertEquals(0, writer.getNumRecords(), "zero records");
+
+        List<CompletableFuture<DLSN>> writePromiseList = Lists.newArrayList();
+        for (int i = 0; i < 2; i++) {
+            LogRecord record = new LogRecord(i, ("record-" + i).getBytes(UTF_8));
+            record.setPositionWithinLogSegment(i);
+            CompletableFuture<DLSN> writePromise = new CompletableFuture<DLSN>();
+            writer.writeRecord(record, writePromise);
+            writePromiseList.add(writePromise);
+        }
+        assertEquals(2, writer.getNumRecords(), "two records");
+
+        // The envelope written with an unknown compression type must be a normal,
+        // readable envelope (like Type.NONE and Type.LZ4), not an empty buffer.
+        ByteBuf buffer = writer.getBuffer();
+        try {
+            assertTrue(buffer.readableBytes() > HEADER_LENGTH,
+                    "envelope must have a header and a payload, readableBytes=" + buffer.readableBytes());
+            Reader reader = Entry.newBuilder()
+                    .setEntry(buffer)
+                    .setLogSegmentInfo(1L, 0L)
+                    .setEntryId(0L)
+                    .setEnvelopeEntry(true)
+                    .buildReader();
+            for (int i = 0; i < 2; i++) {
+                LogRecordWithDLSN record = reader.nextRecord();
+                assertNotNull(record);
+                assertEquals(i, record.getTransactionId());
+                assertEquals("record-" + i, new String(record.getPayload(), UTF_8));
+            }
+            Assertions.assertNull(reader.nextRecord(), "No more records expected");
+            reader.release();
+        } finally {
+            ReferenceCountUtil.release(buffer);
+            // release the buffers owned by the writer and satisfy the write promises
+            writer.completeTransmit(1L, 0L);
+        }
+        List<DLSN> writeResults = Utils.ioResult(FutureUtils.collect(writePromiseList));
+        for (int i = 0; i < 2; i++) {
+            assertEquals(new DLSN(1L, 0L, i), writeResults.get(i));
+        }
+    }
+
+    @Test
+    @Timeout(20)
     public void testWriteRecordSet() throws Exception {
         Writer writer = Entry.newEntry(
                 "test-write-recordset",

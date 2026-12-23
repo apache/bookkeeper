@@ -107,6 +107,12 @@ public class TestLogRecordSet {
         testWriteRecords(Type.LZ4);
     }
 
+    @Test
+    @Timeout(20)
+    public void testWriteRecordsUnknownCompressionType() throws Exception {
+        testWriteRecords(Type.UNKNOWN);
+    }
+
     void testWriteRecords(Type codec) throws Exception {
         Writer writer = LogRecordSet.newWriter(1024, codec);
         assertEquals(HEADER_LEN, writer.getNumBytes(), "zero user bytes");
