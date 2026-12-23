@@ -32,8 +32,9 @@ import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link FlipBookieIdCommand}.
@@ -46,6 +47,7 @@ public class FlipBookieIdCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -62,7 +64,7 @@ public class FlipBookieIdCommandTest extends BookieCommandTestBase {
     @Test
     public void testCommand() throws Exception {
         FlipBookieIdCommand cmd = new FlipBookieIdCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
         verify(getMockedConstruction(ClientConfiguration.class).constructed().get(0), times(1))
                 .addConfiguration(any(ServerConfiguration.class));
         verify(getMockedConstruction(ServerConfiguration.class).constructed().get(1), times(1))

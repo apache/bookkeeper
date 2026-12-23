@@ -19,9 +19,9 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
@@ -44,7 +44,7 @@ import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.GenericCallback;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -189,7 +189,7 @@ public class TestLedgerFragmentReplication extends BookKeeperClusterTestCase {
                 }
             }
         }
-        assertEquals("Should be only one unclosed fragment", 1, unclosedCount);
+        assertEquals(1, unclosedCount, "Should be only one unclosed fragment");
     }
 
     /**
@@ -290,29 +290,33 @@ public class TestLedgerFragmentReplication extends BookKeeperClusterTestCase {
                 if (entriesPerSubFragment <= 0
                         || totalEntriesToReplicate / entriesPerSubFragment == 0) {
                     assertEquals(
-                            "FirstEntryId should be same as original fragment's firstEntryId",
-                            fr.getFirstEntryId(), ledgerFragment
-                                    .getFirstEntryId());
+                            fr.getFirstEntryId(),
+                            ledgerFragment
+                                    .getFirstEntryId(),
+                            "FirstEntryId should be same as original fragment's firstEntryId");
                     assertEquals(
-                            "LastEntryId should be same as original fragment's lastEntryId",
-                            fr.getLastKnownEntryId(), ledgerFragment
-                                    .getLastKnownEntryId());
+                            fr.getLastKnownEntryId(),
+                            ledgerFragment
+                                    .getLastKnownEntryId(),
+                            "LastEntryId should be same as original fragment's lastEntryId");
                 } else {
                     long partialSplitEntries = totalEntriesToReplicate
                             % entriesPerSubFragment;
                     assertEquals(
-                            "Partial fragment with wrong entry boundaries",
                             ledgerFragment.getLastKnownEntryId()
                                     - ledgerFragment.getFirstEntryId() + 1,
-                            partialSplitEntries);
+                            partialSplitEntries,
+                            "Partial fragment with wrong entry boundaries");
                 }
                 partialSubFragment++;
             }
         }
-        assertEquals("Unexpected number of sub fargments", fullSubFragment
-                + partialSubFragment, expectedSubFragments);
-        assertTrue("There should be only one or zero partial sub Fragment",
-                partialSubFragment == 0 || partialSubFragment == 1);
+        assertEquals(fullSubFragment
+                + partialSubFragment,
+                expectedSubFragments,
+                "Unexpected number of sub fargments");
+        assertTrue(partialSubFragment == 0 || partialSubFragment == 1,
+                "There should be only one or zero partial sub Fragment");
     }
 
     private Set<LedgerFragment> getFragmentsToReplicate(LedgerHandle lh)
@@ -330,7 +334,7 @@ public class TestLedgerFragmentReplication extends BookKeeperClusterTestCase {
                 TEST_DIGEST_TYPE, TEST_PSSWD);
         Enumeration<LedgerEntry> entries = lhs.readEntries(startEntryId,
                 endEntryId);
-        assertTrue("Should have the elements", entries.hasMoreElements());
+        assertTrue(entries.hasMoreElements(), "Should have the elements");
         while (entries.hasMoreElements()) {
             LedgerEntry entry = entries.nextElement();
             assertEquals("TestLedgerFragmentReplication", new String(entry
@@ -383,7 +387,7 @@ public class TestLedgerFragmentReplication extends BookKeeperClusterTestCase {
          */
         Set<LedgerFragment> partitionedFragments = LedgerFragmentReplicator.splitIntoSubFragments(lh, lfrag,
                 rereplicationEntryBatchSize);
-        assertEquals("Number of sub-fragments", 2, partitionedFragments.size());
+        assertEquals(2, partitionedFragments.size(), "Number of sub-fragments");
         for (LedgerFragment partitionedFragment : partitionedFragments) {
             if (partitionedFragment.getFirstEntryId() == 0) {
                 validateEntryIds(partitionedFragment, 0, 0, 9, 8);
@@ -395,9 +399,9 @@ public class TestLedgerFragmentReplication extends BookKeeperClusterTestCase {
 
     private void validateEntryIds(LedgerFragment partitionedFragment, long expectedFirstEntryId,
             long expectedFirstStoredEntryId, long expectedLastKnownEntryID, long expectedLastStoredEntryId) {
-        assertEquals("FirstEntryId", expectedFirstEntryId, partitionedFragment.getFirstEntryId());
-        assertEquals("FirstStoredEntryId", expectedFirstStoredEntryId, partitionedFragment.getFirstStoredEntryId());
-        assertEquals("LastKnownEntryID", expectedLastKnownEntryID, partitionedFragment.getLastKnownEntryId());
-        assertEquals("LastStoredEntryId", expectedLastStoredEntryId, partitionedFragment.getLastStoredEntryId());
+        assertEquals(expectedFirstEntryId, partitionedFragment.getFirstEntryId(), "FirstEntryId");
+        assertEquals(expectedFirstStoredEntryId, partitionedFragment.getFirstStoredEntryId(), "FirstStoredEntryId");
+        assertEquals(expectedLastKnownEntryID, partitionedFragment.getLastKnownEntryId(), "LastKnownEntryID");
+        assertEquals(expectedLastStoredEntryId, partitionedFragment.getLastStoredEntryId(), "LastStoredEntryId");
     }
 }

@@ -28,8 +28,9 @@ import org.apache.bookkeeper.bookie.EntryLogMetadata;
 import org.apache.bookkeeper.bookie.ReadOnlyDefaultEntryLogger;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.util.collections.ConcurrentLongLongHashMap;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ReadLogMetadataCommand}.
@@ -42,6 +43,7 @@ public class ReadLogMetadataCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -62,13 +64,13 @@ public class ReadLogMetadataCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithoutFlags() {
         ReadLogMetadataCommand cmd = new ReadLogMetadataCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[] {"-l", "-1", "-f", ""}));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[] {"-l", "-1", "-f", ""}));
     }
 
     @Test
     public void commandTest() throws Exception {
         ReadLogMetadataCommand cmd = new ReadLogMetadataCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-l", "1" }));
         verify(getMockedConstruction(ReadOnlyDefaultEntryLogger.class).constructed().get(0), times(1))
                 .getEntryLogMetadata(anyLong());
         verify(entryLogMetadata, times(1)).getLedgersMap();

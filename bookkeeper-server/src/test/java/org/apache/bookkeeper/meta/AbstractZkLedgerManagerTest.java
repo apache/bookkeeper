@@ -20,12 +20,12 @@ package org.apache.bookkeeper.meta;
 
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
 import static org.apache.bookkeeper.meta.AbstractZkLedgerManager.ZK_CONNECT_BACKOFF_MS;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -74,17 +74,14 @@ import org.apache.zookeeper.Watcher;
 import org.apache.zookeeper.Watcher.Event.EventType;
 import org.apache.zookeeper.Watcher.Event.KeeperState;
 import org.apache.zookeeper.data.Stat;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Unit test of {@link AbstractZkLedgerManager}.
  */
-@RunWith(MockitoJUnitRunner.Silent.class)
 public class AbstractZkLedgerManagerTest extends MockZooKeeperTestCase {
 
     private ClientConfiguration conf;
@@ -95,7 +92,7 @@ public class AbstractZkLedgerManagerTest extends MockZooKeeperTestCase {
     private LedgerMetadataSerDe serDe;
     private MockedStatic<Executors> executorsMockedStatic;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         executorsMockedStatic = mockStatic(Executors.class, CALLS_REAL_METHODS);
 
@@ -148,7 +145,7 @@ public class AbstractZkLedgerManagerTest extends MockZooKeeperTestCase {
         this.serDe = new LedgerMetadataSerDe();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         super.teardown();
 

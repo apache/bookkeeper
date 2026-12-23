@@ -22,6 +22,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
@@ -33,11 +37,8 @@ import org.apache.bookkeeper.meta.LedgerManagerFactory;
 import org.apache.bookkeeper.meta.MetadataBookieDriver;
 import org.apache.bookkeeper.meta.MetadataDrivers;
 import org.apache.bookkeeper.tools.common.BKFlags;
-import org.junit.Rule;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
-
-
 
 /**
  * A test base providing an environment for run a command.
@@ -46,8 +47,8 @@ import org.mockito.MockedStatic;
 @SuppressWarnings("unchecked")
 public class CommandTestBase extends MockCommandSupport {
 
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
+    @TempDir
+    public Path testDir;
     protected String[] journalDirsName;
     protected String[] ledgerDirNames;
     protected String[] indexDirNames;
@@ -142,6 +143,23 @@ public class CommandTestBase extends MockCommandSupport {
                 consumer.accept(bookKeeperAdmin);
             }
         });
+    }
+
+
+    protected File getTestDirRoot() {
+        return testDir.toFile();
+    }
+
+    protected File newTempFile() throws IOException {
+        return Files.createTempFile(testDir, "tmp", "").toFile();
+    }
+
+    protected File newTempFile(String name) throws IOException {
+        return Files.createFile(testDir.resolve(name)).toFile();
+    }
+
+    protected File newTempFolder(String name) throws IOException {
+        return Files.createDirectory(testDir.resolve(name)).toFile();
     }
 
     public CommandTestBase() {

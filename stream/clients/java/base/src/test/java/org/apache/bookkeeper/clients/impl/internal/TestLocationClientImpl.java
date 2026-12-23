@@ -19,11 +19,11 @@
 package org.apache.bookkeeper.clients.impl.internal;
 
 import static org.apache.bookkeeper.clients.impl.internal.LocationClientImpl.LOCATE_STORAGE_CONTAINERS_RETRY_PREDICATE;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.grpc.ServerServiceDefinition;
@@ -53,7 +53,7 @@ import org.apache.bookkeeper.stream.proto.storage.OneStorageContainerEndpointRes
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerEndpoint;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerServiceGrpc.StorageContainerServiceImplBase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link LocationClientImpl}.
@@ -147,8 +147,8 @@ public class TestLocationClientImpl extends GrpcClientTestBase {
         StorageContainerEndpoint expectedEndpoint) {
         assertEquals(expectedStatusCode, response.getStatusCode());
         if (null != expectedEndpoint) {
-            assertEquals("Expected endpoint = " + expectedEndpoint + ", Actual endpoint = " + response.getEndpoint(),
-                expectedEndpoint, response.getEndpoint());
+            assertEquals(expectedEndpoint, response.getEndpoint(),
+                "Expected endpoint = " + expectedEndpoint + ", Actual endpoint = " + response.getEndpoint());
         } else {
             assertFalse(response.hasEndpoint());
         }
@@ -180,9 +180,8 @@ public class TestLocationClientImpl extends GrpcClientTestBase {
             fail("Should fail with invalid arguments");
         } catch (ExecutionException ee) {
             Throwable cause = ee.getCause();
-            assertTrue(
-                "Unexpected exception : " + cause,
-                cause instanceof StatusRuntimeException);
+            assertTrue(cause instanceof StatusRuntimeException,
+                "Unexpected exception : " + cause);
             assertEquals(Status.INVALID_ARGUMENT, ((StatusRuntimeException) cause).getStatus());
         }
     }

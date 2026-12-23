@@ -21,7 +21,7 @@ package org.apache.bookkeeper.proto;
  *
  */
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
@@ -51,8 +51,8 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,7 +90,7 @@ public class BookieBackpressureTest extends BookKeeperClusterTestCase
         baseClientConf.setReadEntryTimeout(100);
     }
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -249,8 +249,8 @@ public class BookieBackpressureTest extends BookKeeperClusterTestCase
         confByIndex(0).setWriteBufferBytes(data.length);
 
         // one for memtable being flushed, one for the part accepting the data
-        assertTrue("for the test, memtable should not keep more entries than allowed",
-                ENTRIES_IN_MEMTABLE * 2 <= MAX_PENDING);
+        assertTrue(ENTRIES_IN_MEMTABLE * 2 <= MAX_PENDING,
+                "for the test, memtable should not keep more entries than allowed");
         confByIndex(0).setSkipListSizeLimit(data.length * ENTRIES_IN_MEMTABLE - 1);
         confByIndex(0).setProperty(SlowInterleavedLedgerStorage.PROP_SLOW_STORAGE_ADD_DELAY, "1");
         confByIndex(0).setProperty(SlowInterleavedLedgerStorage.PROP_SLOW_STORAGE_FLUSH_DELAY, "10");
@@ -266,8 +266,8 @@ public class BookieBackpressureTest extends BookKeeperClusterTestCase
         confByIndex(0).setWriteBufferBytes(data.length);
 
         // one for memtable being flushed, one for the part accepting the data
-        assertTrue("for the test, memtable should not keep more entries than allowed",
-                ENTRIES_IN_MEMTABLE * 2 <= MAX_PENDING);
+        assertTrue(ENTRIES_IN_MEMTABLE * 2 <= MAX_PENDING,
+                "for the test, memtable should not keep more entries than allowed");
         confByIndex(0).setSkipListSizeLimit(data.length * ENTRIES_IN_MEMTABLE - 1);
         confByIndex(0).setProperty(SlowInterleavedLedgerStorage.PROP_SLOW_STORAGE_ADD_DELAY, "1");
         confByIndex(0).setProperty(SlowInterleavedLedgerStorage.PROP_SLOW_STORAGE_FLUSH_DELAY, "10");
@@ -382,7 +382,7 @@ public class BookieBackpressureTest extends BookKeeperClusterTestCase
                     val, MAX_PENDING);
         }
 
-        assertTrue("expected to exceed number of pending writes", exceededLimit);
+        assertTrue(exceededLimit, "expected to exceed number of pending writes");
 
         for (int i = 0; i < NUM_OF_LEDGERS; i++) {
             lhs[i].close();
@@ -423,7 +423,7 @@ public class BookieBackpressureTest extends BookKeeperClusterTestCase
         BookieRequestProcessor brp = bks.getBookieRequestProcessor();
         while (!completeLatch.await(1, TimeUnit.MILLISECONDS)) {
             int val = brp.maxAddsInProgressCount();
-            assertTrue("writes in progress should not exceed limit, got " + val, val <= MAX_PENDING);
+            assertTrue(val <= MAX_PENDING, "writes in progress should not exceed limit, got " + val);
             LOG.info("Waiting for all writes to succeed, left {} of {}",
                     completeLatch.getCount(), NUM_ENTRIES_TO_WRITE * NUM_OF_LEDGERS);
         }
