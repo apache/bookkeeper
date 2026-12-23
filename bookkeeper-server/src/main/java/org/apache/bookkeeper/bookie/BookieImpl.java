@@ -896,18 +896,31 @@ public class BookieImpl implements Bookie {
     // internal shutdown method to let shutdown bookie gracefully
     // when encountering exception
     ReentrantLock lock = new ReentrantLock(true);
+    // whether a shutdown call has already run to completion; once true, the
+    // exit code is frozen so a late shutdown trigger (e.g. a critical thread
+    // dying while the bookie is already shutting down) cannot overwrite the
+    // exit code of a completed clean shutdown
+    private volatile boolean shutdownCompleted = false;
     int shutdown(int exitCode) {
         lock.lock();
         try {
+            // a previous shutdown already ran to completion and the bookie is not
+            // running since: only the first one may touch the exit code or release
+            // resources. Without this check a late trigger (e.g. Journal#onJournalExit
+            // firing during a clean shutdown) could re-enter the body once the lock is
+            // released and rewrite the exit code of a completed shutdown.
+            if (shutdownCompleted && !isRunning()) {
+                return this.exitCode;
+            }
+            // the exitCode only set when first shutdown usually due to exception found
+            if (this.exitCode == ExitCode.OK) {
+                this.exitCode = exitCode;
+            }
             if (isRunning()) {
-                // the exitCode only set when first shutdown usually due to exception found
                 log.info()
                         .attr("bookiePort", conf.getBookiePort())
                         .attr("exitCode", exitCode)
                         .log("Shutting down Bookie");
-                if (this.exitCode == ExitCode.OK) {
-                    this.exitCode = exitCode;
-                }
 
                 stateManager.forceToShuttingDown();
 
@@ -928,6 +941,14 @@ public class BookieImpl implements Bookie {
 
                 //Shutdown disk checker
                 dirsMonitor.shutdown();
+            } else {
+                // start() may have started the disk checker before failing (e.g.
+                // journal replay or a consistency check), while the bookie was
+                // still not marked as running. Release that resource as well so
+                // a failed startup does not leak the LedgerDirsMonitorThread.
+                if (dirsMonitor != null) {
+                    dirsMonitor.shutdown();
+                }
             }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
@@ -936,10 +957,26 @@ public class BookieImpl implements Bookie {
             log.error().exception(e).log("Got Exception while trying to shutdown Bookie");
             throw e;
         } finally {
-            lock.unlock();
-            // setting running to false here, so watch thread
-            // in bookie server know it only after bookie shut down
-            stateManager.close();
+            // Stop the state manager while still holding the lock: a shutdown
+            // trigger waiting for the lock then sees the bookie already stopped
+            // and returns above, instead of re-running the body.
+            //
+            // isRunning() is part of that check on purpose: a shutdown can
+            // complete while start() is still in progress (e.g. a ZooKeeper
+            // session expiring during journal replay) and start() then marks the
+            // bookie as running after that shutdown. The resources started since
+            // still have to be released by a later shutdown call, which must not
+            // be mistaken for a repeated one.
+            try {
+                // setting running to false only after bookie shut down, so the
+                // watch thread in bookie server knows it after the shutdown
+                stateManager.close();
+            } finally {
+                // freeze the exit code while still holding the lock, so a shutdown
+                // trigger arriving after this point cannot overwrite it
+                shutdownCompleted = true;
+                lock.unlock();
+            }
         }
         return this.exitCode;
     }
