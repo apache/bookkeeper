@@ -184,14 +184,28 @@ class EntryLoggerAllocator {
 
         File newLogFile = new File(dirForNextEntryLog, logFileName);
         FileChannel channel = new RandomAccessFile(newLogFile, "rw").getChannel();
+        BufferedLogChannel logChannel = null;
+        try {
+            logChannel = new BufferedLogChannel(byteBufAllocator, channel, conf.getWriteBufferBytes(),
+                    conf.getReadBufferBytes(), preallocatedLogId, newLogFile, conf.getFlushIntervalInBytes());
+            logfileHeader.readerIndex(0);
+            logChannel.write(logfileHeader);
 
-        BufferedLogChannel logChannel = new BufferedLogChannel(byteBufAllocator, channel, conf.getWriteBufferBytes(),
-                conf.getReadBufferBytes(), preallocatedLogId, newLogFile, conf.getFlushIntervalInBytes());
-        logfileHeader.readerIndex(0);
-        logChannel.write(logfileHeader);
-
-        for (File f : ledgersDirs) {
-            setLastLogId(f, preallocatedLogId);
+            for (File f : ledgersDirs) {
+                setLastLogId(f, preallocatedLogId);
+            }
+        } catch (Throwable t) {
+            // Don't leak the file descriptor and the write buffer of the half-initialized entry log.
+            try {
+                if (logChannel != null) {
+                    logChannel.close();
+                } else {
+                    channel.close();
+                }
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
         }
 
         if (suffix.equals(DefaultEntryLogger.LOG_FILE_SUFFIX)) {
