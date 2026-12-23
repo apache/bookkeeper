@@ -93,6 +93,10 @@ class BKLogSegmentRandomAccessEntryReader implements
                 try {
                     entryList.add(processReadEntry(entry));
                 } catch (IOException ioe) {
+                    // release the readers already built for the earlier entries
+                    for (Entry.Reader reader : entryList) {
+                        reader.release();
+                    }
                     // release the buffers
                     while (entries.hasMoreElements()) {
                         LedgerEntry le = entries.nextElement();
