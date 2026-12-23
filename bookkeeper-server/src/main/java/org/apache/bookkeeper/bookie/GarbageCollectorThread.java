@@ -62,7 +62,6 @@ public class GarbageCollectorThread implements Runnable {
     private static final int SECOND = 1000;
     private static final int ENTRY_LOG_USAGE_SEGMENT_COUNT = 10;
     private static final long MINUTE = TimeUnit.MINUTES.toMillis(1);
-    private static final long GC_EXECUTOR_TERMINATION_WAIT_SECONDS = 10;
 
     // Maps entry log files to the set of ledgers that comprise the file and the size usage per ledger
     private final EntryLogMetadataMap entryLogMetaMap;
@@ -119,6 +118,11 @@ public class GarbageCollectorThread implements Runnable {
     final AtomicBoolean majorCompacting = new AtomicBoolean(false);
 
     volatile boolean running = true;
+
+    // Bound for each wait of an interrupted shutdown: for the running compaction to finish, and for
+    // the GC executor to terminate if the compaction had to be interrupted.
+    @VisibleForTesting
+    long interruptedShutdownWaitMillis = TimeUnit.SECONDS.toMillis(10);
 
     // Boolean to trigger a forced GC.
     final AtomicBoolean forceGarbageCollection = new AtomicBoolean(false);
@@ -809,25 +813,33 @@ public class GarbageCollectorThread implements Runnable {
         throttler.cancelledAcquire();
         compactor.throttler.cancelledAcquire();
         InterruptedException interruption = null;
-        try {
-            while (!compacting.compareAndSet(false, true)) {
+        long waitDeadlineNanos = 0;
+        boolean compactionStopped = compacting.compareAndSet(false, true);
+        while (!compactionStopped && (interruption == null || System.nanoTime() - waitDeadlineNanos < 0)) {
+            try {
                 // Wait till the thread stops compacting
                 Thread.sleep(100);
+            } catch (InterruptedException ie) {
+                // Interrupting the compaction can close the files it is using (see compactEntryLog),
+                // so keep waiting for it, but only for a bounded time from the first interrupt.
+                if (interruption == null) {
+                    interruption = ie;
+                    waitDeadlineNanos = System.nanoTime()
+                            + TimeUnit.MILLISECONDS.toNanos(interruptedShutdownWaitMillis);
+                }
             }
-        } catch (InterruptedException ie) {
-            // Stop waiting, but still release the resources below
-            interruption = ie;
+            compactionStopped = compacting.compareAndSet(false, true);
         }
 
         // Interrupt GC executor thread
         gcExecutor.shutdownNow();
-        if (interruption != null) {
-            // The compaction may still be running, because "compacting" was not acquired. Give it
-            // a bounded time to react to the interrupt, so the callers do not close the entry logger
-            // underneath it. The interrupt flag is clear here, so the wait can block.
+        if (!compactionStopped) {
+            // The compaction did not finish in time and has just been interrupted. Give it a bounded
+            // time to stop, so the callers do not close the entry logger underneath it.
+            log.warn("Interrupted the running compaction, because the shutdown was interrupted while waiting for it");
             try {
-                if (!gcExecutor.awaitTermination(GC_EXECUTOR_TERMINATION_WAIT_SECONDS, TimeUnit.SECONDS)) {
-                    log.warn("The compaction did not stop after the shutdown was interrupted");
+                if (!gcExecutor.awaitTermination(interruptedShutdownWaitMillis, TimeUnit.MILLISECONDS)) {
+                    log.warn("The compaction did not stop after it was interrupted");
                 }
             } catch (InterruptedException e) {
                 log.warn("Interrupted while waiting for the compaction to stop");

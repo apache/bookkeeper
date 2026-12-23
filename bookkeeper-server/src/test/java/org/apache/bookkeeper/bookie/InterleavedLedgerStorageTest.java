@@ -366,8 +366,9 @@ public class InterleavedLedgerStorageTest {
             return invocation.callRealMethod();
         }).when(spiedEntryLogger).close();
         interleavedStorage.entryLogger = spiedEntryLogger;
-        // Simulate a compaction in progress, so the GC thread shutdown waits for it
+        // Simulate a compaction in progress that does not finish, so the GC thread shutdown waits for it
         interleavedStorage.gcThread.compacting.set(true);
+        interleavedStorage.gcThread.interruptedShutdownWaitMillis = 100;
 
         Thread.currentThread().interrupt();
         try {
