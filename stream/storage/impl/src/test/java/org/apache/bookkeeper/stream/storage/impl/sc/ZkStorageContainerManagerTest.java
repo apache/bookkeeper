@@ -18,9 +18,9 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.sc;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
@@ -48,11 +48,10 @@ import org.apache.curator.framework.CuratorFramework;
 import org.apache.curator.framework.CuratorFrameworkFactory;
 import org.apache.curator.retry.ExponentialBackoffRetry;
 import org.apache.distributedlog.ZooKeeperClusterTestCase;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test {@link ZkStorageContainerManager}.
@@ -60,9 +59,6 @@ import org.junit.rules.TestName;
 public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
 
     private static final int NUM_STORAGE_CONTAINERS = 32;
-
-    @Rule
-    public final TestName runtime = new TestName();
 
     private final Endpoint myEndpoint = new Endpoint()
         .setHostname("127.0.0.1")
@@ -74,15 +70,15 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
     private ZkClusterMetadataStore clusterMetadataStore;
     private ZkStorageContainerManager scManager;
 
-    @Before
-    public void setup() {
+    @BeforeEach
+    public void setup(TestInfo testInfo) {
         curatorClient = CuratorFrameworkFactory.newClient(
             zkServers,
             new ExponentialBackoffRetry(200, 10, 5000));
         curatorClient.start();
 
         clusterMetadataStore = spy(new ZkClusterMetadataStore(
-            curatorClient, zkServers, "/" + runtime.getMethodName()));
+            curatorClient, zkServers, "/" + testInfo.getTestMethod().get().getName()));
         clusterMetadataStore.initializeCluster(NUM_STORAGE_CONTAINERS);
 
         mockScFactory = mock(StorageContainerFactory.class);
@@ -97,7 +93,7 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
             NullStatsLogger.INSTANCE);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != scManager) {
             scManager.close();

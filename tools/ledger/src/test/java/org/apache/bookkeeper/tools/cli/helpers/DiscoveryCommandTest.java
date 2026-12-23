@@ -18,7 +18,7 @@
  */
 package org.apache.bookkeeper.tools.cli.helpers;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Answers.CALLS_REAL_METHODS;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -38,18 +38,15 @@ import org.apache.bookkeeper.meta.MetadataClientDriver;
 import org.apache.bookkeeper.meta.MetadataDrivers;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.tools.framework.CliFlags;
-import org.junit.Before;
-import org.junit.experimental.theories.DataPoint;
-import org.junit.experimental.theories.Theories;
-import org.junit.experimental.theories.Theory;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 /**
  * Unit test of {@link DiscoveryCommand}.
  */
-@RunWith(Theories.class)
 public class DiscoveryCommandTest {
 
     private DiscoveryCommand<CliFlags> cmd;
@@ -59,7 +56,7 @@ public class DiscoveryCommandTest {
     private ScheduledExecutorService executor;
 
     @SuppressWarnings("unchecked")
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
 
         this.cmd = mock(DiscoveryCommand.class, CALLS_REAL_METHODS);
@@ -73,11 +70,8 @@ public class DiscoveryCommandTest {
             .thenReturn(regClient);
     }
 
-    @DataPoint
-    public static final boolean BOOKIE_ADDR_RESOLVER_ENABLED = true;
-    @DataPoint
-    public static final boolean BOOKIE_ADDR_RESOLVER_DISABLED = false;
-    @Theory
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     public void testRun(boolean bookieAddressResolverEnabled) throws Exception {
         clientConf.setBookieAddressResolverEnabled(bookieAddressResolverEnabled);
 

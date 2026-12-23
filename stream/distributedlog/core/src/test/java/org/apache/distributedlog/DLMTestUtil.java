@@ -18,11 +18,11 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.net.URI;
@@ -483,7 +483,7 @@ public class DLMTestUtil {
         } catch (Exception ex) {
             log.info().attr("expected", exClass.getName()).attr("actual", ex.getClass().getName())
                     .log("Validating future exception");
-            assertTrue("exceptions types equal", exClass.isInstance(ex));
+            assertTrue(exClass.isInstance(ex), "exceptions types equal");
         }
     }
 

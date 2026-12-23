@@ -17,12 +17,12 @@
  */
 package org.apache.distributedlog.impl.logsegment;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import java.util.List;
@@ -50,11 +50,10 @@ import org.apache.distributedlog.injector.AsyncFailureInjector;
 import org.apache.distributedlog.logsegment.LogSegmentEntryStore;
 import org.apache.distributedlog.util.ConfUtils;
 import org.apache.distributedlog.util.Utils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -64,13 +63,11 @@ import org.junit.rules.TestName;
  */
 public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
     private OrderedScheduler scheduler;
     private BookKeeperClient bkc;
     private ZooKeeperClient zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         super.setup();
         zkc = ZooKeeperClientBuilder.newBuilder()
@@ -91,7 +88,7 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != bkc) {
             bkc.close();
@@ -151,7 +148,8 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         return writer;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadEntriesFromCompleteLogSegment() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -160,11 +158,10 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setNumPrefetchEntriesPerLogSegment(10);
         confLocal.setMaxPrefetchEntriesPerLogSegment(10);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         generateCompletedLogSegments(dlm, confLocal, 1, 20);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         BKLogSegmentEntryReader reader = createEntryReader(segments.get(0), 0, confLocal);
         reader.start();
@@ -198,24 +195,24 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         Utils.close(reader);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCloseReaderToCancelPendingReads() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
         confLocal.setNumPrefetchEntriesPerLogSegment(10);
         confLocal.setMaxPrefetchEntriesPerLogSegment(10);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         DLMTestUtil.generateCompletedLogSegments(dlm, confLocal, 1, 20);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         BKLogSegmentEntryReader reader = createEntryReader(segments.get(0), 0, confLocal);
         List<CompletableFuture<List<Entry.Reader>>> futures = Lists.newArrayList();
         for (int i = 0; i < 5; i++) {
             futures.add(reader.readNext(1));
         }
-        assertFalse("Reader should not be closed yet", reader.isClosed());
+        assertFalse(reader.isClosed(), "Reader should not be closed yet");
         Utils.close(reader);
         for (CompletableFuture<List<Entry.Reader>> future : futures) {
             try {
@@ -226,10 +223,11 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
             }
         }
         assertFalse(reader.hasCaughtUpOnInprogress());
-        assertTrue("Reader should be closed yet", reader.isClosed());
+        assertTrue(reader.isClosed(), "Reader should be closed yet");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMaxPrefetchEntriesSmallBatch() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -238,11 +236,10 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setNumPrefetchEntriesPerLogSegment(2);
         confLocal.setMaxPrefetchEntriesPerLogSegment(10);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         generateCompletedLogSegments(dlm, confLocal, 1, 20);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         BKLogSegmentEntryReader reader = createEntryReader(segments.get(0), 0, confLocal);
         reader.start();
@@ -286,7 +283,8 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         Utils.close(reader);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMaxPrefetchEntriesLargeBatch() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -295,11 +293,10 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setNumPrefetchEntriesPerLogSegment(10);
         confLocal.setMaxPrefetchEntriesPerLogSegment(5);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         generateCompletedLogSegments(dlm, confLocal, 1, 20);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         BKLogSegmentEntryReader reader = createEntryReader(segments.get(0), 0, confLocal);
         reader.start();
@@ -342,7 +339,8 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         Utils.close(reader);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMaxPrefetchEntriesSmallSegment() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -351,11 +349,10 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setNumPrefetchEntriesPerLogSegment(10);
         confLocal.setMaxPrefetchEntriesPerLogSegment(20);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         generateCompletedLogSegments(dlm, confLocal, 1, 5);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         BKLogSegmentEntryReader reader = createEntryReader(segments.get(0), 0, confLocal);
         reader.start();
@@ -393,7 +390,8 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         Utils.close(reader);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadEntriesFromInprogressSegment() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -402,11 +400,10 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setNumPrefetchEntriesPerLogSegment(20);
         confLocal.setMaxPrefetchEntriesPerLogSegment(20);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         AsyncLogWriter writer = createInprogressLogSegment(dlm, confLocal, 5);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         BKLogSegmentEntryReader reader = createEntryReader(segments.get(0), 0, confLocal);
         reader.start();
@@ -464,7 +461,8 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         Utils.close(writer);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadEntriesOnStateChange() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -473,11 +471,10 @@ public class TestBKLogSegmentEntryReader extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setNumPrefetchEntriesPerLogSegment(20);
         confLocal.setMaxPrefetchEntriesPerLogSegment(20);
-        DistributedLogManager dlm = createNewDLM(confLocal, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(confLocal, testName);
         AsyncLogWriter writer = createInprogressLogSegment(dlm, confLocal, 5);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         BKLogSegmentEntryReader reader = createEntryReader(segments.get(0), 0, confLocal);
         reader.start();
