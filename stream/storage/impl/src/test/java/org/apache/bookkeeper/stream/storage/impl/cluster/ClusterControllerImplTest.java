@@ -31,8 +31,8 @@ import org.apache.bookkeeper.stream.storage.api.cluster.ClusterMetadataStore;
 import org.apache.bookkeeper.stream.storage.conf.StorageConfiguration;
 import org.apache.bookkeeper.stream.storage.impl.sc.StorageContainerController;
 import org.apache.commons.configuration2.CompositeConfiguration;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ClusterControllerImpl}.
@@ -43,7 +43,7 @@ public class ClusterControllerImplTest {
 
     private ClusterController service;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.leaderSelector = mock(ClusterControllerLeaderSelector.class);
         this.service = new ClusterControllerImpl(

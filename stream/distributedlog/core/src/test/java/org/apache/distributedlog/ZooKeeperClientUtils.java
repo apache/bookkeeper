@@ -17,7 +17,7 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.base.Stopwatch;
 import java.util.concurrent.CountDownLatch;
@@ -85,7 +85,6 @@ public class ZooKeeperClientUtils {
             }
         }
 
-        assertTrue("Client should receive session expired event.",
-                   expireLatch.await(timeout, TimeUnit.MILLISECONDS));
+        assertTrue(expireLatch.await(timeout, TimeUnit.MILLISECONDS), "Client should receive session expired event.");
     }
 }

@@ -18,9 +18,10 @@
 
 package org.apache.bookkeeper.statelib.impl.kv;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.File;
 import org.apache.bookkeeper.common.coder.StringUtf8Coder;
@@ -31,38 +32,35 @@ import org.apache.bookkeeper.statelib.api.exceptions.StateStoreRuntimeException;
 import org.apache.bookkeeper.statelib.api.kv.KVIterator;
 import org.apache.bookkeeper.statelib.api.kv.KVMulti;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test of {@link RocksdbKVStore}.
  */
 public class TestRocksdbKVStore {
 
-    @Rule
-    public final TestName runtime = new TestName();
-
     private File tempDir;
     private StateStoreSpec spec;
     private RocksdbKVStore<String, String> store;
 
-    @Before
-    public void setUp() throws Exception {
+    @BeforeEach
+    public void setUp(TestInfo testInfo) throws Exception {
+        String methodName = testInfo.getTestMethod().get().getName();
         tempDir = java.nio.file.Files.createTempDirectory("test").toFile();
         spec = StateStoreSpec.builder()
-            .name(runtime.getMethodName())
+            .name(methodName)
             .keyCoder(StringUtf8Coder.of())
             .valCoder(StringUtf8Coder.of())
             .localStateStoreDir(tempDir)
-            .stream(runtime.getMethodName())
+            .stream(methodName)
             .build();
         store = new RocksdbKVStore<>();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != store) {
             store.close();
@@ -76,97 +74,97 @@ public class TestRocksdbKVStore {
     // Invalid Arguments Test Cases
     //
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullPut() throws Exception {
         store.init(spec);
-        store.put(null, "val");
+        assertThrows(NullPointerException.class, () -> store.put(null, "val"));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullPutIfAbsent() throws Exception {
         store.init(spec);
-        store.putIfAbsent(null, "val");
+        assertThrows(NullPointerException.class, () -> store.putIfAbsent(null, "val"));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullGet() throws Exception {
         store.init(spec);
-        store.get(null);
+        assertThrows(NullPointerException.class, () -> store.get(null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testNullDelete() throws Exception {
         store.init(spec);
-        store.delete(null);
+        assertThrows(NullPointerException.class, () -> store.delete(null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testMultiNullPut() throws Exception {
         store.init(spec);
         KVMulti<String, String> multi = store.multi();
-        multi.put(null, "val");
+        assertThrows(NullPointerException.class, () -> multi.put(null, "val"));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testMultiNullDelete() throws Exception {
         store.init(spec);
         KVMulti<String, String> multi = store.multi();
-        multi.delete(null);
+        assertThrows(NullPointerException.class, () -> multi.delete(null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testMultiNullDeleteRangeFrom() throws Exception {
         store.init(spec);
         KVMulti<String, String> multi = store.multi();
-        multi.deleteRange(null, "to");
+        assertThrows(NullPointerException.class, () -> multi.deleteRange(null, "to"));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testMultiNullDeleteRangeTo() throws Exception {
         store.init(spec);
         KVMulti<String, String> multi = store.multi();
-        multi.deleteRange("from", null);
+        assertThrows(NullPointerException.class, () -> multi.deleteRange("from", null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testMultiNullDeleteRangeBoth() throws Exception {
         store.init(spec);
         KVMulti<String, String> multi = store.multi();
-        multi.deleteRange(null, null);
+        assertThrows(NullPointerException.class, () -> multi.deleteRange(null, null));
     }
 
     //
     // Invalid State Test Cases
     //
 
-    @Test(expected = InvalidStateStoreException.class)
-    public void testPutBeforeInit() throws Exception {
-        store.put("key", "val");
+    @Test
+    public void testPutBeforeInit() {
+        assertThrows(InvalidStateStoreException.class, () -> store.put("key", "val"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
-    public void testPutIfAbsentBeforeInit() throws Exception {
-        store.putIfAbsent("key", "val");
+    @Test
+    public void testPutIfAbsentBeforeInit() {
+        assertThrows(InvalidStateStoreException.class, () -> store.putIfAbsent("key", "val"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
-    public void testGetBeforeInit() throws Exception {
-        store.get("key");
+    @Test
+    public void testGetBeforeInit() {
+        assertThrows(InvalidStateStoreException.class, () -> store.get("key"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
-    public void testDeleteBeforeInit() throws Exception {
-        store.delete("key");
+    @Test
+    public void testDeleteBeforeInit() {
+        assertThrows(InvalidStateStoreException.class, () -> store.delete("key"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
-    public void testRangeBeforeInit() throws Exception {
-        store.range("key1", "key2");
+    @Test
+    public void testRangeBeforeInit() {
+        assertThrows(InvalidStateStoreException.class, () -> store.range("key1", "key2"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
-    public void testMultiBeforeInit() throws Exception {
-        store.multi();
+    @Test
+    public void testMultiBeforeInit() {
+        assertThrows(InvalidStateStoreException.class, () -> store.multi());
     }
 
     private void initThenClose() throws Exception {
@@ -174,50 +172,50 @@ public class TestRocksdbKVStore {
         store.close();
     }
 
-    @Test(expected = InvalidStateStoreException.class)
+    @Test
     public void testPutAfterClose() throws Exception {
         initThenClose();
-        store.put("key", "val");
+        assertThrows(InvalidStateStoreException.class, () -> store.put("key", "val"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
+    @Test
     public void testPutIfAbsentAfterClose() throws Exception {
         initThenClose();
-        store.putIfAbsent("key", "val");
+        assertThrows(InvalidStateStoreException.class, () -> store.putIfAbsent("key", "val"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
+    @Test
     public void testGetAfterClose() throws Exception {
         initThenClose();
-        store.get("key");
+        assertThrows(InvalidStateStoreException.class, () -> store.get("key"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
+    @Test
     public void testDeleteAfterClose() throws Exception {
         initThenClose();
-        store.delete("key");
+        assertThrows(InvalidStateStoreException.class, () -> store.delete("key"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
+    @Test
     public void testRangeAfterClose() throws Exception {
         initThenClose();
-        store.range("key1", "key2");
+        assertThrows(InvalidStateStoreException.class, () -> store.range("key1", "key2"));
     }
 
-    @Test(expected = InvalidStateStoreException.class)
+    @Test
     public void testMultiAfterClose() throws Exception {
         initThenClose();
-        store.multi();
+        assertThrows(InvalidStateStoreException.class, () -> store.multi());
     }
 
-    @Test(expected = InvalidStateStoreException.class)
+    @Test
     public void testMultiExecutionAfterClose() throws Exception {
         store.init(spec);
         KVMulti<String, String> multi = store.multi();
         multi.put("key", "value");
         multi.delete("key");
         store.close();
-        multi.execute();
+        assertThrows(InvalidStateStoreException.class, multi::execute);
     }
 
     @Test
