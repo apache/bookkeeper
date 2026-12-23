@@ -17,18 +17,17 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.Arrays;
 import lombok.CustomLog;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.exceptions.EndOfStreamException;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link AppendOnlyStreamReader}.
@@ -36,8 +35,6 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestAppendOnlyStreamReader extends TestDistributedLogBase {
 
-    @Rule
-    public TestName testNames = new TestName();
 
     // Simple test subroutine writes some records, reads some back, skips ahead, skips back.
     public void skipForwardThenSkipBack(String name, DistributedLogConfiguration conf) throws Exception {
@@ -77,9 +74,10 @@ public class TestAppendOnlyStreamReader extends TestDistributedLogBase {
         assertTrue(Arrays.equals(bytes2, bytesIn));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToSkipsBytesWithImmediateFlush() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(conf);
@@ -89,9 +87,10 @@ public class TestAppendOnlyStreamReader extends TestDistributedLogBase {
         skipForwardThenSkipBack(name, confLocal);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToSkipsBytesWithLargerLogRecords() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(conf);
@@ -102,9 +101,10 @@ public class TestAppendOnlyStreamReader extends TestDistributedLogBase {
         skipForwardThenSkipBack(name, confLocal);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToSkipsBytesUntilEndOfStream() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
 
         DistributedLogManager dlmwrite = createNewDLM(conf, name);
         DistributedLogManager dlmreader = createNewDLM(conf, name);
@@ -140,9 +140,10 @@ public class TestAppendOnlyStreamReader extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToreturnsFalseIfPositionDoesNotExistYetForUnSealedStream() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
 
         DistributedLogManager dlmwrite = createNewDLM(conf, name);
         DistributedLogManager dlmreader = createNewDLM(conf, name);
@@ -174,9 +175,10 @@ public class TestAppendOnlyStreamReader extends TestDistributedLogBase {
         assertTrue(Arrays.equals("bcabc".getBytes(), bytesIn2));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToForNoPositionChange() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
 
         DistributedLogManager dlmwrite = createNewDLM(conf, name);
         DistributedLogManager dlmreader = createNewDLM(conf, name);

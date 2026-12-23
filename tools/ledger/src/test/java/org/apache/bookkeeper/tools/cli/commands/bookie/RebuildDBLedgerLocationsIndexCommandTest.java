@@ -23,8 +23,8 @@ import static org.mockito.Mockito.verify;
 
 import org.apache.bookkeeper.bookie.storage.ldb.LocationsIndexRebuildOp;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link RebuildDBLedgerLocationsIndexCommand}.
@@ -41,7 +41,7 @@ public class RebuildDBLedgerLocationsIndexCommandTest extends BookieCommandTestB
         mockConstruction(LocationsIndexRebuildOp.class);
 
         RebuildDBLedgerLocationsIndexCommand command = new RebuildDBLedgerLocationsIndexCommand();
-        Assert.assertTrue(command.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(command.apply(bkFlags, new String[] { "" }));
 
         verify(getMockedConstruction(LocationsIndexRebuildOp.class).constructed().get(0),
                 times(1)).initiate();
