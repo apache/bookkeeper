@@ -17,11 +17,12 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.base.Ticker;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,30 +58,19 @@ import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Rule;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInfo;
-import org.junit.rules.TestName;
-import org.junit.rules.Timeout;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * DistributedLogBase providing test environment setup for other Test Cases.
  */
 @CustomLog
+@Timeout(120)
 public class TestDistributedLogBase {
-
-    @Rule
-    public final TestName runtime = new TestName();
-
-    @Rule
-    public Timeout globalTimeout = Timeout.seconds(120);
 
     static {
         // org.apache.zookeeper.test.ClientBase uses FourLetterWordMain, from 3.5.3 four letter words
@@ -114,17 +104,11 @@ public class TestDistributedLogBase {
 
     protected String testName;
 
-    @Before
-    public void setTestNameJunit4() {
-        testName = runtime.getMethodName();
-    }
-
     @BeforeEach
-    void setTestNameJunit5(TestInfo testInfo) {
-        testName = testInfo.getDisplayName();
+    protected final void setTestName(TestInfo testInfo) {
+        testName = testInfo.getTestMethod().map(Method::getName).orElse(testInfo.getDisplayName());
     }
 
-    @BeforeClass
     @BeforeAll
     public static void setupCluster() throws Exception {
         setupCluster(numBookies);
@@ -153,7 +137,6 @@ public class TestDistributedLogBase {
         });
     }
 
-    @AfterClass
     @AfterAll
     public static void teardownCluster() throws Exception {
         bkutil.teardown();
@@ -163,7 +146,6 @@ public class TestDistributedLogBase {
         }
     }
 
-    @Before
     @BeforeEach
     public void setup() throws Exception {
         try {
@@ -175,7 +157,6 @@ public class TestDistributedLogBase {
         }
     }
 
-    @After
     @AfterEach
     public void teardown() throws Exception {
         if (null != zkc) {
