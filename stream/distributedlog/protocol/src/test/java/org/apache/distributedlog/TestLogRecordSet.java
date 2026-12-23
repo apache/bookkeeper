@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -171,6 +173,38 @@ public class TestLogRecordSet {
         }
         assertEquals(10, numReads);
         reader.release();
+    }
+
+    @Test(timeout = 20000)
+    public void testUnknownCompressionCodecRejected() throws Exception {
+        // Codec codes 0b10 and 0b11 are unused. A record set carrying one of
+        // them must be rejected with an IOException, not parsed as if it were
+        // uncompressed. See apache/bookkeeper#5063.
+        for (int codecCode : new int[] { 0x2, 0x3 }) {
+            ByteBuf buffer = Unpooled.buffer();
+            int metadata = LogRecordSet.VERSION | codecCode;
+            // An otherwise well-formed, empty record set (numRecords = 0 and
+            // an empty payload, so the two length fields are both 0).
+            buffer.writeInt(metadata);
+            buffer.writeInt(0); // number of records
+            buffer.writeInt(0); // decompressedDataLen
+            buffer.writeInt(0); // compressedDataLen
+
+            LogRecordWithDLSN record = new LogRecordWithDLSN(
+                    new DLSN(1L, 0L, 0L),
+                    1L,
+                    buffer,
+                    1L);
+            record.setRecordSet();
+            try {
+                Reader reader = LogRecordSet.of(record);
+                reader.release();
+                fail("Unknown compression codec code " + codecCode
+                        + " should be rejected with an IOException");
+            } catch (IOException e) {
+                // expected: the unknown codec is rejected
+            }
+        }
     }
 
 }
