@@ -47,6 +47,7 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedList;
@@ -65,11 +66,14 @@ import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.locks.Lock;
 import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
+import org.apache.bookkeeper.bookie.storage.CompactionEntryLog;
+import org.apache.bookkeeper.bookie.storage.EntryLogScanner;
 import org.apache.bookkeeper.common.testing.annotations.FlakyTest;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.DiskChecker;
+import org.apache.bookkeeper.util.HardLink;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.bookkeeper.util.collections.ConcurrentLongLongHashMap;
 import org.apache.commons.io.FileUtils;
@@ -78,6 +82,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,6 +93,10 @@ import org.slf4j.LoggerFactory;
 @TestMethodOrder(MethodOrderer.MethodName.class)
 public class DefaultEntryLogTest {
     private static final Logger LOG = LoggerFactory.getLogger(DefaultEntryLogTest.class);
+    private static final long COMPACTION_SOURCE_LOG_ID = 1L;
+    private static final long COMPACTION_LOG_ID = 500L;
+    private static final long COMPACTION_LEDGER_ID = 1234L;
+    private static final long COMPACTION_ENTRY_ID = 5L;
 
     final List<File> tempDirs = new ArrayList<File>();
     final Random rand = new Random();
@@ -981,6 +991,146 @@ public class DefaultEntryLogTest {
             assertEquals(i, readEntryId, "EntryId");
             ReferenceCountUtil.release(data);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {5L, 10L, 15L, 16L, 255L, 500L})
+    public void testRecoverCompactedLogUsesHexFinalLogFileName(long destinationLogId) throws Exception {
+        ByteBuf entry = generateEntry(COMPACTION_LEDGER_ID, COMPACTION_ENTRY_ID);
+        try {
+            prepareCompactedLog(entry, destinationLogId);
+            recoverCompactedLog(destinationLogId, entry);
+
+            File decimalLog = decimalFinalLogFile(destinationLogId);
+            if (!decimalLog.equals(hexFinalLogFile(destinationLogId))) {
+                assertFalse(decimalLog.exists(), "Recovery should not create a decimal-named final log");
+            }
+        } finally {
+            ReferenceCountUtil.release(entry);
+        }
+    }
+
+    @Test
+    public void testRecoverCompactedLogWithStaleDecimalLogFileFromOldRecovery() throws Exception {
+        ByteBuf entry = generateEntry(COMPACTION_LEDGER_ID, COMPACTION_ENTRY_ID);
+        try {
+            prepareCompactedLog(entry, COMPACTION_LOG_ID);
+
+            // Simulate the decimal-named hard link left by legacy recovery.
+            File legacyLog = decimalFinalLogFile(COMPACTION_LOG_ID);
+            HardLink.createHardLink(compactedFile(COMPACTION_LOG_ID), legacyLog);
+
+            recoverCompactedLog(COMPACTION_LOG_ID, entry);
+            assertTrue(legacyLog.exists(), "Recovery should preserve the stale hard link left by legacy recovery");
+            assertTrue(Files.isSameFile(legacyLog.toPath(), hexFinalLogFile(COMPACTION_LOG_ID).toPath()),
+                    "Both file names should refer to the same compacted log");
+        } finally {
+            ReferenceCountUtil.release(entry);
+        }
+    }
+
+    @Test
+    public void testNewCompactionLogKeepsHexFinalLogFileName() throws Exception {
+        ByteBuf entry = generateEntry(COMPACTION_LEDGER_ID, COMPACTION_ENTRY_ID);
+        try {
+            CompactionEntryLog compactionLog = prepareCompactedLog(entry, COMPACTION_LOG_ID);
+
+            // Normal compaction derives finalLogFile from the compacting file name,
+            // so makeAvailable() should create "1f4.log", not "500.log".
+            compactionLog.makeAvailable();
+            assertTrue(hexFinalLogFile(COMPACTION_LOG_ID).exists(),
+                    "Normal compaction should create the hex-named final log");
+            assertFalse(decimalFinalLogFile(COMPACTION_LOG_ID).exists(),
+                    "Normal compaction should not create a decimal-named log");
+            assertCompactionLogContainsEntry(compactionLog);
+        } finally {
+            ReferenceCountUtil.release(entry);
+        }
+    }
+
+    private CompactionEntryLog prepareCompactedLog(ByteBuf entry, long destinationLogId) throws Exception {
+        resetEntryLoggerWithLastLogId(destinationLogId - 1);
+
+        CompactionEntryLog compactionLog = entryLogger.newCompactionLog(COMPACTION_SOURCE_LOG_ID);
+        assertEquals(destinationLogId, compactionLog.getDstLogId());
+        compactionLog.addEntry(COMPACTION_LEDGER_ID, entry);
+        compactionLog.flush();
+
+        // Leave "<dst-hex>.log.<src-hex>.compacted", as if the bookie restarted
+        // after markCompacted() but before makeAvailable()/index recovery completed.
+        compactionLog.markCompacted();
+
+        assertTrue(compactedFile(destinationLogId).exists(), "Compacted recovery marker should exist");
+        assertFalse(hexFinalLogFile(destinationLogId).exists(), "Final log file should not exist before makeAvailable");
+
+        return compactionLog;
+    }
+
+    private void recoverCompactedLog(long destinationLogId, ByteBuf entry) throws Exception {
+        entryLogger.close();
+        entryLogger = new DefaultEntryLogger(conf, dirsMgr);
+
+        MockLedgerStorage ledgerStorage = new MockLedgerStorage();
+        List<Long> logsToRemove = new ArrayList<>();
+        new TransactionalEntryLogCompactor(conf, entryLogger, ledgerStorage, logsToRemove::add).cleanUpAndRecover();
+
+        assertTrue(hexFinalLogFile(destinationLogId).exists(), "Recovery should create the hex-named final log");
+        assertFalse(compactedFile(destinationLogId).exists(), "Recovery should remove the .compacted marker");
+        List<EntryLocation> locations = ledgerStorage.getUpdatedLocations();
+        assertEquals(1, locations.size(), "Recovery should update the location of the compacted entry");
+        EntryLocation location = locations.get(0);
+        assertEquals(COMPACTION_LEDGER_ID, location.getLedger());
+        assertEquals(COMPACTION_ENTRY_ID, location.getEntry());
+        assertEquals(destinationLogId, location.getLocation() >>> Integer.SIZE);
+        ByteBuf recoveredEntry =
+                entryLogger.readEntry(location.getLedger(), location.getEntry(), location.getLocation());
+        try {
+            assertEntryEquals(entry, recoveredEntry);
+        } finally {
+            ReferenceCountUtil.release(recoveredEntry);
+        }
+        assertEquals(List.of(COMPACTION_SOURCE_LOG_ID), logsToRemove, "Recovery should request source log removal");
+    }
+
+    private File compactedFile(long destinationLogId) {
+        return new File(curDir, hexFinalLogFile(destinationLogId).getName() + "."
+                + Long.toHexString(COMPACTION_SOURCE_LOG_ID)
+                + TransactionalEntryLogCompactor.COMPACTED_SUFFIX);
+    }
+
+    private File hexFinalLogFile(long logId) {
+        return new File(curDir, Long.toHexString(logId) + ".log");
+    }
+
+    private File decimalFinalLogFile(long logId) {
+        return new File(curDir, logId + ".log");
+    }
+
+    private void assertCompactionLogContainsEntry(CompactionEntryLog compactionLog) throws Exception {
+        AtomicBoolean foundEntry = new AtomicBoolean(false);
+        // Scanning uses the compaction log id to resolve the final log file. This
+        // catches cases where makeAvailable() created a file under the wrong name.
+        compactionLog.scan(new EntryLogScanner() {
+            @Override
+            public boolean accept(long ledgerId) {
+                return true;
+            }
+
+            @Override
+            public void process(long ledgerIdFromScanner, long offset, ByteBuf recoveredEntry) {
+                assertEquals(COMPACTION_LEDGER_ID, ledgerIdFromScanner);
+                assertEquals(COMPACTION_LEDGER_ID, recoveredEntry.getLong(recoveredEntry.readerIndex()));
+                assertEquals(COMPACTION_ENTRY_ID, recoveredEntry.getLong(recoveredEntry.readerIndex() + Long.BYTES));
+                foundEntry.set(true);
+            }
+        });
+        assertTrue(foundEntry.get(), "Compacted log should be readable through the compaction log id");
+    }
+
+    private void resetEntryLoggerWithLastLogId(long lastLogId) throws Exception {
+        entryLogger.getEntryLoggerAllocator().setLastLogId(curDir, lastLogId);
+        entryLogger.close();
+        entryLogger = new DefaultEntryLogger(conf, dirsMgr);
     }
 
 
