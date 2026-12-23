@@ -17,9 +17,9 @@
  */
 package org.apache.distributedlog.admin;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.net.URI;
 import java.util.concurrent.CompletableFuture;
@@ -43,8 +43,8 @@ import org.apache.distributedlog.metadata.LogSegmentMetadataStoreUpdater;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * TestDistributedLogAdmin.
@@ -54,7 +54,7 @@ public class TestDistributedLogAdmin extends TestDistributedLogBase {
 
     private ZooKeeperClient zooKeeperClient;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zooKeeperClient = TestZooKeeperClientBuilder
             .newBuilder()
@@ -63,7 +63,7 @@ public class TestDistributedLogAdmin extends TestDistributedLogBase {
         conf.setTraceReadAheadMetadataChanges(true);
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zooKeeperClient.close();
     }

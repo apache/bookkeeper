@@ -40,9 +40,9 @@ import org.apache.bookkeeper.proto.BookieProtocol;
 import org.apache.bookkeeper.util.ByteBufList;
 import org.apache.bookkeeper.util.ByteBufVisitor;
 import org.apache.commons.lang3.RandomUtils;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * This test class was added to reproduce a bug in the checksum calculation when
@@ -56,7 +56,8 @@ import org.junit.runners.Parameterized;
  *
  * The bug has been fixed and this test is here to make sure it doesn't happen again.
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@MethodSource("testScenarios")
 public class CompositeByteBufUnwrapBugReproduceTest {
     final byte[] testPayLoad;
     final int defaultBufferPrefixLength;
@@ -65,7 +66,6 @@ public class CompositeByteBufUnwrapBugReproduceTest {
     // set to 0 to 3 to run a single scenario for debugging purposes
     private static final int RUN_SINGLE_SCENARIO_FOR_DEBUGGING = -1;
 
-    @Parameterized.Parameters
     public static Collection<Object[]> testScenarios() {
         List<Object[]> scenarios = Arrays.asList(new Object[][] {
                 {BookieProtoEncoding.SMALL_ENTRY_SIZE_THRESHOLD - 1, true},

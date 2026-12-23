@@ -17,7 +17,7 @@
  */
 package org.apache.distributedlog.zk;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import java.util.concurrent.CountDownLatch;
@@ -27,7 +27,8 @@ import org.apache.distributedlog.util.Transaction;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.Op;
 import org.apache.zookeeper.OpResult;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -37,7 +38,9 @@ import org.junit.Test;
  */
 public class TestZKVersionedSetOp {
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testAbortNullOpResult() throws Exception {
         final AtomicReference<Throwable> exception =
                 new AtomicReference<Throwable>();
@@ -61,7 +64,9 @@ public class TestZKVersionedSetOp {
         assertTrue(ke == exception.get());
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testAbortOpResult() throws Exception {
         final AtomicReference<Throwable> exception =
                 new AtomicReference<Throwable>();

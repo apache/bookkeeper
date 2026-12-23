@@ -20,13 +20,13 @@ package org.apache.bookkeeper.tests.integration.stream;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -46,10 +46,8 @@ import org.apache.bookkeeper.stream.proto.NamespaceProperties;
 import org.apache.bookkeeper.stream.proto.StorageType;
 import org.apache.bookkeeper.stream.proto.StreamConfiguration;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * Integration test for table service.
@@ -57,14 +55,11 @@ import org.junit.rules.TestName;
 @Slf4j
 public class TableClientSimpleTest extends StreamClusterTestBase {
 
-    @Rule
-    public final TestName testName = new TestName();
-
     private final String namespace = "test_namespace";
     private StorageAdminClient adminClient;
     private StorageClient storageClient;
 
-    @Before
+    @BeforeEach
     public void setup() {
         StorageClientSettings settings = newStorageClientSettings();
         String namespace = "test_namespace";
@@ -72,7 +67,7 @@ public class TableClientSimpleTest extends StreamClusterTestBase {
         storageClient = createStorageClient(settings, namespace);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != adminClient) {
             adminClient.close();
@@ -100,7 +95,7 @@ public class TableClientSimpleTest extends StreamClusterTestBase {
         assertEquals(nsConf.getDefaultStreamConf(), nsProps.getDefaultStreamConf());
 
         // Create a stream
-        String streamName = testName.getMethodName() + "_stream";
+        String streamName = testName + "_stream";
         StreamConfiguration streamConf = new StreamConfiguration().copyFrom(DEFAULT_STREAM_CONF)
             .setStorageType(StorageType.TABLE);
         StreamProperties streamProps = result(
@@ -249,7 +244,7 @@ public class TableClientSimpleTest extends StreamClusterTestBase {
         nsConfTtl.setDefaultStreamConf().copyFrom(DEFAULT_STREAM_CONF);
         result(adminClient.createNamespace(ns, nsConfTtl));
 
-        final String streamName = testName.getMethodName() + "_stream";
+        final String streamName = testName + "_stream";
         result(adminClient.createStream(ns, streamName, new StreamConfiguration().copyFrom(DEFAULT_STREAM_CONF)
                         .setStorageType(StorageType.TABLE)
                         .setTtlSeconds(ttlSeconds)));
