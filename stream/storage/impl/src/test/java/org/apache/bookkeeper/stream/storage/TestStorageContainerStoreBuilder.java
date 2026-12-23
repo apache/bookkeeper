@@ -14,7 +14,8 @@
 
 package org.apache.bookkeeper.stream.storage;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import java.net.URI;
@@ -24,8 +25,8 @@ import org.apache.bookkeeper.stream.storage.api.sc.StorageContainerManagerFactor
 import org.apache.bookkeeper.stream.storage.conf.StorageConfiguration;
 import org.apache.bookkeeper.stream.storage.impl.StorageContainerStoreImpl;
 import org.apache.bookkeeper.stream.storage.impl.store.MVCCStoreFactory;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link StorageContainerStoreBuilder}.
@@ -35,81 +36,81 @@ public class TestStorageContainerStoreBuilder {
     private MVCCStoreFactory storeFactory;
     private final URI uri = URI.create("distributedlog://127.0.0.1/stream/storage");
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.storeFactory = mock(MVCCStoreFactory.class);
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildNullConfiguration() {
-        StorageContainerStoreBuilder.newBuilder()
+        assertThrows(NullPointerException.class, () -> StorageContainerStoreBuilder.newBuilder()
             .withStorageConfiguration(null)
             .withStorageContainerManagerFactory(mock(StorageContainerManagerFactory.class))
             .withStorageResources(StorageResources.create())
             .withRangeStoreFactory(storeFactory)
             .withDefaultBackendUri(uri)
             .withStorageServerClientManager(() -> mock(StorageServerClientManager.class))
-            .build();
+            .build());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildNullResources() {
-        StorageContainerStoreBuilder.newBuilder()
+        assertThrows(NullPointerException.class, () -> StorageContainerStoreBuilder.newBuilder()
             .withStorageConfiguration(mock(StorageConfiguration.class))
             .withStorageContainerManagerFactory(mock(StorageContainerManagerFactory.class))
             .withStorageResources(null)
             .withRangeStoreFactory(storeFactory)
             .withStorageServerClientManager(() -> mock(StorageServerClientManager.class))
             .withDefaultBackendUri(uri)
-            .build();
+            .build());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildNullRGManagerFactory() {
-        StorageContainerStoreBuilder.newBuilder()
+        assertThrows(NullPointerException.class, () -> StorageContainerStoreBuilder.newBuilder()
             .withStorageConfiguration(mock(StorageConfiguration.class))
             .withStorageContainerManagerFactory(null)
             .withStorageResources(StorageResources.create())
             .withRangeStoreFactory(storeFactory)
             .withStorageServerClientManager(() -> mock(StorageServerClientManager.class))
             .withDefaultBackendUri(uri)
-            .build();
+            .build());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildNullStoreFactory() {
-        StorageContainerStoreBuilder.newBuilder()
+        assertThrows(NullPointerException.class, () -> StorageContainerStoreBuilder.newBuilder()
             .withStorageConfiguration(mock(StorageConfiguration.class))
             .withStorageContainerManagerFactory(mock(StorageContainerManagerFactory.class))
             .withStorageResources(StorageResources.create())
             .withRangeStoreFactory(null)
             .withStorageServerClientManager(() -> mock(StorageServerClientManager.class))
             .withDefaultBackendUri(uri)
-            .build();
+            .build());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildNullDefaultBackendUri() {
-        StorageContainerStoreBuilder.newBuilder()
+        assertThrows(NullPointerException.class, () -> StorageContainerStoreBuilder.newBuilder()
             .withStorageConfiguration(mock(StorageConfiguration.class))
             .withStorageContainerManagerFactory(mock(StorageContainerManagerFactory.class))
             .withStorageResources(StorageResources.create())
             .withRangeStoreFactory(storeFactory)
             .withStorageServerClientManager(() -> mock(StorageServerClientManager.class))
             .withDefaultBackendUri(null)
-            .build();
+            .build());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildStorageServerClientManager() {
-        StorageContainerStoreBuilder.newBuilder()
+        assertThrows(NullPointerException.class, () -> StorageContainerStoreBuilder.newBuilder()
             .withStorageConfiguration(mock(StorageConfiguration.class))
             .withStorageContainerManagerFactory(mock(StorageContainerManagerFactory.class))
             .withStorageResources(StorageResources.create())
             .withRangeStoreFactory(storeFactory)
             .withStorageServerClientManager(null)
             .withDefaultBackendUri(uri)
-            .build();
+            .build());
     }
 
     @Test

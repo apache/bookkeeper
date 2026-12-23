@@ -18,9 +18,9 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import lombok.CustomLog;
@@ -29,9 +29,10 @@ import org.apache.distributedlog.LogSegmentMetadata.LogSegmentMetadataVersion;
 import org.apache.distributedlog.LogSegmentMetadata.TruncationStatus;
 import org.apache.distributedlog.exceptions.UnsupportedMetadataVersionException;
 import org.apache.distributedlog.util.Utils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test {@link LogSegmentMetadata}.
@@ -43,19 +44,20 @@ public class TestLogSegmentMetadata extends ZooKeeperClusterTestCase {
 
     private ZooKeeperClient zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .zkServers(zkServers)
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadMetadata() throws Exception {
         LogSegmentMetadata metadata1 = new LogSegmentMetadataBuilder("/metadata1",
             LogSegmentMetadata.LEDGER_METADATA_CURRENT_LAYOUT_VERSION, 1000, 1).setRegionId(TEST_REGION_ID).build();
@@ -65,7 +67,8 @@ public class TestLogSegmentMetadata extends ZooKeeperClusterTestCase {
         assertEquals(TEST_REGION_ID, read1.getRegionId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadMetadataCrossVersion() throws Exception {
         LogSegmentMetadata metadata1 = new LogSegmentMetadataBuilder("/metadata2",
             1, 1000, 1).setRegionId(TEST_REGION_ID).build();
@@ -79,7 +82,8 @@ public class TestLogSegmentMetadata extends ZooKeeperClusterTestCase {
         assertEquals(DistributedLogConstants.LOCAL_REGION_ID, read1.getRegionId());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadMetadataCrossVersionFailure() throws Exception {
         LogSegmentMetadata metadata1 = new LogSegmentMetadataBuilder("/metadata-failure",
             1, 1000, 1).setRegionId(TEST_REGION_ID).build();
@@ -93,7 +97,8 @@ public class TestLogSegmentMetadata extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMutateTruncationStatus() {
         LogSegmentMetadata metadata =
                 new LogSegmentMetadataBuilder(
@@ -115,7 +120,8 @@ public class TestLogSegmentMetadata extends ZooKeeperClusterTestCase {
         assertEquals(new DLSN(1L, 500L, 0L), fullyTruncatedSegment.getMinActiveDLSN());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testParseInvalidMetadata() throws Exception {
         try {
             LogSegmentMetadata.parseData("/metadata1", new byte[0], false);
@@ -125,7 +131,8 @@ public class TestLogSegmentMetadata extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadLogSegmentWithSequenceId() throws Exception {
         LogSegmentMetadata metadata =
                 new LogSegmentMetadataBuilder(

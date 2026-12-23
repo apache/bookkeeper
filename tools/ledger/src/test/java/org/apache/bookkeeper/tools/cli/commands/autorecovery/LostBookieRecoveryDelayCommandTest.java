@@ -28,8 +28,9 @@ import java.util.function.Consumer;
 import lombok.SneakyThrows;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link LostBookieRecoveryDelayCommand}.
@@ -40,6 +41,7 @@ public class LostBookieRecoveryDelayCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -61,7 +63,7 @@ public class LostBookieRecoveryDelayCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithoutArgs() {
         LostBookieRecoveryDelayCommand cmd = new LostBookieRecoveryDelayCommand();
-        Assert.assertFalse(cmd.apply(bkFlags, new String[]{""}));
+        Assertions.assertFalse(cmd.apply(bkFlags, new String[]{""}));
     }
 
     @Test
@@ -80,6 +82,6 @@ public class LostBookieRecoveryDelayCommandTest extends BookieCommandTestBase {
 
     private void testCommand(String... args) {
         LostBookieRecoveryDelayCommand cmd = new LostBookieRecoveryDelayCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, args));
+        Assertions.assertTrue(cmd.apply(bkFlags, args));
     }
 }

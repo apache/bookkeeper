@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.github.merlimat.slog.Logger;
 import java.net.URI;
@@ -29,7 +29,8 @@ import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.api.namespace.NamespaceBuilder;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -40,7 +41,8 @@ public class TestLogSegmentCreation extends TestDistributedLogBase {
 
     static Logger LOG = Logger.get(TestLogSegmentCreation.class);
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogSegmentAfterLoseLock() throws Exception {
         URI uri = createDLMURI("/LogSegmentCreation");
         String name = "distrlog-createlogsegment-afterloselock";

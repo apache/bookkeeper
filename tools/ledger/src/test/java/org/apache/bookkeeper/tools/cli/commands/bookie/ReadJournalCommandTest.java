@@ -17,7 +17,8 @@
  * under the License.
  */
 package org.apache.bookkeeper.tools.cli.commands.bookie;
-import static org.junit.Assert.assertEquals;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
@@ -30,9 +31,8 @@ import org.apache.bookkeeper.bookie.LedgerDirsManager;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Assert;
-import org.junit.Test;
-
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for read journal command.
@@ -99,7 +99,7 @@ public class ReadJournalCommandTest extends BookieCommandTestBase {
             ).when(journal).getJournalDirectory();
             journalCount.incrementAndGet();
         });
-        File file = testDir.newFile("1.txn");
+        File file = newTempFile("1.txn");
         testCommand("-f", file.getAbsolutePath(), "-m");
         assertEquals(1, diskCheckerCount.get());
         assertEquals(1, ledgerDirsManagerCount.get());
@@ -138,12 +138,12 @@ public class ReadJournalCommandTest extends BookieCommandTestBase {
 
     public void testCommand(String... args) throws Exception {
         ReadJournalCommand command = new ReadJournalCommand();
-        Assert.assertTrue(command.apply(bkFlags, args));
+        Assertions.assertTrue(command.apply(bkFlags, args));
     }
 
     @Test
     public void testWithoutArgs() {
         ReadJournalCommand command = new ReadJournalCommand();
-        Assert.assertFalse(command.apply(bkFlags, new String[] { "" }));
+        Assertions.assertFalse(command.apply(bkFlags, new String[] { "" }));
     }
 }
