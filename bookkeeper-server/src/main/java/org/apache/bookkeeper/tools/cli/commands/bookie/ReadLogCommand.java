@@ -266,7 +266,7 @@ public class ReadLogCommand extends BookieCommand<ReadLogCommand.ReadLogFlags> {
             }
 
             @Override
-            public void process(long candidateLedgerId, long startPos, ByteBuf entry) {
+            public void process(long candidateLedgerId, long startPos, ByteBuf entry) throws IOException {
                 long entrysLedgerId = entry.getLong(entry.readerIndex());
                 long entrysEntryId = entry.getLong(entry.readerIndex() + 8);
                 if ((candidateLedgerId == entrysLedgerId) && (candidateLedgerId == ledgerId)
@@ -306,7 +306,7 @@ public class ReadLogCommand extends BookieCommand<ReadLogCommand.ReadLogFlags> {
             }
 
             @Override
-            public void process(long ledgerId, long startPos, ByteBuf entry) {
+            public void process(long ledgerId, long startPos, ByteBuf entry) throws IOException {
                 FormatUtil.formatEntry(startPos, entry, printMsg, ledgerIdFormatter, entryFormatter);
             }
         });
