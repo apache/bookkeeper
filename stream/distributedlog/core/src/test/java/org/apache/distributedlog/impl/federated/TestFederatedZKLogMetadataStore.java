@@ -17,10 +17,11 @@
  */
 package org.apache.distributedlog.impl.federated;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Iterators;
 import com.google.common.collect.Lists;
@@ -47,11 +48,10 @@ import org.apache.distributedlog.exceptions.UnexpectedException;
 import org.apache.distributedlog.impl.BKNamespaceDriver;
 import org.apache.distributedlog.metadata.LogMetadataStore;
 import org.apache.distributedlog.util.Utils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -115,8 +115,6 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         }
     }
 
-    @Rule
-    public TestName runtime = new TestName();
     protected final DistributedLogConfiguration baseConf =
             new DistributedLogConfiguration()
                     .setFederatedMaxLogsPerSubnamespace(maxLogsPerSubnamespace);
@@ -125,7 +123,7 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
     protected OrderedScheduler scheduler;
     protected URI uri;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(createDLMURI("/"))
@@ -137,12 +135,12 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
                 .build();
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);
-        this.uri = createDLMURI("/" + runtime.getMethodName());
+        this.uri = createDLMURI("/" + testName);
         FederatedZKLogMetadataStore.createFederatedNamespace(uri, zkc);
         metadataStore = new FederatedZKLogMetadataStore(conf, uri, zkc, scheduler);
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != zkc) {
             zkc.close();
@@ -159,7 +157,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         zkc.get().delete(logUri.getPath() + "/" + logName, -1);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBasicOperations() throws Exception {
         TestNamespaceListener listener = new TestNamespaceListener();
         metadataStore.registerNamespaceListener(listener);
@@ -184,7 +183,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         assertFalse(newLogsIter.hasNext());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMultipleListeners() throws Exception {
         TestNamespaceListener listener1 = new TestNamespaceListener();
         TestNamespaceListener listener2 = new TestNamespaceListener();
@@ -200,7 +200,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         assertTrue(Iterators.elementsEqual(logsIter1, logsIter2));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLog() throws Exception {
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);
@@ -222,15 +223,15 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
             String logName = "test-create-log-" + i;
             URI logUri = Utils.ioResult(createStore.createLog(logName));
             Optional<URI> logLocation = Utils.ioResult(checkStore.getLogLocation(logName));
-            assertTrue("Log " + logName + " doesn't exist", logLocation.isPresent());
-            assertEquals("Different log location " + logLocation.get() + " is found",
-                    logUri, logLocation.get());
+            assertTrue(logLocation.isPresent(), "Log " + logName + " doesn't exist");
+            assertEquals(logUri, logLocation.get(), "Different log location " + logLocation.get() + " is found");
         }
         assertEquals(2, metadataStore.getSubnamespaces().size());
         assertEquals(2, anotherMetadataStore.getSubnamespaces().size());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDuplicatedLogs() throws Exception {
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);
@@ -283,7 +284,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogLocationWhenCacheMissed() throws Exception {
         String logName = "test-get-location-when-cache-missed";
         URI logUri = Utils.ioResult(metadataStore.createLog(logName));
@@ -294,21 +296,23 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         assertEquals(logUri, logLocation.get());
     }
 
-    @Test(timeout = 60000, expected = LogExistsException.class)
+    @Test
+    @Timeout(60)
     public void testCreateLogWhenCacheMissed() throws Exception {
         String logName = "test-create-log-when-cache-missed";
         URI logUri = Utils.ioResult(metadataStore.createLog(logName));
         assertEquals(uri, logUri);
         metadataStore.removeLogFromCache(logName);
-        Utils.ioResult(metadataStore.createLog(logName));
+        assertThrows(LogExistsException.class, () -> Utils.ioResult(metadataStore.createLog(logName)));
     }
 
-    @Test(timeout = 60000, expected = LogExistsException.class)
+    @Test
+    @Timeout(60)
     public void testCreateLogWhenLogExists() throws Exception {
         String logName = "test-create-log-when-log-exists";
         URI logUri = Utils.ioResult(metadataStore.createLog(logName));
         assertEquals(uri, logUri);
-        Utils.ioResult(metadataStore.createLog(logName));
+        assertThrows(LogExistsException.class, () -> Utils.ioResult(metadataStore.createLog(logName)));
     }
 
     private Set<String> createLogs(int numLogs, String prefix) throws Exception {
@@ -331,7 +335,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         return expectedLogs;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogs() throws Exception {
         int numLogs = 3 * maxLogsPerSubnamespace;
         Set<String> expectedLogs = createLogs(numLogs, "test-get-logs");
@@ -346,7 +351,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         assertTrue(Sets.difference(expectedLogs, receivedLogs).isEmpty());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNamespaceListener() throws Exception {
         int numLogs = 3 * maxLogsPerSubnamespace;
         TestNamespaceListenerWithExpectedSize listener = new TestNamespaceListenerWithExpectedSize(numLogs);
@@ -370,7 +376,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         assertTrue(Sets.difference(expectedLogs, receivedLogs).isEmpty());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLogPickingFirstAvailableSubNamespace() throws Exception {
         URI subNs1 = Utils.ioResult(metadataStore.createSubNamespace());
         URI subNs2 = Utils.ioResult(metadataStore.createSubNamespace());
@@ -417,7 +424,8 @@ public class TestFederatedZKLogMetadataStore extends TestDistributedLogBase {
         assertEquals(allLogs, receivedLogs);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZooKeeperSessionExpired() throws Exception {
         Set<String> allLogs = createLogs(2 * maxLogsPerSubnamespace, "test-zookeeper-session-expired-");
         TestNamespaceListenerWithExpectedSize listener =
