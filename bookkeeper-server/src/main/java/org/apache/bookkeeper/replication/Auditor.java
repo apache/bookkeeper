@@ -623,33 +623,51 @@ public class Auditor implements AutoCloseable {
         // replication to be enabled for as long as it stays disabled, and shutdown() would still
         // run the audit delayed for a lost bookie. The next auditor runs the audits again.
         executor.shutdownNow();
+        boolean interrupted = false;
         try {
             while (!executor.awaitTermination(30, TimeUnit.SECONDS)) {
                 log.warn("Executor not shutting down, interrupting");
                 executor.shutdownNow();
             }
-
-            // shutdown all auditorTasks to clean some resource
-            allAuditorTasks.forEach(AuditorTask::shutdown);
-            allAuditorTasks.clear();
-
-            if (ownAdmin) {
-                admin.close();
-            }
-            if (ownBkc) {
-                bkc.close();
-            }
-            if (ledgerManager != null) {
-                ledgerManager.close();
-            }
-            if (ledgerUnderreplicationManager != null) {
-                ledgerUnderreplicationManager.close();
-            }
         } catch (InterruptedException ie) {
-            Thread.currentThread().interrupt();
+            interrupted = true;
+            executor.shutdownNow();
             log.warn().exception(ie).log("Interrupted while shutting down auditor bookie");
-        } catch (UnavailableException | IOException | BKException bke) {
-            log.warn().exception(bke).log("Exception while shutting down auditor bookie");
+        }
+
+        // shutdown all auditorTasks to clean some resource
+        allAuditorTasks.forEach(AuditorTask::shutdown);
+        allAuditorTasks.clear();
+
+        if (ownAdmin) {
+            interrupted |= closeQuietly("bookkeeper admin", admin);
+        }
+        if (ownBkc) {
+            interrupted |= closeQuietly("bookkeeper client", bkc);
+        }
+        if (ledgerManager != null) {
+            interrupted |= closeQuietly("ledger manager", ledgerManager);
+        }
+        if (ledgerUnderreplicationManager != null) {
+            interrupted |= closeQuietly("ledger underreplication manager", ledgerUnderreplicationManager);
+        }
+
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private boolean closeQuietly(String what, AutoCloseable resource) {
+        try {
+            resource.close();
+            return false;
+        } catch (InterruptedException ie) {
+            log.warn().exception(ie).attr("resource", what)
+                    .log("Interrupted while closing resource on shutdown");
+            return true;
+        } catch (Exception e) {
+            log.warn().exception(e).attr("resource", what).log("Failed to close resource on shutdown");
+            return false;
         }
     }
 
