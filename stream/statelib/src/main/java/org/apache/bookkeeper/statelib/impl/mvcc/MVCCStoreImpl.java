@@ -35,6 +35,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
 import lombok.CustomLog;
 import org.apache.bookkeeper.api.kv.impl.op.OpFactoryImpl;
@@ -333,6 +334,10 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
     // Write View
     //
 
+    private long computeExpireTime() {
+        return ttlSeconds > 0 ? System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(ttlSeconds) : 0L;
+    }
+
     private void executeBatch(WriteBatch batch) {
         try {
             db.write(writeOpts, batch);
@@ -420,7 +425,7 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
             record.getValue().writerIndex(0);
             record.getValue().writeLong(newAmount);
             record.setModRev(revision);
-            record.setExpireTime(System.currentTimeMillis() + (ttlSeconds * 1000));
+            record.setExpireTime(computeExpireTime());
 
             // write the mvcc record back
             batch.put(dataCfHandle, rawKey, recordCoder.encode(record));
@@ -524,7 +529,7 @@ class MVCCStoreImpl<K, V> extends RocksdbKVStore<K, V> implements MVCCStore<K, V
             }
             record.setValue(rawValBuf, ValueType.BYTES);
             record.setModRev(revision);
-            record.setExpireTime(System.currentTimeMillis() + (ttlSeconds * 1000));
+            record.setExpireTime(computeExpireTime());
 
             // write the mvcc record back
             batch.put(dataCfHandle, rawKey, recordCoder.encode(record));
