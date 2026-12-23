@@ -458,6 +458,12 @@ public class TestMVCCStoreImpl {
             @Cleanup("recycle") MVCCRecord record = MVCCRecordCoder.of().decode(data);
             return record.getExpireTime();
         }
+
+        long storedVersion(String key) {
+            byte[] data = getRawBytes(key, keyCoder.encode(key));
+            @Cleanup("recycle") MVCCRecord record = MVCCRecordCoder.of().decode(data);
+            return record.getVersion();
+        }
     }
 
     @Test
@@ -489,6 +495,39 @@ public class TestMVCCStoreImpl {
             long putDeadline = ttlStore.storedExpireTime("key");
             long incrementDeadline = ttlStore.storedExpireTime("counter");
             assertAll(
+                () -> assertTrue(putDeadline >= earliest && putDeadline <= latest, "put deadline: " + putDeadline),
+                () -> assertTrue(incrementDeadline >= earliest && incrementDeadline <= latest,
+                    "increment deadline: " + incrementDeadline));
+        }
+    }
+
+    @Test
+    public void testUpdatesRecomputeDeadline() throws Exception {
+        Duration ttl = Duration.ofDays(30);
+        try (DeadlineStore ttlStore = new DeadlineStore()) {
+            ttlStore.init(spec);
+            ttlStore.put("key", "value-1", 1L);
+            ttlStore.increment("counter", 1L, 2L);
+
+            // Without a deadline the records stay readable, so the later writes update them.
+            ttlStore.put("key", "value-2", 3L);
+            ttlStore.increment("counter", 1L, 4L);
+            long putWithoutTtl = ttlStore.storedExpireTime("key");
+            long incrementWithoutTtl = ttlStore.storedExpireTime("counter");
+
+            ttlStore.setTtl(ttl);
+            long earliest = System.currentTimeMillis() + ttl.toMillis();
+            ttlStore.put("key", "value-3", 5L);
+            ttlStore.increment("counter", 1L, 6L);
+            long latest = System.currentTimeMillis() + ttl.toMillis();
+            long putDeadline = ttlStore.storedExpireTime("key");
+            long incrementDeadline = ttlStore.storedExpireTime("counter");
+
+            assertAll(
+                () -> assertEquals(2L, ttlStore.storedVersion("key")),
+                () -> assertEquals(2L, ttlStore.storedVersion("counter")),
+                () -> assertEquals(0L, putWithoutTtl),
+                () -> assertEquals(0L, incrementWithoutTtl),
                 () -> assertTrue(putDeadline >= earliest && putDeadline <= latest, "put deadline: " + putDeadline),
                 () -> assertTrue(incrementDeadline >= earliest && incrementDeadline <= latest,
                     "increment deadline: " + incrementDeadline));
