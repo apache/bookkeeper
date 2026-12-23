@@ -80,7 +80,11 @@ class WriterWithMetadata {
             try {
                 writer.close();
             } catch (Throwable closeFailure) {
-                t.addSuppressed(closeFailure);
+                // close flushes again and can report the same failed write, and an exception
+                // can't suppress itself
+                if (closeFailure != t) {
+                    t.addSuppressed(closeFailure);
+                }
             }
             throw t;
         }

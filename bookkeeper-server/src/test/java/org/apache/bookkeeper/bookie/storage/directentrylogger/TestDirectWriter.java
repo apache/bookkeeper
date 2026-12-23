@@ -41,6 +41,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.bookkeeper.bookie.EntryLogMetadata;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOImpl;
@@ -377,6 +378,44 @@ public class TestDirectWriter {
             writer.close();
 
             assertThat(io.finishedWritesAtClose, equalTo(2));
+            assertThat(io.closeCount.get(), equalTo(1));
+            assertBuffersReleased(buffers, 2);
+        }
+    }
+
+    @Test
+    public void testFinalizeAndCloseReportsWriteFailureRepeatedByClose() throws Exception {
+        AtomicInteger writeCount = new AtomicInteger();
+        FailingFsyncNativeIO io = new FailingFsyncNativeIO() {
+            @Override
+            public int fsync(int fd) {
+                return 0;
+            }
+
+            @Override
+            public int pwrite(int fd, long pointer, int count, long offset) throws NativeIOException {
+                // the first write is the empty header, the next ones belong to the metadata
+                if (writeCount.incrementAndGet() > 1) {
+                    throw new NativeIOException("pwrite fail for test");
+                }
+                return count;
+            }
+        };
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 2)) {
+            // the direct executor makes writeAt see the failure of its own write
+            LogWriter writer = new DirectWriter(5678, "unused-file", 1 << 24,
+                    MoreExecutors.newDirectExecutorService(), buffers, io, LOG);
+            EntryLogMetadata metadata = new EntryLogMetadata(5678);
+            metadata.addLedgerSize(1, 1234);
+            WriterWithMetadata writerWithMetadata = new WriterWithMetadata(writer, metadata,
+                    ByteBufAllocator.DEFAULT);
+
+            // writing the final header fails while the ledgers map is still buffered, so close
+            // flushes again and fails with the same exception
+            IOException thrown = Assertions.assertThrows(IOException.class,
+                    writerWithMetadata::finalizeAndClose);
+            assertThat(thrown.getMessage().contains("Write error"), equalTo(true));
+
             assertThat(io.closeCount.get(), equalTo(1));
             assertBuffersReleased(buffers, 2);
         }
