@@ -17,9 +17,9 @@
  */
 package org.apache.distributedlog.impl.logsegment;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -42,7 +42,8 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.distributedlog.DistributedLogConfiguration;
 import org.apache.distributedlog.LogSegmentMetadata;
 import org.apache.distributedlog.injector.AsyncFailureInjector;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Tests for the interaction between a read callback that completes a read-ahead
@@ -51,7 +52,8 @@ import org.junit.Test;
  */
 public class TestBKLogSegmentEntryReaderCloseRelease {
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadCallbackAfterCloseReleasesEntryBufferOnlyOnce() throws Exception {
         LedgerHandle lh = mock(LedgerHandle.class);
         LogSegmentMetadata metadata = mock(LogSegmentMetadata.class);
@@ -88,17 +90,17 @@ public class TestBKLogSegmentEntryReaderCloseRelease {
         Field closePromiseField = BKLogSegmentEntryReader.class.getDeclaredField("closePromise");
         closePromiseField.setAccessible(true);
         closePromiseField.set(reader, new CompletableFuture<Void>());
-        assertTrue("The reader should be closed", reader.isClosed());
+        assertTrue(reader.isClosed(), "The reader should be closed");
 
         // 2. a bookie read callback for the cache entry that is still in the read-ahead
         // queue completes. CacheEntry#complete() sees the closed reader and releases the
-        // entry buffer, but it still stores the released entry in the cache entry.
+        // entry buffer. It must not store the released entry in the cache entry.
         Method readComplete = cacheEntryClass.getMethod(
                 "readComplete", int.class, LedgerHandle.class, Enumeration.class, Object.class);
         readComplete.setAccessible(true);
         readComplete.invoke(cacheEntry, BKException.Code.OK, lh,
                 Collections.enumeration(Collections.singletonList(ledgerEntry)), null);
-        assertEquals("The read callback should have released the entry buffer", 0, entryBuffer.refCnt());
+        assertEquals(0, entryBuffer.refCnt(), "The read callback should have released the entry buffer");
 
         // 3. the close drain of asyncClose() releases the cached entries. It must not
         // release the entry buffer a second time.
@@ -109,7 +111,7 @@ public class TestBKLogSegmentEntryReaderCloseRelease {
         } catch (InvocationTargetException e) {
             fail("The close drain released the entry buffer a second time: " + e.getCause());
         }
-        assertEquals("The entry buffer should have been released exactly once", 0, entryBuffer.refCnt());
+        assertEquals(0, entryBuffer.refCnt(), "The entry buffer should have been released exactly once");
     }
 
     private static Class<?> cacheEntryClass() {
