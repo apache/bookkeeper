@@ -22,18 +22,18 @@ import static org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUti
 import com.github.dockerjava.api.DockerClient
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
-import org.jboss.arquillian.junit.Arquillian
+import org.jboss.arquillian.junit5.ArquillianExtension
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.FixMethodOrder
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.junit.runners.MethodSorters
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.MethodOrderer
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestMethodOrder
+import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-@RunWith(Arquillian.class)
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@ExtendWith(ArquillianExtension.class)
+@TestMethodOrder(MethodOrderer.MethodName.class)
 class TestCompatUpgrade {
     private static final Logger LOG = LoggerFactory.getLogger(TestCompatUpgrade.class)
     private static byte[] PASSWD = "foobar".getBytes()
@@ -67,10 +67,10 @@ class TestCompatUpgrade {
             int jj = 0
             while (entries0.hasMoreElements()) {
                 def e = entries0.nextElement()
-                Assert.assertEquals(new String(e.getEntry()), "foobar" + jj)
+                Assertions.assertEquals(new String(e.getEntry()), "foobar" + jj)
                 jj++
             }
-            Assert.assertEquals(jj, numEntries)
+            Assertions.assertEquals(jj, numEntries)
             ledger0ro.close()
 
             // Check whether current client can write to old server
@@ -79,7 +79,7 @@ class TestCompatUpgrade {
                 ledger1.addEntry("foobar".getBytes())
 
                 if (clientCompatBroken) {
-                    Assert.fail("Shouldn't have been able to write")
+                    Assertions.fail("Shouldn't have been able to write")
                 }
             } catch (Exception e) {
                 if (!clientCompatBroken) {
@@ -95,21 +95,21 @@ class TestCompatUpgrade {
                         break
                     }
                 }
-                Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
+                Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
             } else {
-                Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
+                Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
             }
-            Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, upgradeTo))
+            Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, upgradeTo))
 
             // check that old client can read its old ledgers on new server
             def ledger2 = currentRunningBK.openLedger(ledger0.getId(), currentRunningCL.digestType(digestType),
                                                       PASSWD)
-            Assert.assertEquals(numEntries, ledger2.getLastAddConfirmed() + 1 /* counts from 0 */)
+            Assertions.assertEquals(numEntries, ledger2.getLastAddConfirmed() + 1 /* counts from 0 */)
             def entries = ledger2.readEntries(0, ledger2.getLastAddConfirmed())
             int j = 0
             while (entries.hasMoreElements()) {
                 def e = entries.nextElement()
-                Assert.assertEquals(new String(e.getEntry()), "foobar"+ j)
+                Assertions.assertEquals(new String(e.getEntry()), "foobar"+ j)
                 j++
             }
             ledger2.close()
@@ -124,7 +124,7 @@ class TestCompatUpgrade {
     @Test
     public void test_000() throws Exception {
         BookKeeperClusterUtils.legacyMetadataFormat(docker)
-        Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, VERSION_4_8_x))
+        Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, VERSION_4_8_x))
     }
 
     @Test

@@ -18,8 +18,9 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -30,11 +31,10 @@ import org.apache.curator.framework.CuratorFrameworkFactory;
 import org.apache.curator.framework.state.ConnectionState;
 import org.apache.curator.retry.ExponentialBackoffRetry;
 import org.apache.distributedlog.ZooKeeperClusterTestCase;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test of {@link ZkClusterControllerLeaderSelector}.
@@ -44,27 +44,24 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
 
     private static final int CALLBACK_TIMEOUT_SECONDS = 10;
 
-    @Rule
-    public final TestName runtime = new TestName();
-
     private CuratorFramework curatorClient;
     private String zkRootPath;
     private ZkClusterControllerLeaderSelector selector;
 
-    @Before
-    public void setup() throws Exception {
+    @BeforeEach
+    public void setup(TestInfo testInfo) throws Exception {
         curatorClient = CuratorFrameworkFactory.newClient(
             zkServers,
             new ExponentialBackoffRetry(200, 10, 5000));
         curatorClient.start();
 
-        zkRootPath = "/" + runtime.getMethodName();
+        zkRootPath = "/" + testInfo.getTestMethod().get().getName();
         curatorClient.create().forPath(zkRootPath);
 
         selector = new ZkClusterControllerLeaderSelector(curatorClient, zkRootPath);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != selector) {
             selector.close();
@@ -72,9 +69,9 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         curatorClient.close();
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testStartBeforeInitialize() {
-        selector.start();
+        assertThrows(NullPointerException.class, () -> selector.start());
     }
 
     @Test
@@ -106,8 +103,8 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-        assertTrue("Timed out waiting for leader election",
-            leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertTrue(leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader election");
 
         log.info("Ended test");
     }
@@ -140,12 +137,12 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-        assertTrue("Timed out waiting for leader election",
-            leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertTrue(leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader election");
 
         selector.stateChanged(curatorClient, ConnectionState.LOST);
-        assertTrue("Timed out waiting for leader interruption after LOST",
-            interruptedLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertTrue(interruptedLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader interruption after LOST");
     }
 
     @Test
@@ -178,14 +175,14 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         });
 
         selector.start();
-        assertTrue("Timed out waiting for leader election",
-            leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertTrue(leaderLatch.await(CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS),
+            "Timed out waiting for leader election");
 
         selector.stateChanged(curatorClient, ConnectionState.SUSPENDED);
-        assertEquals("Expected suspend() on SUSPENDED", 0, suspendedLatch.getCount());
+        assertEquals(0, suspendedLatch.getCount(), "Expected suspend() on SUSPENDED");
 
         selector.stateChanged(curatorClient, ConnectionState.RECONNECTED);
-        assertEquals("Expected resume() on RECONNECTED", 0, resumeLatch.getCount());
+        assertEquals(0, resumeLatch.getCount(), "Expected resume() on RECONNECTED");
     }
 
 }
