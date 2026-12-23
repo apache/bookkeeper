@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -1553,34 +1554,30 @@ public class BookKeeper implements org.apache.bookkeeper.client.api.BookKeeper {
             log.error().exception(ie).log("Failed to close ledger manager");
         }
 
+        // An interrupt while waiting for an executor must not skip the releases that follow, otherwise
+        // the remaining resources leak, as a second close() returns immediately. Remember the interrupt,
+        // release everything and report it at the end.
+        boolean interrupted = false;
+
         // Close the scheduler
         if (scheduler != null) {
             scheduler.shutdown();
-            if (!scheduler.awaitTermination(10, TimeUnit.SECONDS)) {
-                log.warn("The scheduler did not shutdown cleanly");
-            }
+            interrupted |= awaitTermination(scheduler, "scheduler", false);
         }
 
         // Close the watchTask scheduler
         if (highPriorityTaskExecutor != null) {
             highPriorityTaskExecutor.shutdown();
-            if (!highPriorityTaskExecutor.awaitTermination(10, TimeUnit.SECONDS)) {
-                log.warn("The highPriorityTaskExecutor for WatchTask did not shutdown cleanly, interrupting");
-                highPriorityTaskExecutor.shutdownNow();
-            }
+            interrupted |= awaitTermination(highPriorityTaskExecutor, "highPriorityTaskExecutor for WatchTask", true);
         }
 
         if (mainWorkerPool != null) {
             mainWorkerPool.shutdown();
-            if (!mainWorkerPool.awaitTermination(10, TimeUnit.SECONDS)) {
-                log.warn("The mainWorkerPool did not shutdown cleanly");
-            }
+            interrupted |= awaitTermination(mainWorkerPool, "mainWorkerPool", false);
         }
         if (this.bookieInfoScheduler != null) {
             this.bookieInfoScheduler.shutdown();
-            if (!bookieInfoScheduler.awaitTermination(10, TimeUnit.SECONDS)) {
-                log.warn("The bookieInfoScheduler did not shutdown cleanly");
-            }
+            interrupted |= awaitTermination(bookieInfoScheduler, "bookieInfoScheduler", false);
         }
 
         if (ownTimer && requestTimer != null) {
@@ -1591,6 +1588,35 @@ public class BookKeeper implements org.apache.bookkeeper.client.api.BookKeeper {
         }
         if (metadataDriver != null) {
             this.metadataDriver.close();
+        }
+
+        if (interrupted) {
+            throw new InterruptedException("Interrupted while closing the BookKeeper client");
+        }
+    }
+
+    /**
+     * Wait for the executor to terminate.
+     *
+     * @return true if the thread was interrupted while waiting
+     */
+    private static boolean awaitTermination(ExecutorService executor, String name, boolean shutdownNowOnTimeout) {
+        try {
+            if (!executor.awaitTermination(10, TimeUnit.SECONDS)) {
+                if (shutdownNowOnTimeout) {
+                    log.warn().attr("executor", name).log("The executor did not shutdown cleanly, interrupting");
+                    executor.shutdownNow();
+                } else {
+                    log.warn().attr("executor", name).log("The executor did not shutdown cleanly");
+                }
+            }
+            return false;
+        } catch (InterruptedException ie) {
+            log.warn().attr("executor", name).log("Interrupted while waiting for the executor to shutdown");
+            if (shutdownNowOnTimeout) {
+                executor.shutdownNow();
+            }
+            return true;
         }
     }
 
