@@ -21,8 +21,8 @@
 package org.apache.bookkeeper.client;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -66,8 +66,8 @@ import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.lang3.mutable.MutableInt;
 import org.apache.zookeeper.AsyncCallback.VoidCallback;
-import org.junit.After;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -227,7 +227,7 @@ public class ParallelLedgerRecoveryTest extends BookKeeperClusterTestCase {
         super.startBKCluster(metadataServiceUri);
     }
 
-    @After
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         try {
@@ -444,7 +444,7 @@ public class ParallelLedgerRecoveryTest extends BookKeeperClusterTestCase {
                                            }
                                        }, 0, BookieProtocol.FLAG_NONE, false, WriteFlag.NONE);
         addLatch.await();
-        assertTrue("add entry 14 should succeed", addSuccess.get());
+        assertTrue(addSuccess.get(), "add entry 14 should succeed");
 
         ClientConfiguration newConf = new ClientConfiguration();
         newConf.addConfiguration(baseClientConf);
@@ -456,7 +456,7 @@ public class ParallelLedgerRecoveryTest extends BookKeeperClusterTestCase {
         final LedgerHandle recoverLh =
                 newBk.openLedgerNoRecovery(lh.getId(), DigestType.CRC32, passwd);
 
-        assertEquals("wrong lac found", 8L, recoverLh.getLastAddConfirmed());
+        assertEquals(8L, recoverLh.getLastAddConfirmed(), "wrong lac found");
 
         final CountDownLatch recoverLatch = new CountDownLatch(1);
         final AtomicLong newLac = new AtomicLong(-1);
@@ -477,11 +477,11 @@ public class ParallelLedgerRecoveryTest extends BookKeeperClusterTestCase {
             }
         });
         recoverLatch.await();
-        assertEquals("wrong lac found", 9L, newLac.get());
-        assertTrue("metadata isn't closed after recovery", isMetadataClosed.get());
+        assertEquals(9L, newLac.get(), "wrong lac found");
+        assertTrue(isMetadataClosed.get(), "metadata isn't closed after recovery");
         Thread.sleep(5000);
-        assertEquals("recovery callback should be triggered only once", 1, numSuccessCalls.get());
-        assertEquals("recovery callback should be triggered only once", 0, numFailureCalls.get());
+        assertEquals(1, numSuccessCalls.get(), "recovery callback should be triggered only once");
+        assertEquals(0, numFailureCalls.get(), "recovery callback should be triggered only once");
     }
 
     static class DelayResponseBookie extends TestBookieImpl {

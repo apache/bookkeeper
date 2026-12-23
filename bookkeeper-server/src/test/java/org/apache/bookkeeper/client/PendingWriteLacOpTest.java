@@ -18,9 +18,9 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doNothing;
@@ -33,8 +33,8 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookieClient;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks;
 import org.apache.bookkeeper.util.ByteBufList;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link PendingWriteLacOp}.
@@ -46,7 +46,7 @@ public class PendingWriteLacOpTest implements AsyncCallback.AddLacCallback {
     private BookieClient mockBookieClient;
     private boolean callbackInvoked;
 
-    @Before
+    @BeforeEach
     public void setup() {
         lh = mock(LedgerHandle.class);
         mockClientContext = mock(ClientContext.class);

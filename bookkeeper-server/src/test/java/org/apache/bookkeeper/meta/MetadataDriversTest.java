@@ -22,8 +22,9 @@ import static org.apache.bookkeeper.meta.MetadataDrivers.BK_METADATA_BOOKIE_DRIV
 import static org.apache.bookkeeper.meta.MetadataDrivers.BK_METADATA_CLIENT_DRIVERS_PROPERTY;
 import static org.apache.bookkeeper.meta.MetadataDrivers.ZK_BOOKIE_DRIVER_CLASS;
 import static org.apache.bookkeeper.meta.MetadataDrivers.ZK_CLIENT_DRIVER_CLASS;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,9 +42,9 @@ import org.apache.bookkeeper.meta.MetadataDrivers.MetadataClientDriverInfo;
 import org.apache.bookkeeper.meta.exceptions.MetadataException;
 import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.commons.lang3.StringUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link MetadataDrivers}.
@@ -152,13 +153,13 @@ public class MetadataDriversTest {
     private Map<String, MetadataClientDriverInfo> savedClientDrivers;
     private Map<String, MetadataBookieDriverInfo> savedBookieDrivers;
 
-    @Before
+    @BeforeEach
     public void setup() {
         savedClientDrivers = Maps.newHashMap(MetadataDrivers.getClientDrivers());
         savedBookieDrivers = Maps.newHashMap(MetadataDrivers.getBookieDrivers());
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         MetadataDrivers.getClientDrivers().clear();
         MetadataDrivers.getClientDrivers().putAll(savedClientDrivers);
@@ -187,54 +188,58 @@ public class MetadataDriversTest {
             bookieDriver.getClass().getName());
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testClientDriverNullScheme() {
-        MetadataDrivers.getClientDriver((String) null);
+        assertThrows(NullPointerException.class, () -> MetadataDrivers.getClientDriver((String) null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBookieDriverNullScheme() {
-        MetadataDrivers.getBookieDriver((String) null);
+        assertThrows(NullPointerException.class, () -> MetadataDrivers.getBookieDriver((String) null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testClientDriverNullURI() {
-        MetadataDrivers.getClientDriver((URI) null);
+        assertThrows(NullPointerException.class, () -> MetadataDrivers.getClientDriver((URI) null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBookieDriverNullURI() {
-        MetadataDrivers.getBookieDriver((URI) null);
+        assertThrows(NullPointerException.class, () -> MetadataDrivers.getBookieDriver((URI) null));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testClientDriverUnknownScheme() {
-        MetadataDrivers.getClientDriver("unknown");
+        assertThrows(IllegalArgumentException.class, () -> MetadataDrivers.getClientDriver("unknown"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testBookieDriverUnknownScheme() {
-        MetadataDrivers.getBookieDriver("unknown");
+        assertThrows(IllegalArgumentException.class, () -> MetadataDrivers.getBookieDriver("unknown"));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testClientDriverUnknownSchemeURI() {
-        MetadataDrivers.getClientDriver(URI.create("unknown://"));
+        assertThrows(IllegalArgumentException.class,
+                () -> MetadataDrivers.getClientDriver(URI.create("unknown://")));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testBookieDriverUnknownSchemeURI() {
-        MetadataDrivers.getBookieDriver(URI.create("unknown://"));
+        assertThrows(IllegalArgumentException.class,
+                () -> MetadataDrivers.getBookieDriver(URI.create("unknown://")));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testClientDriverNullSchemeURI() {
-        MetadataDrivers.getClientDriver(URI.create("//127.0.0.1/ledgers"));
+        assertThrows(NullPointerException.class,
+                () -> MetadataDrivers.getClientDriver(URI.create("//127.0.0.1/ledgers")));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBookieDriverNullSchemeURI() {
-        MetadataDrivers.getBookieDriver(URI.create("//127.0.0.1/ledgers"));
+        assertThrows(NullPointerException.class,
+                () -> MetadataDrivers.getBookieDriver(URI.create("//127.0.0.1/ledgers")));
     }
 
     @Test

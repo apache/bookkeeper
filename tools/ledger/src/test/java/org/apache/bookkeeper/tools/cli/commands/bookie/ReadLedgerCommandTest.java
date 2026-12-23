@@ -43,8 +43,9 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.net.BookieSocketAddress;
 import org.apache.bookkeeper.proto.BookieClientImpl;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ReadLedgerCommand}.
@@ -63,6 +64,7 @@ public class ReadLedgerCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -118,7 +120,7 @@ public class ReadLedgerCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithoutBookieAddress() throws Exception {
         ReadLedgerCommand cmd = new ReadLedgerCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-r" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-r" }));
         verify(ledgerHandle, times(1)).getLastAddConfirmed();
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0),
                 times(1)).readEntries(anyLong(), anyLong(), anyLong());
@@ -130,10 +132,10 @@ public class ReadLedgerCommandTest extends BookieCommandTestBase {
     @Test
     public void testWithBookieAddress() throws Exception {
         ReadLedgerCommand cmd = new ReadLedgerCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-b", bookieSocketAddress.getId() }));
-        Assert.assertEquals(1, getMockedConstruction(NioEventLoopGroup.class).constructed().size());
-        Assert.assertEquals(1, getMockedConstruction(DefaultThreadFactory.class).constructed().size());
-        Assert.assertEquals(1, getMockedConstruction(BookieClientImpl.class).constructed().size());
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-b", bookieSocketAddress.getId() }));
+        Assertions.assertEquals(1, getMockedConstruction(NioEventLoopGroup.class).constructed().size());
+        Assertions.assertEquals(1, getMockedConstruction(DefaultThreadFactory.class).constructed().size());
+        Assertions.assertEquals(1, getMockedConstruction(BookieClientImpl.class).constructed().size());
         verify(getMockedConstruction(NioEventLoopGroup.class).constructed().get(0), times(1)).shutdownGracefully();
         verify(orderedExecutor, times(1)).shutdown();
         verify(getMockedConstruction(BookieClientImpl.class).constructed().get(0), times(1)).close();
