@@ -49,6 +49,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.client.BKException.ZKException;
 import org.apache.bookkeeper.common.testing.executors.MockExecutorController;
@@ -133,6 +134,10 @@ public abstract class AbstractTestZkRegistrationClient extends MockZooKeeperTest
     }
 
     private void prepareReadBookieServiceInfo(BookieId address, boolean readonly) throws Exception {
+        prepareReadBookieServiceInfo(address, readonly, new byte[0]);
+    }
+
+    private void prepareReadBookieServiceInfo(BookieId address, boolean readonly, byte[] serviceInfo) throws Exception {
         if (readonly) {
             mockZkGetData(regPath + "/" + address.toString(),
                         zkRegistrationClient.isBookieAddressTracking(),
@@ -142,13 +147,13 @@ public abstract class AbstractTestZkRegistrationClient extends MockZooKeeperTest
             mockZkGetData(regReadonlyPath + "/" + address,
                         zkRegistrationClient.isBookieAddressTracking(),
                         Code.OK.intValue(),
-                        new byte[] {},
+                        serviceInfo,
                         new Stat());
         } else {
             mockZkGetData(regPath + "/" + address.toString(),
                         zkRegistrationClient.isBookieAddressTracking(),
                         Code.OK.intValue(),
-                        new byte[] {},
+                        serviceInfo,
                         new Stat());
             mockZkGetData(regReadonlyPath + "/" + address,
                         zkRegistrationClient.isBookieAddressTracking(),
@@ -226,6 +231,40 @@ public abstract class AbstractTestZkRegistrationClient extends MockZooKeeperTest
         assertEquals(new LongVersion(1234), result.getVersion());
         assertSetEquals(
             addresses, result.getValue());
+    }
+
+    @Test
+    public void testGetWritableBookiesIgnoresInvalidServiceInfo() throws Exception {
+        assertDiscoveryIgnoresInvalidServiceInfo(false, new byte[0]);
+    }
+
+    @Test
+    public void testGetReadOnlyBookiesIgnoresInvalidServiceInfo() throws Exception {
+        assertDiscoveryIgnoresInvalidServiceInfo(true, new byte[0]);
+    }
+
+    @Test
+    public void testGetWritableBookiesIgnoresMalformedServiceInfo() throws Exception {
+        // An empty endpoint (field 6) is missing all its required fields.
+        assertDiscoveryIgnoresInvalidServiceInfo(false, new byte[] {0x32, 0x00});
+    }
+
+    @Test
+    public void testGetReadOnlyBookiesIgnoresMalformedServiceInfo() throws Exception {
+        // The endpoint length is one byte, but the record ends before the endpoint.
+        assertDiscoveryIgnoresInvalidServiceInfo(true, new byte[] {0x32, 0x01});
+    }
+
+    private void assertDiscoveryIgnoresInvalidServiceInfo(boolean readonly, byte[] serviceInfo) throws Exception {
+        BookieId bookie = BookieId.parse("bookie1");
+        prepareReadBookieServiceInfo(bookie, readonly, serviceInfo);
+        mockGetChildren(readonly ? regReadonlyPath : regPath, false, Code.OK.intValue(),
+                List.of(bookie.toString()), new Stat());
+
+        CompletableFuture<Versioned<Set<BookieId>>> bookies = readonly
+                ? zkRegistrationClient.getReadOnlyBookies() : zkRegistrationClient.getWritableBookies();
+        assertEquals(Set.of(bookie), result(bookies, 5, TimeUnit.SECONDS).getValue());
+        assertTrue(zkRegistrationClient.getBookieServiceInfo(bookie).isCompletedExceptionally());
     }
 
     @Test

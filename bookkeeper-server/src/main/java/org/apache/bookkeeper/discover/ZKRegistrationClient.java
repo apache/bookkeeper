@@ -278,8 +278,7 @@ public class ZKRegistrationClient implements RegistrationClient {
                     promise.complete(result);
                 } catch (IOException ex) {
                     log.error().exception(ex).log("Cannot update BookieInfo");
-                    promise.completeExceptionally(KeeperException.create(KeeperException.Code.get(rc), path)
-                            .initCause(ex));
+                    promise.completeExceptionally(ex);
                     return;
                 }
             } else if (KeeperException.Code.NONODE.intValue() == rc) {
@@ -299,8 +298,7 @@ public class ZKRegistrationClient implements RegistrationClient {
                             promise.complete(result);
                         } catch (IOException ex) {
                             log.error().exception(ex).log("Cannot update BookieInfo");
-                            promise.completeExceptionally(KeeperException.create(KeeperException.Code.get(rc2), path2)
-                                    .initCause(ex));
+                            promise.completeExceptionally(ex);
                             return;
                         }
                     } else {
@@ -324,7 +322,12 @@ public class ZKRegistrationClient implements RegistrationClient {
         }
 
         BookieServiceInfoFormat fmt = new BookieServiceInfoFormat();
-        fmt.parseFrom(bookieServiceInfo);
+        try {
+            fmt.parseFrom(bookieServiceInfo);
+        } catch (RuntimeException ex) {
+            // LightProto reports malformed records with unchecked exceptions.
+            throw new IOException("Invalid service info for bookie " + bookieId, ex);
+        }
         BookieServiceInfo bsi = new BookieServiceInfo();
         List<BookieServiceInfo.Endpoint> endpoints = new ArrayList<>(fmt.getEndpointsCount());
         for (int i = 0; i < fmt.getEndpointsCount(); i++) {
