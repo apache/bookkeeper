@@ -58,6 +58,9 @@ public class MVCCRecord implements Recycled, Predicate<RangeOption<?>> {
     private long modRev;
     private long version;
     private ValueType valueType = ValueType.BYTES;
+    /**
+     * The wall-clock deadline in milliseconds since the epoch. A record without a positive deadline never expires.
+     */
     private long expireTime;
 
     private MVCCRecord(Recycler.Handle<MVCCRecord> handle) {
@@ -99,6 +102,12 @@ public class MVCCRecord implements Recycled, Predicate<RangeOption<?>> {
         }
     }
 
+    /**
+     * Returns true once the deadline has been reached, that is, if {@code 0 < expireTime <= now}.
+     *
+     * <p>A record written with TTL disabled can carry its write time as the deadline, so check that the
+     * table has a TTL before relying on this.
+     */
     public boolean expired() {
         return expireTime > 0 && expireTime <= System.currentTimeMillis();
     }
