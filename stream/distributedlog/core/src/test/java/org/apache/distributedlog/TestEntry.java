@@ -23,11 +23,14 @@ import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -74,6 +77,65 @@ public class TestEntry {
         Assertions.assertNull(reader.nextRecord(), "Empty record set should return null");
         assertEquals(refCnt - 1, reader.getSrcBuf().refCnt());
         ReferenceCountUtil.release(buffer);
+    }
+
+    @Test
+    @Timeout(20)
+    public void testNegativeRecordLengthFailsWithIOException() throws Exception {
+        // Build an entry whose second record has a negative length in its
+        // header, with a third record physically present after it.
+        ByteBuf buffer = Unpooled.buffer();
+        LogRecord.Writer writer = new LogRecord.Writer(buffer);
+        writer.writeOp(new LogRecord(0L, "record-0".getBytes(UTF_8)));
+        // corrupt record: negative length field
+        buffer.writeLong(0L);
+        buffer.writeLong(1L);
+        buffer.writeInt(-1);
+        // third record, still present in the entry after the corrupt one
+        writer.writeOp(new LogRecord(2L, "record-2".getBytes(UTF_8)));
+
+        Reader reader = Entry.newBuilder()
+                .setEntry(buffer)
+                .setLogSegmentInfo(1L, 0L)
+                .setEntryId(0L)
+                .setEnvelopeEntry(false)
+                .buildReader();
+        ReferenceCountUtil.release(buffer);
+
+        LogRecordWithDLSN first = reader.nextRecord();
+        assertNotNull(first, "The first record should be readable");
+        assertEquals("record-0", new String(first.getPayload(), UTF_8));
+
+        // a record with a negative length is corruption and must fail the read,
+        // not silently end the entry.
+        assertThrows(IOException.class, reader::nextRecord,
+                "nextRecord() silently dropped the remaining records of the entry");
+        reader.release();
+    }
+
+    @Test
+    @Timeout(20)
+    public void testSkipToNegativeRecordLengthFailsWithIOException() throws Exception {
+        ByteBuf buffer = Unpooled.buffer();
+        LogRecord.Writer writer = new LogRecord.Writer(buffer);
+        writer.writeOp(new LogRecord(0L, "record-0".getBytes(UTF_8)));
+        // corrupt record: negative length field
+        buffer.writeLong(0L);
+        buffer.writeLong(1L);
+        buffer.writeInt(-1);
+        writer.writeOp(new LogRecord(2L, "record-2".getBytes(UTF_8)));
+
+        Reader reader = Entry.newBuilder()
+                .setEntry(buffer)
+                .setLogSegmentInfo(1L, 0L)
+                .setEntryId(0L)
+                .setEnvelopeEntry(false)
+                .buildReader();
+        ReferenceCountUtil.release(buffer);
+
+        assertThrows(IOException.class, () -> reader.skipTo(2L),
+                "skipTo() silently dropped the remaining records of the entry");
+        reader.release();
     }
 
     @Test
