@@ -249,7 +249,7 @@ public class TableClientSimpleTest extends StreamClusterTestBase {
                         .setStorageType(StorageType.TABLE)
                         .setTtlSeconds(ttlSeconds)));
 
-        final PTable<ByteBuf, ByteBuf> table = result(storageClient.openPTable(streamName));
+        final PTable<ByteBuf, ByteBuf> table = result(storageClient.openPTable(ns, streamName));
 
         // put first key
         final byte[] rKey = "rKey".getBytes(UTF_8);
