@@ -22,6 +22,7 @@ package org.apache.bookkeeper.client.api;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -32,10 +33,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 
 import io.netty.buffer.Unpooled;
 import java.nio.ByteBuffer;
+import java.util.Enumeration;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -48,13 +52,18 @@ import org.apache.bookkeeper.client.BKException.BKLedgerFencedException;
 import org.apache.bookkeeper.client.BKException.BKNoSuchEntryException;
 import org.apache.bookkeeper.client.BKException.BKNoSuchLedgerExistsOnMetadataServerException;
 import org.apache.bookkeeper.client.BKException.BKUnauthorizedAccessException;
+import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.client.MockBookKeeperTestCase;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks;
 import org.apache.bookkeeper.util.LoggerOutput;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.event.LoggingEvent;
 
 /**
@@ -110,25 +119,7 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
             callback.readEntriesComplete(rc, ledgerId, startEntryId, null, ctx);
             return null;
         }).when(bookieClient).batchReadEntries(any(BookieId.class), anyLong(), anyLong(), anyInt(), anyLong(),
-                any(), any(), anyInt());
-        doAnswer(invocation -> {
-            BookkeeperInternalCallbacks.BatchedReadEntryCallback callback = invocation.getArgument(5);
-            long ledgerId = invocation.getArgument(1);
-            long startEntryId = invocation.getArgument(2);
-            Object ctx = invocation.getArgument(6);
-            callback.readEntriesComplete(rc, ledgerId, startEntryId, null, ctx);
-            return null;
-        }).when(bookieClient).batchReadEntries(any(BookieId.class), anyLong(), anyLong(), anyInt(), anyLong(),
-                any(), any(), anyInt(), any());
-        doAnswer(invocation -> {
-            BookkeeperInternalCallbacks.BatchedReadEntryCallback callback = invocation.getArgument(5);
-            long ledgerId = invocation.getArgument(1);
-            long startEntryId = invocation.getArgument(2);
-            Object ctx = invocation.getArgument(6);
-            callback.readEntriesComplete(rc, ledgerId, startEntryId, null, ctx);
-            return null;
-        }).when(bookieClient).batchReadEntries(any(BookieId.class), anyLong(), anyLong(), anyInt(), anyLong(),
-                any(), any(), anyInt(), any(), anyBoolean());
+                any(), any(), anyInt(), any(), anyBoolean(), any());
     }
 
     @Test
@@ -487,6 +478,71 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
                     assertArrayEquals(data, e.getEntryBytes());
                 });
             }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @Timeout(10)
+    public void testConfirmedBatchReadRejectsNegativeCount(boolean batchEnabled) throws Exception {
+        setBookKeeperConfig(new ClientConfiguration().setBatchReadEnabled(batchEnabled));
+        try (LedgerHandle reader = (LedgerHandle) openReadHandle(createLedgerWithEntries(3))) {
+            assertThrows(BKIncorrectParameterException.class, () -> reader.batchReadEntries(0, -1, 1024));
+            assertThrows(BKIncorrectParameterException.class, () -> result(reader.batchReadAsync(0, -1, 1024)));
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "true,  false,  0, 1024, 2",
+        "true,  false,  1,   -1, 1",
+        "true,  false,  1,    0, 1",
+        "false, false,  0, 1024, 2",
+        "false, false,  1,   -1, 1",
+        "false, false, 10, 1024, 2",
+        "true,  true,   0, 1024, 2",
+        "true,  true,   1,   -1, 1"
+    })
+    @Timeout(10)
+    public void testConfirmedBatchReadLimits(boolean batchEnabled, boolean unsupported,
+                                             int maxCount, long maxSize, int expectedCount) throws Exception {
+        setBookKeeperConfig(new ClientConfiguration().setBatchReadEnabled(batchEnabled));
+        long ledgerId = createLedgerWithEntries(3);
+        if (unsupported) {
+            failBatchReadRequests(BKException.Code.BookieHandleNotAvailableException);
+        }
+        // Use separate handles so both APIs must discover an unsupported bookie independently.
+        assertAll(() -> checkBatchReadCallback(ledgerId, maxCount, maxSize, expectedCount),
+                () -> checkBatchReadFuture(ledgerId, maxCount, maxSize, expectedCount));
+        if (unsupported) {
+            verify(bookieClient, atLeastOnce()).batchReadEntries(any(BookieId.class), anyLong(), anyLong(),
+                    anyInt(), anyLong(), any(), any(), anyInt(), any(), anyBoolean(), any());
+        }
+    }
+
+    private void checkBatchReadCallback(long ledgerId, int maxCount, long maxSize, int expectedCount) throws Exception {
+        // The synchronous wrapper waits for asyncBatchReadEntries to invoke its callback.
+        try (LedgerHandle reader = (LedgerHandle) openReadHandle(ledgerId)) {
+            Enumeration<org.apache.bookkeeper.client.LedgerEntry> entries =
+                    reader.batchReadEntries(1, maxCount, maxSize);
+            for (int i = 0; i < expectedCount; i++) {
+                org.apache.bookkeeper.client.LedgerEntry entry = entries.nextElement();
+                assertEquals(1L + i, entry.getEntryId());
+                assertArrayEquals(data, entry.getEntry());
+            }
+            assertFalse(entries.hasMoreElements());
+        }
+    }
+
+    private void checkBatchReadFuture(long ledgerId, int maxCount, long maxSize, int expectedCount) throws Exception {
+        try (ReadHandle reader = openReadHandle(ledgerId);
+             LedgerEntries entries = result(reader.batchReadAsync(1, maxCount, maxSize))) {
+            int count = 0;
+            for (LedgerEntry entry : entries) {
+                assertEquals(1L + count++, entry.getEntryId());
+                assertArrayEquals(data, entry.getEntryBytes());
+            }
+            assertEquals(expectedCount, count);
         }
     }
 
