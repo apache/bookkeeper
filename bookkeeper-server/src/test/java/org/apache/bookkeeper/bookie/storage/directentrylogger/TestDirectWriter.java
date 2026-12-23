@@ -25,6 +25,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 
 import com.google.common.util.concurrent.MoreExecutors;
+import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.merlimat.slog.Logger;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -34,9 +35,11 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
 import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
@@ -209,7 +212,7 @@ public class TestDirectWriter {
         }
 
         @Override
-        public int pwrite(int fd, long pointer, int count, long offset) {
+        public int pwrite(int fd, long pointer, int count, long offset) throws NativeIOException {
             return count;
         }
 
@@ -256,6 +259,126 @@ public class TestDirectWriter {
             // the file descriptor is closed and the only buffer of the pool is back in it
             assertThat(io.closeCount.get(), equalTo(1));
             Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> buffers.acquire());
+        }
+    }
+
+    /**
+     * A NativeIO whose first writes fail, and whose next write stays pending until the file
+     * descriptor is closed, or for one second when close waits for the write. It records how many
+     * writes were finished when the file descriptor was closed.
+     */
+    private static class PendingWriteNativeIO extends FailingFsyncNativeIO {
+        final CountDownLatch startWrites = new CountDownLatch(1);
+        final CountDownLatch closed = new CountDownLatch(1);
+        final AtomicInteger finishedWrites = new AtomicInteger();
+        final int failingWrites;
+        volatile int finishedWritesAtClose = -1;
+
+        PendingWriteNativeIO(int failingWrites) {
+            this.failingWrites = failingWrites;
+        }
+
+        @Override
+        public int pwrite(int fd, long pointer, int count, long offset) throws NativeIOException {
+            Uninterruptibles.awaitUninterruptibly(startWrites);
+            try {
+                if (finishedWrites.get() < failingWrites) {
+                    throw new NativeIOException("pwrite fail for test");
+                }
+                Uninterruptibles.awaitUninterruptibly(closed, 1, TimeUnit.SECONDS);
+                return count;
+            } finally {
+                finishedWrites.incrementAndGet();
+            }
+        }
+
+        @Override
+        public int close(int fd) {
+            finishedWritesAtClose = finishedWrites.get();
+            closed.countDown();
+            return super.close(fd);
+        }
+    }
+
+    private static ByteBuf filledByteBuf(int size) {
+        ByteBuf bb = Unpooled.buffer(size);
+        TestBuffer.fillByteBuf(bb, 0xdededede);
+        return bb;
+    }
+
+    private static void assertBuffersReleased(BufferPool buffers, int count) {
+        Assertions.assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            for (int i = 0; i < count; i++) {
+                buffers.acquire();
+            }
+        });
+    }
+
+    @Test
+    public void testCloseWaitsForPendingWritesWhenFlushFails() throws Exception {
+        PendingWriteNativeIO io = new PendingWriteNativeIO(1);
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 3)) {
+            LogWriter writer = new DirectWriter(5678, "unused-file", 1 << 24, writeExecutor,
+                    buffers, io, LOG);
+            writer.writeAt(0, filledByteBuf(Buffer.ALIGNMENT));
+            writer.writeAt(Buffer.ALIGNMENT, filledByteBuf(Buffer.ALIGNMENT));
+            io.startWrites.countDown();
+
+            // the flush stops at the first write, which failed, while the second one is pending
+            Assertions.assertThrows(IOException.class, writer::flush);
+            writer.close();
+
+            assertThat(io.finishedWritesAtClose, equalTo(2));
+            assertThat(io.closeCount.get(), equalTo(1));
+            assertBuffersReleased(buffers, 3);
+        }
+    }
+
+    @Test
+    public void testCloseWaitsForPendingWritesWhenFlushIsInterrupted() throws Exception {
+        PendingWriteNativeIO io = new PendingWriteNativeIO(0);
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 2)) {
+            LogWriter writer = new DirectWriter(5678, "unused-file", 1 << 24, writeExecutor,
+                    buffers, io, LOG);
+            writer.writeAt(0, filledByteBuf(Buffer.ALIGNMENT));
+            io.startWrites.countDown();
+
+            boolean interrupted;
+            Thread.currentThread().interrupt();
+            try {
+                Assertions.assertThrows(IOException.class, writer::flush);
+                writer.close();
+            } finally {
+                interrupted = Thread.interrupted();
+            }
+
+            assertThat(io.finishedWritesAtClose, equalTo(1));
+            assertThat(interrupted, equalTo(true));
+            assertThat(io.closeCount.get(), equalTo(1));
+            assertBuffersReleased(buffers, 2);
+        }
+    }
+
+    @Test
+    public void testCloseWhenFlushFailsWithoutActiveBuffer() throws Exception {
+        PendingWriteNativeIO io = new PendingWriteNativeIO(1);
+        io.startWrites.countDown();
+        try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 2)) {
+            LogWriter writer = new DirectWriter(5678, "unused-file", 1 << 24, writeExecutor,
+                    buffers, io, LOG);
+            writer.writeAt(0, filledByteBuf(Buffer.ALIGNMENT));
+            // wait until the write has failed
+            writeExecutor.submit(() -> { }).get();
+            writer.writeDelimited(filledByteBuf(Buffer.ALIGNMENT / 2));
+
+            // the flush hands the active buffer to the executor, and then fails because of the
+            // first write before it acquires another buffer
+            Assertions.assertThrows(IOException.class, writer::flush);
+            writer.close();
+
+            assertThat(io.finishedWritesAtClose, equalTo(2));
+            assertThat(io.closeCount.get(), equalTo(1));
+            assertBuffersReleased(buffers, 2);
         }
     }
 
