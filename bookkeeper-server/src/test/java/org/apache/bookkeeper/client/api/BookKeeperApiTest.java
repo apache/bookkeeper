@@ -36,6 +36,7 @@ import static org.mockito.Mockito.doAnswer;
 
 import io.netty.buffer.Unpooled;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.Iterator;
@@ -638,6 +639,23 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
         List<Long> actual = Collections.list(entries).stream()
                 .map(org.apache.bookkeeper.client.LedgerEntry::getEntryId).toList();
         assertEquals(expected, actual);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @Timeout(10)
+    public void testBatchedReadUnconfirmedAsyncZeroMaxCountWithoutBatchRead(boolean batchEnabled) throws Exception {
+        setBookKeeperConfig(new ClientConfiguration().setBatchReadEnabled(batchEnabled));
+        long lId = createLedgerWithEntries(3);
+        // With batch reads enabled, the client falls back only after the bookie rejects the request.
+        failBatchReadRequests(BKException.Code.BookieHandleNotAvailableException);
+
+        try (ReadHandle reader = openReadHandle(lId);
+             LedgerEntries entries = result(reader.batchReadUnconfirmedAsync(1, 0, 1024))) {
+            List<Long> entryIds = new ArrayList<>();
+            entries.forEach(e -> entryIds.add(e.getEntryId()));
+            assertEquals(List.of(1L, 2L), entryIds);
+        }
     }
 
     @Test

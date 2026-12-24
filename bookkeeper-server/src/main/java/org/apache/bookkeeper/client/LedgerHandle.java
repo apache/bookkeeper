@@ -734,7 +734,8 @@ public class LedgerHandle implements WriteHandle {
      * @param firstEntry
      *          id of first entry of sequence (included)
      * @param maxCount
-     *          maximum entry count, or zero for no count limit
+     *          maximum entry count, or zero for no count limit. With zero, entries after the LastAddConfirmed may be
+     *          left out if the read cannot be sent as a batch request.
      * @param maxSize
      *          the total entries size
      */
@@ -876,7 +877,8 @@ public class LedgerHandle implements WriteHandle {
      * @param startEntry
      *          id of first entry of sequence
      * @param maxCount
-     *          maximum entry count, or zero for no count limit
+     *          maximum entry count, or zero for no count limit. With zero, entries after the LastAddConfirmed may be
+     *          left out if the read cannot be sent as a batch request.
      * @param maxSize
      *          the total entries size
      * @param cb
@@ -1015,7 +1017,7 @@ public class LedgerHandle implements WriteHandle {
             return FutureUtils.exception(new BKIncorrectParameterException());
         }
 
-        long lastEntry = startEntry + maxCount - 1;
+        long lastEntry = lastUnconfirmedBatchEntry(startEntry, maxCount);
         if (notSupportBatchRead()) {
             return readUnconfirmedAsync(startEntry, lastEntry);
         }
