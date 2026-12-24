@@ -36,14 +36,40 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.common.collect.Lists;
+import com.google.protobuf.ByteString;
+import io.etcd.jetcd.ByteSequence;
+import io.etcd.jetcd.Client;
+import io.etcd.jetcd.KV;
+import io.etcd.jetcd.api.Event;
+import io.etcd.jetcd.api.KeyValue;
+import io.etcd.jetcd.api.RangeResponse;
+import io.etcd.jetcd.api.ResponseHeader;
+import io.etcd.jetcd.common.exception.ClosedClientException;
+import io.etcd.jetcd.kv.GetResponse;
+import io.etcd.jetcd.options.WatchOption;
+import io.etcd.jetcd.watch.WatchResponse;
+import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import lombok.extern.slf4j.Slf4j;
@@ -55,6 +81,7 @@ import org.apache.bookkeeper.client.api.LedgerMetadata;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.meta.LedgerManager.LedgerRange;
 import org.apache.bookkeeper.meta.LedgerManager.LedgerRangeIterator;
+import org.apache.bookkeeper.meta.LedgerMetadataSerDe;
 import org.apache.bookkeeper.metadata.etcd.helpers.ValueStream;
 import org.apache.bookkeeper.metadata.etcd.testing.EtcdTestBase;
 import org.apache.bookkeeper.net.BookieId;
@@ -66,6 +93,7 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * Integration test {@link EtcdLedgerManager}.
@@ -350,6 +378,165 @@ public class EtcdLedgerManagerTest extends EtcdTestBase {
         assertEquals(1, lms.getNumConsumers());
         assertNull(metadataQueue1.poll());
         assertNull(metadataQueue2.poll());
+    }
+
+    @Test
+    public void testRegisterListenerRetriesWhenReadFails() throws Exception {
+        FakedEtcd etcd = new FakedEtcd();
+        when(etcd.kvClient.get(any(ByteSequence.class)))
+                .thenReturn(FutureUtils.exception(new IOException("etcd unavailable")))
+                .thenReturn(etcd.readResponse(10L));
+
+        etcd.lm.registerLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+        etcd.runScheduledTasks();
+
+        verify(etcd.kvClient, times(2)).get(any(ByteSequence.class));
+        assertEquals(List.of(10L), etcd.notifiedRevisions);
+        etcd.sendUpdate(11L);
+        assertEquals(List.of(10L, 11L), etcd.notifiedRevisions);
+    }
+
+    @Test
+    public void testRegisterListenerRetriesWhenWatchFails() throws Exception {
+        FakedEtcd etcd = new FakedEtcd();
+        CompletableFuture<EtcdWatcher> failingWatch = new CompletableFuture<>();
+        when(etcd.watchClient.watch(any(ByteSequence.class), any(WatchOption.class), any()))
+                .thenReturn(failingWatch)
+                .thenReturn(FutureUtils.value(mock(EtcdWatcher.class)));
+        when(etcd.kvClient.get(any(ByteSequence.class)))
+                .thenReturn(etcd.readResponse(10L))
+                .thenReturn(etcd.readResponse(12L));
+
+        etcd.lm.registerLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+        failingWatch.completeExceptionally(new IOException("watch failed"));
+        etcd.runScheduledTasks();
+
+        verify(etcd.watchClient, times(2)).watch(any(ByteSequence.class), any(WatchOption.class), any());
+        assertEquals(List.of(10L, 12L), etcd.notifiedRevisions);
+        etcd.sendUpdate(13L);
+        assertEquals(List.of(10L, 12L, 13L), etcd.notifiedRevisions);
+    }
+
+    @Test
+    public void testUnregisteredListenerIsNotRegisteredAgain() throws Exception {
+        FakedEtcd etcd = new FakedEtcd();
+        when(etcd.kvClient.get(any(ByteSequence.class)))
+                .thenReturn(FutureUtils.exception(new IOException("etcd unavailable")))
+                .thenReturn(etcd.readResponse(10L));
+
+        etcd.lm.registerLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+        etcd.lm.unregisterLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+        etcd.runScheduledTasks();
+
+        verify(etcd.kvClient, times(1)).get(any(ByteSequence.class));
+        assertTrue(etcd.notifiedRevisions.isEmpty());
+        assertNull(etcd.lm.getLedgerMetadataStream(etcd.ledgerId));
+    }
+
+    @Test
+    public void testRegisterListenerRetriesBackOffUpToALimit() throws Exception {
+        FakedEtcd etcd = new FakedEtcd();
+        when(etcd.kvClient.get(any(ByteSequence.class)))
+                .thenReturn(FutureUtils.exception(new IOException("etcd unavailable")));
+
+        etcd.lm.registerLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+        for (int i = 0; i < 7; i++) {
+            etcd.scheduledTasks.remove().run();
+        }
+
+        ArgumentCaptor<Long> delays = ArgumentCaptor.forClass(Long.class);
+        verify(etcd.scheduler, times(8))
+                .schedule(any(Runnable.class), delays.capture(), eq(TimeUnit.MILLISECONDS));
+        assertEquals(List.of(200L, 400L, 800L, 1600L, 3200L, 6400L, 10_000L, 10_000L), delays.getAllValues());
+    }
+
+    @Test
+    public void testRegisterListenerNotRetriedWhenEtcdClientIsClosed() throws Exception {
+        FakedEtcd etcd = new FakedEtcd();
+        when(etcd.kvClient.get(any(ByteSequence.class)))
+                .thenReturn(FutureUtils.exception(new ClosedClientException("closed")));
+
+        etcd.lm.registerLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+
+        verify(etcd.scheduler, never()).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    public void testRegisterListenerNotRetriedWhenLedgerManagerIsClosed() throws Exception {
+        FakedEtcd etcd = new FakedEtcd();
+        CompletableFuture<GetResponse> read = new CompletableFuture<>();
+        when(etcd.kvClient.get(any(ByteSequence.class))).thenReturn(read);
+
+        etcd.lm.registerLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+        etcd.lm.close();
+        read.completeExceptionally(new IOException("etcd unavailable"));
+
+        verify(etcd.scheduler).shutdownNow();
+        verify(etcd.scheduler, never()).schedule(any(Runnable.class), anyLong(), any(TimeUnit.class));
+    }
+
+    private static class FakedEtcd {
+
+        private final long ledgerId = 1L;
+        private final Queue<Runnable> scheduledTasks = new ArrayDeque<>();
+        private final List<Long> notifiedRevisions = new ArrayList<>();
+        private final LedgerMetadataListener listener =
+                (lid, m) -> notifiedRevisions.add(((LongVersion) m.getVersion()).getLongVersion());
+        private final KV kvClient = mock(KV.class);
+        private final EtcdWatchClient watchClient = mock(EtcdWatchClient.class);
+        private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        private final ByteString metadataBytes;
+        private final EtcdLedgerManager lm;
+
+        FakedEtcd() throws IOException {
+            Client client = mock(Client.class);
+            when(client.getKVClient()).thenReturn(kvClient);
+            when(watchClient.watch(any(ByteSequence.class), any(WatchOption.class), any()))
+                    .thenReturn(FutureUtils.value(mock(EtcdWatcher.class)));
+            when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
+                scheduledTasks.add(invocation.getArgument(0));
+                return null;
+            });
+            metadataBytes = ByteString.copyFrom(new LedgerMetadataSerDe().serialize(LedgerMetadataBuilder.create()
+                    .withId(ledgerId)
+                    .withEnsembleSize(3).withWriteQuorumSize(3).withAckQuorumSize(2)
+                    .withPassword("test-password".getBytes(UTF_8))
+                    .withDigestType(DigestType.CRC32C.toApiDigestType())
+                    .newEnsembleEntry(0L, createNumBookies(3))
+                    .build()));
+            lm = new EtcdLedgerManager(client, "test", watchClient, scheduler);
+        }
+
+        CompletableFuture<GetResponse> readResponse(long revision) {
+            RangeResponse response = RangeResponse.newBuilder()
+                    .setHeader(ResponseHeader.newBuilder().setRevision(revision))
+                    .addKvs(KeyValue.newBuilder().setValue(metadataBytes))
+                    .setCount(1)
+                    .build();
+            return FutureUtils.value(new GetResponse(response, ByteSequence.EMPTY));
+        }
+
+        void runScheduledTasks() {
+            Runnable task;
+            while ((task = scheduledTasks.poll()) != null) {
+                task.run();
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        void sendUpdate(long revision) {
+            ArgumentCaptor<BiConsumer<WatchResponse, Throwable>> watchConsumer =
+                    ArgumentCaptor.forClass(BiConsumer.class);
+            verify(watchClient, atLeastOnce())
+                    .watch(any(ByteSequence.class), any(WatchOption.class), watchConsumer.capture());
+            io.etcd.jetcd.api.WatchResponse response = io.etcd.jetcd.api.WatchResponse.newBuilder()
+                    .setHeader(ResponseHeader.newBuilder().setRevision(revision))
+                    .addEvents(Event.newBuilder()
+                            .setType(Event.EventType.PUT)
+                            .setKv(KeyValue.newBuilder().setValue(metadataBytes)))
+                    .build();
+            watchConsumer.getValue().accept(new WatchResponse(response), null);
+        }
     }
 
     static List<BookieId> createNumBookies(int numBookies) {
