@@ -33,6 +33,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.netty.buffer.Unpooled;
 import java.nio.ByteBuffer;
@@ -656,6 +659,23 @@ public class BookKeeperApiTest extends MockBookKeeperTestCase {
             entries.forEach(e -> entryIds.add(e.getEntryId()));
             assertEquals(List.of(1L, 2L), entryIds);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "1, 0, 5",
+        "7, 0, 7",
+        "1, 3, 3"
+    })
+    public void testReadHandleDefaultBatchReadUnconfirmedAsyncRange(long startEntry, int maxCount,
+                                                                    long expectedLastEntry) {
+        ReadHandle reader = mock(ReadHandle.class);
+        when(reader.getLastAddConfirmed()).thenReturn(5L);
+        when(reader.batchReadUnconfirmedAsync(anyLong(), anyInt(), anyLong())).thenCallRealMethod();
+
+        reader.batchReadUnconfirmedAsync(startEntry, maxCount, 1024);
+
+        verify(reader).readUnconfirmedAsync(startEntry, expectedLastEntry);
     }
 
     @Test

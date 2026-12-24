@@ -105,7 +105,10 @@ public interface ReadHandle extends Handle {
      * @return he results of the operation
      */
     default CompletableFuture<LedgerEntries> batchReadUnconfirmedAsync(long startEntry, int maxCount, long maxSize) {
-        return readUnconfirmedAsync(startEntry, startEntry + maxCount - 1);
+        long lastEntry = maxCount == 0
+                ? Math.max(startEntry, getLastAddConfirmed())
+                : startEntry + maxCount - 1;
+        return readUnconfirmedAsync(startEntry, lastEntry);
     }
 
     /**
