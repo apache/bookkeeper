@@ -734,7 +734,8 @@ public class LedgerHandle implements WriteHandle {
      * @param firstEntry
      *          id of first entry of sequence (included)
      * @param maxCount
-     *          id of last entry of sequence (included)
+     *          maximum entry count, or zero for no count limit. With zero, entries after the LastAddConfirmed may be
+     *          left out if the read cannot be sent as a batch request.
      * @param maxSize
      *          the total entries size
      */
@@ -876,7 +877,8 @@ public class LedgerHandle implements WriteHandle {
      * @param startEntry
      *          id of first entry of sequence
      * @param maxCount
-     *          the entries count
+     *          maximum entry count, or zero for no count limit. With zero, entries after the LastAddConfirmed may be
+     *          left out if the read cannot be sent as a batch request.
      * @param maxSize
      *          the total entries size
      * @param cb
@@ -887,14 +889,16 @@ public class LedgerHandle implements WriteHandle {
     public void asyncBatchReadUnconfirmedEntries(long startEntry, int maxCount, long maxSize, ReadCallback cb,
             Object ctx) {
         // Little sanity check
-        if (startEntry < 0) {
+        if (startEntry < 0 || maxCount < 0) {
             log.error()
                     .attr("startEntry", startEntry)
+                    .attr("maxCount", maxCount)
                     .log("IncorrectParameterException");
             cb.readComplete(BKException.Code.IncorrectParameterException, this, null, ctx);
+            return;
         }
         if (notSupportBatchRead()) {
-            long lastEntry = startEntry + maxCount - 1;
+            long lastEntry = lastUnconfirmedBatchEntry(startEntry, maxCount);
             asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
         } else {
             asyncBatchReadEntriesInternal(startEntry, maxCount, maxSize, new ReadCallback() {
@@ -904,7 +908,7 @@ public class LedgerHandle implements WriteHandle {
                     // connection, then get the BookieHandleNotAvailableException.
                     if (rc == Code.BookieHandleNotAvailableException) {
                         notSupportBatch = true;
-                        long lastEntry = startEntry + maxCount - 1;
+                        long lastEntry = lastUnconfirmedBatchEntry(startEntry, maxCount);
                         asyncReadEntriesInternal(startEntry, lastEntry, cb, ctx, false);
                     } else {
                         cb.readComplete(rc, lh, seq, ctx);
@@ -1013,7 +1017,7 @@ public class LedgerHandle implements WriteHandle {
             return FutureUtils.exception(new BKIncorrectParameterException());
         }
 
-        long lastEntry = startEntry + maxCount - 1;
+        long lastEntry = lastUnconfirmedBatchEntry(startEntry, maxCount);
         if (notSupportBatchRead()) {
             return readUnconfirmedAsync(startEntry, lastEntry);
         }
@@ -1062,6 +1066,15 @@ public class LedgerHandle implements WriteHandle {
             return;
         }
         future.completeExceptionally(BKException.create(Code.UnexpectedConditionException));
+    }
+
+    private long lastUnconfirmedBatchEntry(long startEntry, int maxCount) {
+        if (maxCount == 0) {
+            // Zero means no count limit. Entries after the LAC may not exist, and a missing entry fails the whole
+            // read, so stop at the LAC, or read only startEntry if it is already past the LAC.
+            return Math.max(startEntry, lastAddConfirmed);
+        }
+        return startEntry + maxCount - 1;
     }
 
     private boolean notSupportBatchRead() {

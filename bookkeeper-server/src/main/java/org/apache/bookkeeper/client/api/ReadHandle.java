@@ -98,13 +98,17 @@ public interface ReadHandle extends Handle {
      * @param startEntry
      *          start entry id
      * @param maxCount
-     *          the total entries count.
+     *          maximum entry count, or zero for no count limit. With zero, entries after the LastAddConfirmed may be
+     *          left out if the read cannot be sent as a batch request.
      * @param maxSize
      *          the total entries size.
      * @return he results of the operation
      */
     default CompletableFuture<LedgerEntries> batchReadUnconfirmedAsync(long startEntry, int maxCount, long maxSize) {
-        return readUnconfirmedAsync(startEntry, startEntry + maxCount - 1);
+        long lastEntry = maxCount == 0
+                ? Math.max(startEntry, getLastAddConfirmed())
+                : startEntry + maxCount - 1;
+        return readUnconfirmedAsync(startEntry, lastEntry);
     }
 
     /**
