@@ -109,7 +109,7 @@ public class ZkStorageContainerManager
 
         // schedule the container probe task
         containerProbeTask = executor.scheduleAtFixedRate(
-            this::probeContainers, 0, probeInterval.toMillis(), TimeUnit.MILLISECONDS);
+            this::probeContainersSafely, 0, probeInterval.toMillis(), TimeUnit.MILLISECONDS);
         log.info().attr("probeIntervalMs", probeInterval.toMillis())
             .log("Scheduled storage container probe task");
     }
@@ -138,6 +138,20 @@ public class ZkStorageContainerManager
     @Override
     public Endpoint getStorageContainer(long scId) {
         return containerAssignmentMap.get(scId);
+    }
+
+    /**
+     * Probe the containers and log any failure.
+     *
+     * <p>An exception that escapes from a periodic task cancels all its later runs, so a single failure
+     * to read the cluster assignment must not reach the executor.
+     */
+    private void probeContainersSafely() {
+        try {
+            probeContainers();
+        } catch (Exception e) {
+            log.warn().exception(e).log("Failed to probe the storage containers, will retry at next probe");
+        }
     }
 
     void probeContainers() {
@@ -361,6 +375,6 @@ public class ZkStorageContainerManager
     @Override
     public void accept(Void aVoid) {
         // any time if the cluster assignment data is changed, schedule a probe task
-        this.executor.submit(() -> probeContainers());
+        this.executor.submit(this::probeContainersSafely);
     }
 }

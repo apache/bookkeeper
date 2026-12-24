@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.timeout;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.bookkeeper.clients.utils.NetUtils;
@@ -42,6 +44,7 @@ import org.apache.bookkeeper.stream.storage.api.sc.StorageContainer;
 import org.apache.bookkeeper.stream.storage.api.sc.StorageContainerFactory;
 import org.apache.bookkeeper.stream.storage.api.sc.StorageContainerRegistry;
 import org.apache.bookkeeper.stream.storage.conf.StorageConfiguration;
+import org.apache.bookkeeper.stream.storage.exceptions.StorageRuntimeException;
 import org.apache.bookkeeper.stream.storage.impl.cluster.ZkClusterMetadataStore;
 import org.apache.commons.configuration2.CompositeConfiguration;
 import org.apache.curator.framework.CuratorFramework;
@@ -281,5 +284,59 @@ public class ZkStorageContainerManagerTest extends ZooKeeperClusterTestCase {
         assertTrue(scManager.getLiveContainers().containsKey(containerId));
     }
 
+    /**
+     * A failure to read the cluster assignment must not stop the periodic container probe.
+     */
+    @Test
+    public void testProbeContinuesAfterReadAssignmentFailure() throws Exception {
+        long containerId = 11L;
+        AtomicBoolean returnGoodContainer = new AtomicBoolean(false);
+        AtomicBoolean failNextRead = new AtomicBoolean(false);
+        CountDownLatch readFailed = new CountDownLatch(1);
+        CountDownLatch startedAfterFailure = new CountDownLatch(1);
 
+        when(mockScFactory.createStorageContainer(eq(containerId))).thenAnswer(invocation -> {
+            StorageContainer sc = mock(StorageContainer.class);
+            when(sc.getId()).thenReturn(containerId);
+            when(sc.stop()).thenReturn(FutureUtils.Void());
+            when(sc.start()).thenAnswer(ignored -> {
+                if (returnGoodContainer.get()) {
+                    startedAfterFailure.countDown();
+                    return FutureUtils.value(sc);
+                }
+                return FutureUtils.exception(new Exception("Failed to start"));
+            });
+            return sc;
+        });
+        doAnswer(invocation -> {
+            if (failNextRead.compareAndSet(true, false)) {
+                // from now on the container can start, but only a later probe can start it
+                returnGoodContainer.set(true);
+                readFailed.countDown();
+                throw new StorageRuntimeException("Failed to read cluster assignment");
+            }
+            return invocation.callRealMethod();
+        }).when(clusterMetadataStore).getClusterAssignmentData();
+
+        scManager.start();
+
+        ClusterAssignmentData cad = new ClusterAssignmentData();
+        cad.putServers(NetUtils.endpointToString(myEndpoint)).addContainer(containerId);
+        clusterMetadataStore.updateClusterAssignmentData(cad);
+
+        // more than one start attempt means that the assignment change was handled and the periodic probe retries
+        verify(scRegistry, timeout(10000).atLeast(3)).startStorageContainer(eq(containerId));
+        assertEquals(0, scManager.getLiveContainers().size());
+
+        failNextRead.set(true);
+        assertTrue(readFailed.await(10, TimeUnit.SECONDS));
+
+        // the assignment does not change any more, so only the periodic probe can start the container
+        assertTrue(startedAfterFailure.await(10, TimeUnit.SECONDS),
+            "the container probe should continue after a failure to read the cluster assignment");
+        MoreAsserts.assertUtil(
+            ignored -> scManager.getLiveContainers().containsKey(containerId),
+            () -> null);
+        assertTrue(scManager.getLiveContainers().containsKey(containerId));
+    }
 }
