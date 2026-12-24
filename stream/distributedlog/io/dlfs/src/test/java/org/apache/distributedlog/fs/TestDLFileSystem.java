@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import lombok.CustomLog;
@@ -179,6 +180,26 @@ public class TestDLFileSystem extends TestDLFSBase {
                 new Path("/path/to/" + testName + "/" + testName + "-" + i),
                 file.getPath());
         }
+    }
+
+    @Test
+    public void testCloseReportsFailedWrite() throws Exception {
+        Path path = new Path("/path/to/" + testName);
+        FSDataOutputStream out = fs.create(path, true, 1024);
+        out.write(1);
+        out.flush();
+        // larger than the largest log record, so this write fails after it returns
+        out.write(new byte[2 * 1024 * 1024]);
+        assertThrows(IOException.class, out::close);
+    }
+
+    @Test
+    public void testFlushReportsFailedWrite() throws Exception {
+        Path path = new Path("/path/to/" + testName);
+        FSDataOutputStream out = fs.create(path, true, 1024);
+        out.write(new byte[2 * 1024 * 1024]);
+        assertThrows(IOException.class, out::flush);
+        assertThrows(IOException.class, out::close);
     }
 
     @Test
