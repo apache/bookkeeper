@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -430,6 +431,23 @@ public class EtcdLedgerManagerTest extends EtcdTestBase {
         verify(etcd.kvClient, times(1)).get(any(ByteSequence.class));
         assertTrue(etcd.notifiedRevisions.isEmpty());
         assertNull(etcd.lm.getLedgerMetadataStream(etcd.ledgerId));
+    }
+
+    @Test
+    public void testRegisterListenerRetriesBackOffUpToALimit() throws Exception {
+        FakedEtcd etcd = new FakedEtcd();
+        when(etcd.kvClient.get(any(ByteSequence.class)))
+                .thenReturn(FutureUtils.exception(new IOException("etcd unavailable")));
+
+        etcd.lm.registerLedgerMetadataListener(etcd.ledgerId, etcd.listener);
+        for (int i = 0; i < 7; i++) {
+            etcd.scheduledTasks.remove().run();
+        }
+
+        ArgumentCaptor<Long> delays = ArgumentCaptor.forClass(Long.class);
+        verify(etcd.scheduler, times(8))
+                .schedule(any(Runnable.class), delays.capture(), eq(TimeUnit.MILLISECONDS));
+        assertEquals(List.of(200L, 400L, 800L, 1600L, 3200L, 6400L, 10_000L, 10_000L), delays.getAllValues());
     }
 
     @Test

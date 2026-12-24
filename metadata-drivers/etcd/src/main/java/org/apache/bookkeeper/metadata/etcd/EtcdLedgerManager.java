@@ -70,6 +70,7 @@ import org.apache.zookeeper.AsyncCallback.VoidCallback;
 class EtcdLedgerManager implements LedgerManager {
 
     private static final long LISTENER_REGISTRATION_RETRY_BACKOFF_MS = 200;
+    private static final long LISTENER_REGISTRATION_MAX_RETRY_BACKOFF_MS = 10_000;
 
     private final LedgerMetadataSerDe serDe = new LedgerMetadataSerDe();
 
@@ -337,12 +338,13 @@ class EtcdLedgerManager implements LedgerManager {
         if (listeners.containsKey(listener)) {
             return;
         }
-        registerLedgerMetadataListener(ledgerId, listener, null);
+        registerLedgerMetadataListener(ledgerId, listener, null, LISTENER_REGISTRATION_RETRY_BACKOFF_MS);
     }
 
     private void registerLedgerMetadataListener(long ledgerId,
                                                 LedgerMetadataListener listener,
-                                                LedgerMetadataConsumer failedConsumer) {
+                                                LedgerMetadataConsumer failedConsumer,
+                                                long retryBackoffMs) {
         ValueStream<LedgerMetadata> lmStream = watchers.computeIfAbsent(
             ledgerId, (lid) -> new ValueStream<>(
                 client,
@@ -382,7 +384,7 @@ class EtcdLedgerManager implements LedgerManager {
             lmStream.readAndWatch(lmConsumer)
                 .whenComplete((values, cause) -> {
                     if (null != cause) {
-                        handleRegistrationFailure(ledgerId, listener, lmConsumer, cause);
+                        handleRegistrationFailure(ledgerId, listener, lmConsumer, retryBackoffMs, cause);
                     }
                 });
             if (listeners.get(listener) != lmConsumer) {
@@ -394,6 +396,7 @@ class EtcdLedgerManager implements LedgerManager {
     private void handleRegistrationFailure(long ledgerId,
                                            LedgerMetadataListener listener,
                                            LedgerMetadataConsumer lmConsumer,
+                                           long retryBackoffMs,
                                            Throwable cause) {
         Throwable error = cause instanceof CompletionException ? cause.getCause() : cause;
         if (error instanceof ClosedClientException) {
@@ -401,6 +404,7 @@ class EtcdLedgerManager implements LedgerManager {
         }
         log.warn()
                 .attr("ledgerId", ledgerId)
+                .attr("retryBackoffMs", retryBackoffMs)
                 .exception(error)
                 .log("Failed to register ledger metadata listener, retrying");
         unregisterLedgerMetadataListener(ledgerId, lmConsumer);
@@ -408,9 +412,10 @@ class EtcdLedgerManager implements LedgerManager {
             if (!closed) {
                 scheduler.schedule(() -> {
                     if (listeners.get(listener) == lmConsumer) {
-                        registerLedgerMetadataListener(ledgerId, listener, lmConsumer);
+                        registerLedgerMetadataListener(ledgerId, listener, lmConsumer,
+                                Math.min(retryBackoffMs * 2, LISTENER_REGISTRATION_MAX_RETRY_BACKOFF_MS));
                     }
-                }, LISTENER_REGISTRATION_RETRY_BACKOFF_MS, TimeUnit.MILLISECONDS);
+                }, retryBackoffMs, TimeUnit.MILLISECONDS);
             }
         }
     }
