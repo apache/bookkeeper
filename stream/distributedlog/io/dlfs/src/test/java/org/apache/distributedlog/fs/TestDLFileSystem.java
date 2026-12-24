@@ -34,6 +34,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import lombok.CustomLog;
 import org.apache.distributedlog.DLSN;
 import org.apache.distributedlog.api.DistributedLogManager;
@@ -143,6 +144,48 @@ public class TestDLFileSystem extends TestDLFSBase {
         // delete the file
         fs.delete(dstPath, false);
         assertFalse(fs.exists(dstPath));
+    }
+
+    @Test
+    public void testWriteDoesNotKeepCallerBuffer() throws Exception {
+        int numBlocks = 200;
+        int blockSize = 100;
+        byte[] expected = new byte[numBlocks * blockSize];
+
+        // small writes go through the internal buffer of the BufferedOutputStream, which is reused
+        Path smallWrites = new Path("/path/to/" + testName + "-small");
+        try (FSDataOutputStream out = fs.create(smallWrites)) {
+            for (int i = 0; i < numBlocks; i++) {
+                byte[] block = new byte[blockSize];
+                Arrays.fill(block, (byte) (i + 1));
+                System.arraycopy(block, 0, expected, i * blockSize, blockSize);
+                out.write(block);
+            }
+        }
+        assertArrayEquals(expected, readFully(smallWrites, expected.length));
+
+        // large writes bypass that buffer, so here the caller reuses its own array
+        int largeSize = 128 * 1024;
+        byte[] expectedLarge = new byte[3 * largeSize];
+        Path largeWrites = new Path("/path/to/" + testName + "-large");
+        try (FSDataOutputStream out = fs.create(largeWrites)) {
+            byte[] block = new byte[largeSize];
+            for (int i = 0; i < 3; i++) {
+                Arrays.fill(block, (byte) (i + 1));
+                System.arraycopy(block, 0, expectedLarge, i * largeSize, largeSize);
+                out.write(block);
+            }
+        }
+        assertArrayEquals(expectedLarge, readFully(largeWrites, expectedLarge.length));
+    }
+
+    private byte[] readFully(Path path, int length) throws Exception {
+        assertEquals(length, fs.getFileStatus(path).getLen());
+        byte[] data = new byte[length];
+        try (FSDataInputStream in = fs.open(path, 1024)) {
+            in.readFully(data);
+        }
+        return data;
     }
 
     @Test
