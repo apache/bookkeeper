@@ -34,6 +34,7 @@ import org.apache.distributedlog.LogRecord;
 import org.apache.distributedlog.api.AsyncLogWriter;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.exceptions.UnexpectedException;
+import org.apache.distributedlog.io.AsyncCloseable;
 import org.apache.distributedlog.util.Utils;
 
 /**
@@ -84,7 +85,10 @@ class DLOutputStream extends OutputStream {
         write(Unpooled.wrappedBuffer(b, off, len));
     }
 
-    private synchronized void write(ByteBuf buf) throws IOException {
+    /**
+     * Throw the failure of an earlier asynchronous write, if there is one.
+     */
+    private void throwIfWriteFailed() throws IOException {
         Throwable cause = exceptionUpdater.get(this);
         if (null != cause) {
             if (cause instanceof IOException) {
@@ -93,6 +97,10 @@ class DLOutputStream extends OutputStream {
                 throw new UnexpectedException("Encountered unknown issue", cause);
             }
         }
+    }
+
+    private synchronized void write(ByteBuf buf) throws IOException {
+        throwIfWriteFailed();
 
         writePos += buf.readableBytes();
         LogRecord record = new LogRecord(writePos, buf.copy());
@@ -130,13 +138,41 @@ class DLOutputStream extends OutputStream {
             log.error().exception(e).log("Unexpected exception in DLOutputStream");
             throw new UnexpectedException("unexpected exception in DLOutputStream#flush()", e);
         }
+        // the control record can succeed after a data write failed
+        throwIfWriteFailed();
     }
 
+    /**
+     * Flush the stream, then close the writer and the log manager even if an earlier step failed.
+     * The first failure is thrown and the later ones are added to it as suppressed exceptions.
+     */
     @Override
     public void close() throws IOException {
-        Utils.ioResult(
-            writeControlRecord()
-                .thenCompose(ignored -> writer.asyncClose())
-                .thenCompose(ignored -> dlm.asyncClose()));
+        IOException failure = null;
+        try {
+            flush();
+        } catch (IOException e) {
+            failure = e;
+        }
+        failure = closeResource(writer, failure);
+        failure = closeResource(dlm, failure);
+        if (null != failure) {
+            throw failure;
+        }
+    }
+
+    private static IOException closeResource(AsyncCloseable closeable, IOException failure) {
+        try {
+            Utils.ioResult(closeable.asyncClose());
+        } catch (IOException e) {
+            if (null == failure) {
+                return e;
+            }
+            // the writer can fail with the exception that failed the write
+            if (failure != e) {
+                failure.addSuppressed(e);
+            }
+        }
+        return failure;
     }
 }
