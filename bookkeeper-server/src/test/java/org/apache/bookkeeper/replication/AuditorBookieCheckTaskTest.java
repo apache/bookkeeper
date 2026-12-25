@@ -18,7 +18,7 @@
 package org.apache.bookkeeper.replication;
 
 import static org.apache.bookkeeper.replication.ReplicationStats.AUDITOR_SCOPE;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -48,8 +48,8 @@ import org.apache.bookkeeper.stats.OpStatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link AuditorBookieCheckTask}.
@@ -66,7 +66,7 @@ public class AuditorBookieCheckTaskTest {
     private final AuditorTask.ShutdownTaskHandler shutdownTaskHandler = () -> shutdownCompleted.set(true);
     private long startLedgerId = 0;
 
-    @Before
+    @BeforeEach
     public void setup() {
         ServerConfiguration conf = mock(ServerConfiguration.class);
         TestStatsProvider statsProvider = new TestStatsProvider();
@@ -91,7 +91,7 @@ public class AuditorBookieCheckTaskTest {
                 .auditBookies();
         bookieCheckTask.startAudit(true);
 
-        assertTrue("shutdownTaskHandler should be execute.", shutdownCompleted.get());
+        assertTrue(shutdownCompleted.get(), "shutdownTaskHandler should be execute.");
     }
 
     @Test

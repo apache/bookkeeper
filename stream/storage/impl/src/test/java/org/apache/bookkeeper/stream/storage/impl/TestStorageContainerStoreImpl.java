@@ -23,8 +23,8 @@ import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createDelete
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetActiveRangesRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetNamespaceRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetStreamRequest;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -96,9 +96,9 @@ import org.apache.bookkeeper.stream.storage.impl.sc.LocalStorageContainerManager
 import org.apache.bookkeeper.stream.storage.impl.service.RangeStoreContainerServiceFactoryImpl;
 import org.apache.bookkeeper.stream.storage.impl.store.MVCCStoreFactory;
 import org.apache.commons.configuration2.CompositeConfiguration;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link StorageContainerStoreImpl}.
@@ -215,7 +215,7 @@ public class TestStorageContainerStoreImpl {
     }
 
     @SuppressWarnings("unchecked")
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         Endpoint endpoint = createEndpoint("127.0.0.1", 0);
 
@@ -270,7 +270,7 @@ public class TestStorageContainerStoreImpl {
             new StorageContainerClientInterceptor(scId));
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         if (null != channel) {
             if (channel instanceof ManagedChannel) {

@@ -19,7 +19,7 @@
 package org.apache.bookkeeper.tools.cli.helpers;
 
 import java.io.File;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * A test base for testing bookie commands.
@@ -34,18 +34,18 @@ public abstract class BookieCommandTestBase extends CommandTestBase {
         this.numLedgerDirs = numLedgerDirs;
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         String[] journalDirs = new String[numJournalDirs];
         for (int i = 0; i < numJournalDirs; i++) {
-            File dir = testDir.newFile();
+            File dir = newTempFile();
             dir.mkdirs();
             journalDirs[i] = dir.getAbsolutePath();
         }
         journalDirsName = journalDirs;
         String[] ledgerDirs = new String[numLedgerDirs];
         for (int i = 0; i < numLedgerDirs; i++) {
-            File dir = testDir.newFile();
+            File dir = newTempFile();
             dir.mkdirs();
             ledgerDirs[i] = dir.getAbsolutePath();
         }
@@ -53,7 +53,7 @@ public abstract class BookieCommandTestBase extends CommandTestBase {
 
         String[] indexDirs = new String[numLedgerDirs];
         for (int i = 0; i < numLedgerDirs; i++) {
-            File dir = testDir.newFile();
+            File dir = newTempFile();
             dir.mkdirs();
             indexDirs[i] = dir.getAbsolutePath();
         }

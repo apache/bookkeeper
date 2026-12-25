@@ -38,8 +38,8 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.TmpDirs;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.commons.io.FileUtils;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test for class {@link LocationsIndexRebuildOp}.
@@ -114,7 +114,7 @@ public class LedgersIndexCheckOpTest {
         ledgerStorage.shutdown();
 
         // ledgers index check
-        Assert.assertTrue(new LedgersIndexCheckOp(conf, true).initiate());
+        Assertions.assertTrue(new LedgersIndexCheckOp(conf, true).initiate());
 
         // clean data
         List<String> toDeleted = Lists.newArrayList(conf.getLedgerDirNames());

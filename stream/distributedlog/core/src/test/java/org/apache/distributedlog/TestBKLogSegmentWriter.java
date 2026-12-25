@@ -18,10 +18,10 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.net.URI;
@@ -54,11 +54,10 @@ import org.apache.distributedlog.util.ConfUtils;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -69,8 +68,6 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestBKLogSegmentWriter extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     private OrderedScheduler scheduler;
     private OrderedScheduler lockStateExecutor;
@@ -78,7 +75,7 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
     private ZooKeeperClient zkc0;
     private BookKeeperClient bkc;
 
-    @Before
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -104,7 +101,7 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
                 .build();
     }
 
-    @After
+    @AfterEach
     @Override
     public void teardown() throws Exception {
         if (null != bkc) {
@@ -187,8 +184,8 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         LedgerHandle lh = bkc.get().createLedger(3, 2, 2,
                 BookKeeper.DigestType.CRC32, conf.getBKDigestPW().getBytes(UTF_8));
         return new BKLogSegmentWriter(
-                runtime.getMethodName(),
-                runtime.getMethodName(),
+                testName,
+                testName,
                 conf,
                 LogSegmentMetadata.LEDGER_METADATA_CURRENT_LAYOUT_VERSION,
                 new BKLogSegmentEntryWriter(lh),
@@ -224,17 +221,18 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCloseShouldFlush() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
         // Use another lock to wait for writer releasing lock
-        ZKDistributedLock lock0 = createLock("/test/lock-" + runtime.getMethodName(), zkc0, false);
+        ZKDistributedLock lock0 = createLock("/test/lock-" + testName, zkc0, false);
         CompletableFuture<ZKDistributedLock> lockFuture0 = lock0.asyncAcquire();
         // add 10 records
         int numRecords = 10;
@@ -242,43 +240,32 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         for (int i = 0; i < numRecords; i++) {
             futureList.add(writer.asyncWrite(DLMTestUtil.getLogRecordInstance(i)));
         }
-        assertEquals("Last tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should be -1",
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should be -1");
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should be " + DLSN.InvalidDLSN);
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should be " + numRecords);
         // close the writer should flush buffered data and release lock
         closeWriterAndLock(writer, lock);
         Utils.ioResult(lockFuture0);
         lock0.checkOwnership();
-        assertEquals("Last tx id should still be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should become " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxIdAcknowledged());
-        assertEquals("Position should still be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should still be " + (numRecords - 1));
+        assertEquals(numRecords - 1, writer.getLastTxIdAcknowledged(),
+                "Last acked tx id should become " + (numRecords - 1));
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should still be " + numRecords);
         List<DLSN> dlsns = Utils.ioResult(FutureUtils.collect(futureList));
-        assertEquals("All records should be written",
-                numRecords, dlsns.size());
+        assertEquals(numRecords, dlsns.size(), "All records should be written");
         for (int i = 0; i < numRecords; i++) {
             DLSN dlsn = dlsns.get(i);
-            assertEquals("Incorrect ledger sequence number",
-                    0L, dlsn.getLogSegmentSequenceNo());
-            assertEquals("Incorrect entry id",
-                    0L, dlsn.getEntryId());
-            assertEquals("Inconsistent slot id",
-                    i, dlsn.getSlotId());
+            assertEquals(0L, dlsn.getLogSegmentSequenceNo(), "Incorrect ledger sequence number");
+            assertEquals(0L, dlsn.getEntryId(), "Incorrect entry id");
+            assertEquals(i, dlsn.getSlotId(), "Inconsistent slot id");
         }
-        assertEquals("Last DLSN should be " + dlsns.get(dlsns.size() - 1),
-                dlsns.get(dlsns.size() - 1), writer.getLastDLSN());
+        assertEquals(dlsns.get(dlsns.size() - 1), writer.getLastDLSN(),
+                "Last DLSN should be " + dlsns.get(dlsns.size() - 1));
         LedgerHandle lh = getLedgerHandle(writer);
         LedgerHandle readLh = openLedgerNoRecovery(lh);
-        assertTrue("Ledger " + lh.getId() + " should be closed", readLh.isClosed());
-        assertEquals("There should be two entries in ledger " + lh.getId(),
-                1L, readLh.getLastAddConfirmed());
+        assertTrue(readLh.isClosed(), "Ledger " + lh.getId() + " should be closed");
+        assertEquals(1L, readLh.getLastAddConfirmed(), "There should be two entries in ledger " + lh.getId());
     }
 
     /**
@@ -286,17 +273,18 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAbortShouldNotFlush() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
         // Use another lock to wait for writer releasing lock
-        ZKDistributedLock lock0 = createLock("/test/lock-" + runtime.getMethodName(), zkc0, false);
+        ZKDistributedLock lock0 = createLock("/test/lock-" + testName, zkc0, false);
         CompletableFuture<ZKDistributedLock> lockFuture0 = lock0.asyncAcquire();
         // add 10 records
         int numRecords = 10;
@@ -304,46 +292,38 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         for (int i = 0; i < numRecords; i++) {
             futureList.add(writer.asyncWrite(DLMTestUtil.getLogRecordInstance(i)));
         }
-        assertEquals("Last tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should be -1",
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should be -1");
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should be " + DLSN.InvalidDLSN);
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should be " + numRecords);
         // close the writer should flush buffered data and release lock
         abortWriterAndLock(writer, lock);
         Utils.ioResult(lockFuture0);
         lock0.checkOwnership();
-        assertEquals("Last tx id should still be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should still be " + (numRecords - 1),
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should still be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should still be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should still be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should still be " + (numRecords - 1));
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should still be " + DLSN.InvalidDLSN);
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should still be " + numRecords);
 
         for (int i = 0; i < numRecords; i++) {
             try {
                 Utils.ioResult(futureList.get(i));
                 fail("Should be aborted record " + i + " with transmit exception");
             } catch (WriteCancelledException wce) {
-                assertTrue("Record " + i + " should be aborted because of ledger fenced",
-                        wce.getCause() instanceof BKTransmitException);
+                assertTrue(wce.getCause() instanceof BKTransmitException,
+                        "Record " + i + " should be aborted because of ledger fenced");
                 BKTransmitException bkte = (BKTransmitException) wce.getCause();
-                assertEquals("Record " + i + " should be aborted",
-                        BKException.Code.InterruptedException, bkte.getBKResultCode());
+                assertEquals(BKException.Code.InterruptedException, bkte.getBKResultCode(),
+                        "Record " + i + " should be aborted");
             }
         }
 
         // check no entries were written
         LedgerHandle lh = getLedgerHandle(writer);
         LedgerHandle readLh = openLedgerNoRecovery(lh);
-        assertTrue("Ledger " + lh.getId() + " should not be closed", readLh.isClosed());
-        assertEquals("There should be no entries in ledger " + lh.getId(),
-                LedgerHandle.INVALID_ENTRY_ID, readLh.getLastAddConfirmed());
+        assertTrue(readLh.isClosed(), "Ledger " + lh.getId() + " should not be closed");
+        assertEquals(LedgerHandle.INVALID_ENTRY_ID, readLh.getLastAddConfirmed(),
+                "There should be no entries in ledger " + lh.getId());
     }
 
 
@@ -353,7 +333,8 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCloseShouldNotFlushIfLedgerFenced() throws Exception {
         testCloseShouldNotFlushIfInErrorState(BKException.Code.LedgerFencedException);
     }
@@ -368,11 +349,11 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
         // Use another lock to wait for writer releasing lock
-        ZKDistributedLock lock0 = createLock("/test/lock-" + runtime.getMethodName(), zkc0, false);
+        ZKDistributedLock lock0 = createLock("/test/lock-" + testName, zkc0, false);
         CompletableFuture<ZKDistributedLock> lockFuture0 = lock0.asyncAcquire();
         // add 10 records
         int numRecords = 10;
@@ -380,53 +361,43 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         for (int i = 0; i < numRecords; i++) {
             futureList.add(writer.asyncWrite(DLMTestUtil.getLogRecordInstance(i)));
         }
-        assertEquals("Last tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should be -1",
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should be -1");
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should be " + DLSN.InvalidDLSN);
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should be " + numRecords);
         writer.setTransmitResult(rcToFailComplete);
         // close the writer should release lock but not flush data
         try {
             closeWriterAndLock(writer, lock);
             fail("Close a log segment writer in error state should throw exception");
         } catch (BKTransmitException bkte) {
-            assertEquals("Inconsistent rc is thrown",
-                    rcToFailComplete, bkte.getBKResultCode());
+            assertEquals(rcToFailComplete, bkte.getBKResultCode(), "Inconsistent rc is thrown");
         }
         Utils.ioResult(lockFuture0);
         lock0.checkOwnership();
-        assertEquals("Last tx id should still be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should still be " + (numRecords - 1),
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should still be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should still be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should still be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should still be " + (numRecords - 1));
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should still be " + DLSN.InvalidDLSN);
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should still be " + numRecords);
 
         for (int i = 0; i < numRecords; i++) {
             try {
                 Utils.ioResult(futureList.get(i));
                 fail("Should be aborted record " + i + " with transmit exception");
             } catch (WriteCancelledException wce) {
-                assertTrue("Record " + i + " should be aborted because of ledger fenced",
-                        wce.getCause() instanceof BKTransmitException);
+                assertTrue(wce.getCause() instanceof BKTransmitException,
+                        "Record " + i + " should be aborted because of ledger fenced");
                 BKTransmitException bkte = (BKTransmitException) wce.getCause();
-                assertEquals("Record " + i + " should be aborted",
-                        rcToFailComplete, bkte.getBKResultCode());
+                assertEquals(rcToFailComplete, bkte.getBKResultCode(), "Record " + i + " should be aborted");
             }
         }
 
         // check no entries were written
         LedgerHandle lh = getLedgerHandle(writer);
         LedgerHandle readLh = openLedgerNoRecovery(lh);
-        assertFalse("Ledger " + lh.getId() + " should not be closed", readLh.isClosed());
-        assertEquals("There should be no entries in ledger " + lh.getId(),
-                LedgerHandle.INVALID_ENTRY_ID, readLh.getLastAddConfirmed());
+        assertFalse(readLh.isClosed(), "Ledger " + lh.getId() + " should not be closed");
+        assertEquals(LedgerHandle.INVALID_ENTRY_ID, readLh.getLastAddConfirmed(),
+                "There should be no entries in ledger " + lh.getId());
     }
 
     /**
@@ -434,17 +405,18 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCloseShouldFailIfLedgerFenced() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
         // Use another lock to wait for writer releasing lock
-        ZKDistributedLock lock0 = createLock("/test/lock-" + runtime.getMethodName(), zkc0, false);
+        ZKDistributedLock lock0 = createLock("/test/lock-" + testName, zkc0, false);
         CompletableFuture<ZKDistributedLock> lockFuture0 = lock0.asyncAcquire();
         // add 10 records
         int numRecords = 10;
@@ -452,14 +424,10 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         for (int i = 0; i < numRecords; i++) {
             futureList.add(writer.asyncWrite(DLMTestUtil.getLogRecordInstance(i)));
         }
-        assertEquals("Last tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should be -1",
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should be -1");
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should be " + DLSN.InvalidDLSN);
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should be " + numRecords);
         // fence the ledger
         fenceLedger(getLedgerHandle(writer));
         // close the writer: it should release the lock, fail on flushing data and throw exception
@@ -467,38 +435,33 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
             closeWriterAndLock(writer, lock);
             fail("Close a log segment writer when ledger is fenced should throw exception");
         } catch (BKTransmitException bkte) {
-            assertEquals("Inconsistent rc is thrown",
-                    BKException.Code.LedgerFencedException, bkte.getBKResultCode());
+            assertEquals(BKException.Code.LedgerFencedException, bkte.getBKResultCode(), "Inconsistent rc is thrown");
         }
 
         Utils.ioResult(lockFuture0);
         lock0.checkOwnership();
 
-        assertEquals("Last tx id should still be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should still be " + (numRecords - 1),
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should still be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should still be " + numRecords,
-                10, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should still be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should still be " + (numRecords - 1));
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should still be " + DLSN.InvalidDLSN);
+        assertEquals(10, writer.getPositionWithinLogSegment(), "Position should still be " + numRecords);
 
         for (int i = 0; i < numRecords; i++) {
             try {
                 Utils.ioResult(futureList.get(i));
                 fail("Should be aborted record " + i + " with transmit exception");
             } catch (BKTransmitException bkte) {
-                assertEquals("Record " + i + " should be aborted",
-                        BKException.Code.LedgerFencedException, bkte.getBKResultCode());
+                assertEquals(BKException.Code.LedgerFencedException, bkte.getBKResultCode(),
+                        "Record " + i + " should be aborted");
             }
         }
 
         // check no entries were written
         LedgerHandle lh = getLedgerHandle(writer);
         LedgerHandle readLh = openLedgerNoRecovery(lh);
-        assertTrue("Ledger " + lh.getId() + " should be closed", readLh.isClosed());
-        assertEquals("There should be no entries in ledger " + lh.getId(),
-                LedgerHandle.INVALID_ENTRY_ID, readLh.getLastAddConfirmed());
+        assertTrue(readLh.isClosed(), "Ledger " + lh.getId() + " should be closed");
+        assertEquals(LedgerHandle.INVALID_ENTRY_ID, readLh.getLastAddConfirmed(),
+                "There should be no entries in ledger " + lh.getId());
     }
 
     /**
@@ -506,17 +469,18 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAbortShouldFailAllWrites() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
         // Use another lock to wait for writer releasing lock
-        ZKDistributedLock lock0 = createLock("/test/lock-" + runtime.getMethodName(), zkc0, false);
+        ZKDistributedLock lock0 = createLock("/test/lock-" + testName, zkc0, false);
         CompletableFuture<ZKDistributedLock> lockFuture0 = lock0.asyncAcquire();
         // add 10 records
         int numRecords = 10;
@@ -524,14 +488,10 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         for (int i = 0; i < numRecords; i++) {
             futureList.add(writer.asyncWrite(DLMTestUtil.getLogRecordInstance(i)));
         }
-        assertEquals("Last tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should be -1",
-                -1L, writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should be " + numRecords,
-                numRecords, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should be " + (numRecords - 1));
+        assertEquals(-1L, writer.getLastTxIdAcknowledged(), "Last acked tx id should be -1");
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should be " + DLSN.InvalidDLSN);
+        assertEquals(numRecords, writer.getPositionWithinLogSegment(), "Position should be " + numRecords);
 
         final CountDownLatch deferLatch = new CountDownLatch(1);
         writer.getFuturePool().submit(() -> {
@@ -551,14 +511,12 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         for (int i = numRecords; i < 2 * numRecords; i++) {
             anotherFutureList.add(writer.asyncWrite(DLMTestUtil.getLogRecordInstance(i)));
         }
-        assertEquals("Last tx id should become " + (2 * numRecords - 1),
-                2 * numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should become " + (numRecords - 1),
-                (long) (numRecords - 1), writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should still be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should become " + (2 * numRecords),
-                2 * numRecords, writer.getPositionWithinLogSegment());
+        assertEquals(2 * numRecords - 1, writer.getLastTxId(), "Last tx id should become " + (2 * numRecords - 1));
+        assertEquals((long) (numRecords - 1), writer.getLastTxIdAcknowledged(),
+                "Last acked tx id should become " + (numRecords - 1));
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should still be " + DLSN.InvalidDLSN);
+        assertEquals(2 * numRecords, writer.getPositionWithinLogSegment(),
+                "Position should become " + (2 * numRecords));
 
         // abort the writer: it waits for outstanding transmits and abort buffered data
         abortWriterAndLock(writer, lock);
@@ -570,16 +528,12 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         deferLatch.countDown();
 
         List<DLSN> dlsns = Utils.ioResult(FutureUtils.collect(futureList));
-        assertEquals("All first 10 records should be written",
-                numRecords, dlsns.size());
+        assertEquals(numRecords, dlsns.size(), "All first 10 records should be written");
         for (int i = 0; i < numRecords; i++) {
             DLSN dlsn = dlsns.get(i);
-            assertEquals("Incorrect ledger sequence number",
-                    0L, dlsn.getLogSegmentSequenceNo());
-            assertEquals("Incorrect entry id",
-                    0L, dlsn.getEntryId());
-            assertEquals("Inconsistent slot id",
-                    i, dlsn.getSlotId());
+            assertEquals(0L, dlsn.getLogSegmentSequenceNo(), "Incorrect ledger sequence number");
+            assertEquals(0L, dlsn.getEntryId(), "Incorrect entry id");
+            assertEquals(i, dlsn.getSlotId(), "Inconsistent slot id");
         }
         for (int i = 0; i < numRecords; i++) {
             try {
@@ -590,35 +544,32 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
             }
         }
 
-        assertEquals("Last tx id should still be " + (2 * numRecords - 1),
-                2 * numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should be still " + (numRecords - 1),
-                (long) (numRecords - 1), writer.getLastTxIdAcknowledged());
-        assertEquals("Last DLSN should become " + futureList.get(futureList.size() - 1),
-                dlsns.get(futureList.size() - 1), writer.getLastDLSN());
-        assertEquals("Position should become " + 2 * numRecords,
-                2 * numRecords, writer.getPositionWithinLogSegment());
+        assertEquals(2 * numRecords - 1, writer.getLastTxId(), "Last tx id should still be " + (2 * numRecords - 1));
+        assertEquals((long) (numRecords - 1), writer.getLastTxIdAcknowledged(),
+                "Last acked tx id should be still " + (numRecords - 1));
+        assertEquals(dlsns.get(futureList.size() - 1), writer.getLastDLSN(),
+                "Last DLSN should become " + futureList.get(futureList.size() - 1));
+        assertEquals(2 * numRecords, writer.getPositionWithinLogSegment(), "Position should become " + 2 * numRecords);
 
         // check only 1 entry were written
         LedgerHandle lh = getLedgerHandle(writer);
         LedgerHandle readLh = openLedgerNoRecovery(lh);
-        assertTrue("Ledger " + lh.getId() + " should not be closed", readLh.isClosed());
-        assertEquals("Only one entry is written for ledger " + lh.getId(),
-                0L, lh.getLastAddPushed());
-        assertEquals("Only one entry is written for ledger " + lh.getId(),
-                0L, readLh.getLastAddConfirmed());
+        assertTrue(readLh.isClosed(), "Ledger " + lh.getId() + " should not be closed");
+        assertEquals(0L, lh.getLastAddPushed(), "Only one entry is written for ledger " + lh.getId());
+        assertEquals(0L, readLh.getLastAddConfirmed(), "Only one entry is written for ledger " + lh.getId());
     }
 
     /**
      * Log Segment Writer should only update last tx id only for user records.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUpdateLastTxIdForUserRecords() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
         // add 10 records
@@ -630,44 +581,31 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
         LogRecord controlRecord = DLMTestUtil.getLogRecordInstance(9999L);
         controlRecord.setControl();
         futureList.add(writer.asyncWrite(controlRecord));
-        assertEquals("Last tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last DLSN should be " + DLSN.InvalidDLSN,
-                DLSN.InvalidDLSN, writer.getLastDLSN());
-        assertEquals("Position should be " + numRecords,
-                numRecords, writer.getPositionWithinLogSegment());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should be " + (numRecords - 1));
+        assertEquals(DLSN.InvalidDLSN, writer.getLastDLSN(), "Last DLSN should be " + DLSN.InvalidDLSN);
+        assertEquals(numRecords, writer.getPositionWithinLogSegment(), "Position should be " + numRecords);
 
         // close the writer to flush the output buffer
         closeWriterAndLock(writer, lock);
 
         List<DLSN> dlsns = Utils.ioResult(FutureUtils.collect(futureList));
-        assertEquals("All 11 records should be written",
-                numRecords + 1, dlsns.size());
+        assertEquals(numRecords + 1, dlsns.size(), "All 11 records should be written");
         for (int i = 0; i < numRecords; i++) {
             DLSN dlsn = dlsns.get(i);
-            assertEquals("Incorrect ledger sequence number",
-                    0L, dlsn.getLogSegmentSequenceNo());
-            assertEquals("Incorrect entry id",
-                    0L, dlsn.getEntryId());
-            assertEquals("Inconsistent slot id",
-                    i, dlsn.getSlotId());
+            assertEquals(0L, dlsn.getLogSegmentSequenceNo(), "Incorrect ledger sequence number");
+            assertEquals(0L, dlsn.getEntryId(), "Incorrect entry id");
+            assertEquals(i, dlsn.getSlotId(), "Inconsistent slot id");
         }
         DLSN dlsn = dlsns.get(numRecords);
-        assertEquals("Incorrect ledger sequence number",
-                0L, dlsn.getLogSegmentSequenceNo());
-        assertEquals("Incorrect entry id",
-                1L, dlsn.getEntryId());
-        assertEquals("Inconsistent slot id",
-                0L, dlsn.getSlotId());
+        assertEquals(0L, dlsn.getLogSegmentSequenceNo(), "Incorrect ledger sequence number");
+        assertEquals(1L, dlsn.getEntryId(), "Incorrect entry id");
+        assertEquals(0L, dlsn.getSlotId(), "Inconsistent slot id");
 
-        assertEquals("Last tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxId());
-        assertEquals("Last acked tx id should be " + (numRecords - 1),
-                numRecords - 1, writer.getLastTxIdAcknowledged());
-        assertEquals("Position should be " + numRecords,
-                numRecords, writer.getPositionWithinLogSegment());
-        assertEquals("Last DLSN should be " + dlsn,
-                dlsns.get(numRecords - 1), writer.getLastDLSN());
+        assertEquals(numRecords - 1, writer.getLastTxId(), "Last tx id should be " + (numRecords - 1));
+        assertEquals(numRecords - 1, writer.getLastTxIdAcknowledged(),
+                "Last acked tx id should be " + (numRecords - 1));
+        assertEquals(numRecords, writer.getPositionWithinLogSegment(), "Position should be " + numRecords);
+        assertEquals(dlsns.get(numRecords - 1), writer.getLastDLSN(), "Last DLSN should be " + dlsn);
     }
 
     /**
@@ -675,14 +613,15 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNondurableWriteAfterWriterIsClosed() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
         confLocal.setDurableWriteEnabled(false);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
 
@@ -703,14 +642,15 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNondurableWriteAfterEndOfStream() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
         confLocal.setDurableWriteEnabled(false);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
 
@@ -731,14 +671,15 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNondurableWriteAfterLedgerIsFenced() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
         confLocal.setDurableWriteEnabled(false);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
 
@@ -770,14 +711,15 @@ public class TestBKLogSegmentWriter extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNondurableWrite() throws Exception {
         DistributedLogConfiguration confLocal = newLocalConf();
         confLocal.setImmediateFlushEnabled(false);
         confLocal.setOutputBufferSize(Integer.MAX_VALUE);
         confLocal.setPeriodicFlushFrequencyMilliSeconds(0);
         confLocal.setDurableWriteEnabled(false);
-        ZKDistributedLock lock = createLock("/test/lock-" + runtime.getMethodName(), zkc, true);
+        ZKDistributedLock lock = createLock("/test/lock-" + testName, zkc, true);
         BKLogSegmentWriter writer =
                 createLogSegmentWriter(confLocal, 0L, -1L, lock);
 

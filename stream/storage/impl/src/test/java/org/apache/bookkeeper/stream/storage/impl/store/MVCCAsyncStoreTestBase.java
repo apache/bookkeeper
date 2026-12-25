@@ -25,6 +25,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Method;
 import org.apache.bookkeeper.common.coder.ByteArrayCoder;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.common.util.OrderedScheduler;
@@ -38,16 +40,16 @@ import org.apache.distributedlog.api.AsyncLogReader;
 import org.apache.distributedlog.api.AsyncLogWriter;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.namespace.Namespace;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.rules.TemporaryFolder;
-import org.junit.rules.TestName;
-import org.junit.rules.Timeout;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * An abstract test base that provides a mvcc store.
  */
+@Timeout(10)
 public abstract class MVCCAsyncStoreTestBase {
 
     private static Namespace mockNamespace() throws Exception {
@@ -71,19 +73,19 @@ public abstract class MVCCAsyncStoreTestBase {
         return namespace;
     }
 
-    @Rule
-    public TestName name = new TestName();
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
-    @Rule
-    public final Timeout globalTimeout = Timeout.seconds(10);
+    @TempDir
+    public File testDir;
 
+    protected String testName;
     protected Namespace namespace;
     protected MVCCAsyncStore<byte[], byte[]> store;
     protected OrderedScheduler scheduler;
 
-    @Before
-    public void setUp() throws Exception {
+    @BeforeEach
+    public void setUp(TestInfo testInfo) throws Exception {
+        testName = testInfo.getTestMethod()
+            .map(Method::getName)
+            .orElseGet(testInfo::getDisplayName);
         scheduler = OrderedScheduler.newSchedulerBuilder()
             .name("test-root-range-store")
             .numThreads(1)
@@ -91,13 +93,16 @@ public abstract class MVCCAsyncStoreTestBase {
 
         namespace = mockNamespace();
 
-        File localStateDir = testDir.newFolder(name.getMethodName());
+        File localStateDir = new File(testDir, testName);
+        if (!localStateDir.mkdirs() && !localStateDir.isDirectory()) {
+            throw new IOException("Failed to create local state dir: " + localStateDir);
+        }
         StateStoreSpec spec = StateStoreSpec.builder()
-            .name(name.getMethodName())
+            .name(testName)
             .keyCoder(ByteArrayCoder.of())
             .valCoder(ByteArrayCoder.of())
             .localStateStoreDir(localStateDir)
-            .stream(name.getMethodName())
+            .stream(testName)
             .writeIOScheduler(scheduler.chooseThread())
             .readIOScheduler(scheduler.chooseThread())
             .checkpointIOScheduler(null)
@@ -110,7 +115,7 @@ public abstract class MVCCAsyncStoreTestBase {
 
     protected abstract void doSetup() throws Exception;
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         doTeardown();
 

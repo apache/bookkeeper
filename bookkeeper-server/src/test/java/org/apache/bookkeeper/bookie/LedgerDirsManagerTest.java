@@ -20,15 +20,16 @@
  */
 package org.apache.bookkeeper.bookie;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.withSettings;
 
 import java.io.File;
 import java.io.IOException;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
 import org.apache.bookkeeper.common.testing.executors.MockExecutorController;
@@ -50,17 +52,18 @@ import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.quality.Strictness;
 
 /**
  * Test LedgerDirsManager.
  */
-@RunWith(MockitoJUnitRunner.class)
+@ExtendWith(MockitoExtension.class)
 public class LedgerDirsManagerTest {
 
     ServerConfiguration conf;
@@ -87,7 +90,7 @@ public class LedgerDirsManagerTest {
         return dir;
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         executorsMockedStatic = mockStatic(Executors.class);
 
@@ -102,7 +105,7 @@ public class LedgerDirsManagerTest {
         conf.setIsForceGCAllowWhenNoSpace(true);
         conf.setMinUsableSizeForEntryLogCreation(Long.MIN_VALUE);
 
-        executor = mock(ScheduledExecutorService.class);
+        executor = mock(ScheduledExecutorService.class, withSettings().strictness(Strictness.LENIENT));
         executorController = new MockExecutorController()
             .controlScheduleAtFixedRate(executor, 10);
         executorsMockedStatic.when(()->Executors.newSingleThreadScheduledExecutor(any())).thenReturn(executor);
@@ -117,7 +120,7 @@ public class LedgerDirsManagerTest {
         ledgerMonitor.init();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         executorsMockedStatic.close();
         ledgerMonitor.shutdown();
@@ -131,7 +134,7 @@ public class LedgerDirsManagerTest {
     public void testGetWritableDir() throws Exception {
         try {
             List<File> writeDirs = dirsManager.getWritableLedgerDirs();
-            assertTrue("Must have a writable ledgerDir", writeDirs.size() > 0);
+            assertTrue(writeDirs.size() > 0, "Must have a writable ledgerDir");
         } catch (NoWritableLedgerDirException nwlde) {
             fail("We should have a writable ledgerDir");
         }
@@ -156,8 +159,8 @@ public class LedgerDirsManagerTest {
             fail("Should not reach here due to there is no writable ledger dir.");
         } catch (NoWritableLedgerDirException nwlde) {
             // expected to fail with no writable ledger dir
-            assertEquals("Should got NoWritableLedgerDirException w/ 'All ledger directories are non writable'.",
-                         "All ledger directories are non writable", nwlde.getMessage());
+            assertEquals("All ledger directories are non writable", nwlde.getMessage(),
+                    "Should got NoWritableLedgerDirException w/ 'All ledger directories are non writable'.");
         }
     }
 
@@ -173,7 +176,7 @@ public class LedgerDirsManagerTest {
             // Now make sure we can get one for log
             try {
                 writeDirs = dirsManager.getWritableLedgerDirsForNewLog();
-                assertTrue("Must have a writable ledgerDir", writeDirs.size() > 0);
+                assertTrue(writeDirs.size() > 0, "Must have a writable ledgerDir");
             } catch (NoWritableLedgerDirException e) {
                 fail("We should have a writeble ledgerDir");
             }
@@ -311,6 +314,65 @@ public class LedgerDirsManagerTest {
         }
     }
 
+    /**
+     * A dir whose usage only crossed the warn threshold is never added to the filled dirs list,
+     * so the full-filled dirs loop of the monitor never revisits it. Verify that dropping back
+     * below the warn threshold still notifies listeners, otherwise whoever throttled itself on
+     * 'diskAlmostFull' (major compaction, notably) would stay suspended forever.
+     */
+    @Test
+    public void testDiskWritableIsNotifiedWhenUsageDropsBackBelowWarnThreshold() throws Exception {
+        ledgerMonitor.shutdown();
+
+        final float warn = 0.90f;
+        final float nospace = 0.95f;
+        final float belowWarn = 0.80f;
+        final float withinWarnBand = 0.92f;
+
+        conf.setDiskUsageThreshold(nospace);
+        conf.setDiskUsageWarnThreshold(warn);
+        conf.setDiskLowWaterMarkUsageThreshold(nospace);
+
+        // the monitor drives its decisions off the injected checker, so the band under test
+        // has to be configured on the mock itself
+        mockDiskChecker = new MockDiskChecker(nospace, warn);
+        dirsManager = new LedgerDirsManager(conf, conf.getLedgerDirs(),
+                new DiskChecker(conf.getDiskUsageThreshold(), conf.getDiskUsageWarnThreshold()), statsLogger);
+        ledgerMonitor = new LedgerDirsMonitor(conf, mockDiskChecker, Collections.singletonList(dirsManager));
+        ledgerMonitor.init();
+
+        final MockLedgerDirsListener mockLedgerDirsListener = new MockLedgerDirsListener();
+        dirsManager.addLedgerDirsListener(mockLedgerDirsListener);
+        ledgerMonitor.start();
+
+        mockDiskChecker.setUsage(belowWarn);
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertEquals(0, mockLedgerDirsListener.diskAlmostFullCount.get(),
+                "No warning is expected while the usage stays in the normal band");
+
+        // cross the warn threshold, but stay below the usage threshold
+        mockDiskChecker.setUsage(withinWarnBand);
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertTrue(mockLedgerDirsListener.diskAlmostFullCount.get() > 0,
+                "Crossing the warn threshold must raise diskAlmostFull");
+        assertTrue(dirsManager.getFullFilledLedgerDirs().isEmpty(),
+                "A dir in the warn band must stay writable and out of the filled dirs list");
+        assertEquals(0, mockLedgerDirsListener.diskWritableCount.get(),
+                "Recovery must not be signalled while still in the warn band");
+
+        // drop back to the normal band, without ever having exceeded the usage threshold
+        mockDiskChecker.setUsage(belowWarn);
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertEquals(1, mockLedgerDirsListener.diskWritableCount.get(),
+                "Dropping back below the warn threshold must notify diskWritable exactly once");
+
+        // the notification is edge triggered: staying in the normal band must not re-notify
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        executorController.advance(Duration.ofMillis(diskCheckInterval));
+        assertEquals(1, mockLedgerDirsListener.diskWritableCount.get(),
+                "diskWritable must not be repeated while the usage stays normal");
+    }
+
     @Test
     public void testLedgerDirsMonitorHandlingLowWaterMark() throws Exception {
         ledgerMonitor.shutdown();
@@ -439,13 +501,13 @@ public class LedgerDirsManagerTest {
         // should goto readwrite
         setUsageAndThenVerify(curDir1, lwm - 0.17f, curDir2, nospace + 0.03f, mockDiskChecker, mockLedgerDirsListener,
                 true);
-        assertEquals("Only one LedgerDir should be writable", 1, dirsManager.getWritableLedgerDirs().size());
+        assertEquals(1, dirsManager.getWritableLedgerDirs().size(), "Only one LedgerDir should be writable");
 
         // bring both the dirs below lwm
         // should still be readwrite
         setUsageAndThenVerify(curDir1, lwm - 0.03f, curDir2, lwm - 0.02f, mockDiskChecker, mockLedgerDirsListener,
                 false);
-        assertEquals("Both the LedgerDirs should be writable", 2, dirsManager.getWritableLedgerDirs().size());
+        assertEquals(2, dirsManager.getWritableLedgerDirs().size(), "Both the LedgerDirs should be writable");
 
         // bring both the dirs above lwm but < threshold
         // should still be readwrite
@@ -610,13 +672,21 @@ public class LedgerDirsManagerTest {
 
         public volatile boolean highPriorityWritesAllowed;
         public volatile boolean readOnly;
+        public final AtomicInteger diskAlmostFullCount = new AtomicInteger();
+        public final AtomicInteger diskWritableCount = new AtomicInteger();
 
         public MockLedgerDirsListener() {
             reset();
         }
 
         @Override
+        public void diskAlmostFull(File disk) {
+            diskAlmostFullCount.incrementAndGet();
+        }
+
+        @Override
         public void diskWritable(File disk) {
+            diskWritableCount.incrementAndGet();
             if (conf.isReadOnlyModeOnAnyDiskFullEnabled()) {
                 return;
             }
@@ -656,6 +726,8 @@ public class LedgerDirsManagerTest {
         public void reset() {
             readOnly = false;
             highPriorityWritesAllowed = true;
+            diskAlmostFullCount.set(0);
+            diskWritableCount.set(0);
         }
 
     }

@@ -20,10 +20,11 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -40,7 +41,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link WriteCache}.
@@ -307,7 +308,7 @@ public class WriteCacheTest {
         assertFalse(cache.hasEntry(ledgerId, 48));
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testForEachIOException() throws Exception {
         try (WriteCache cache = new WriteCache(allocator, 1024 * 1024, 16 * 1024)) {
 
@@ -318,9 +319,11 @@ public class WriteCacheTest {
 
             assertEquals(48, cache.count());
 
-            cache.forEach(((ledgerId, entryId, entry) -> {
-                throw new IOException("test throw IOException.");
-            }));
+            assertThrows(IOException.class, () -> {
+                cache.forEach(((ledgerId, entryId, entry) -> {
+                    throw new IOException("test throw IOException.");
+                }));
+            });
         }
     }
 }

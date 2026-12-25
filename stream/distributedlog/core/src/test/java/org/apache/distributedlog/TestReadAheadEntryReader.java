@@ -17,12 +17,12 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.base.Ticker;
 import com.google.common.collect.Lists;
@@ -43,11 +43,10 @@ import org.apache.distributedlog.injector.AsyncFailureInjector;
 import org.apache.distributedlog.logsegment.LogSegmentEntryStore;
 import org.apache.distributedlog.util.ConfUtils;
 import org.apache.distributedlog.util.Utils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -58,15 +57,13 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
     private static final int MAX_CACHED_ENTRIES = 5;
     private static final int NUM_PREFETCH_ENTRIES = 10;
 
-    @Rule
-    public TestName runtime = new TestName();
     private DistributedLogConfiguration baseConf;
     private OrderedScheduler scheduler;
     private BookKeeperClient bkc;
     private ZooKeeperClient zkc;
 
     @Override
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         super.setup();
         baseConf = new DistributedLogConfiguration();
@@ -96,7 +93,7 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
     }
 
     @Override
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != bkc) {
             bkc.close();
@@ -213,9 +210,10 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
     // Test Positioning
     //
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testStartWithEmptySegmentList() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager dlm = createNewDLM(baseConf, streamName);
         ReadAheadEntryReader readAheadEntryReader =
                 createEntryReader(streamName, DLSN.InitialDLSN, dlm, baseConf);
@@ -223,46 +221,43 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
         readAheadEntryReader.start(Lists.<LogSegmentMetadata>newArrayList());
 
         ensureOrderSchedulerEmpty(streamName);
-        assertFalse("ReadAhead should not be initialized with empty segment list",
-                readAheadEntryReader.isInitialized());
-        assertTrue("ReadAhead should be empty when it isn't initialized",
-                readAheadEntryReader.isCacheEmpty());
-        assertFalse("ReadAhead should not be marked as caught up when it isn't initialized",
-                readAheadEntryReader.isReadAheadCaughtUp());
+        assertFalse(readAheadEntryReader.isInitialized(),
+                "ReadAhead should not be initialized with empty segment list");
+        assertTrue(readAheadEntryReader.isCacheEmpty(), "ReadAhead should be empty when it isn't initialized");
+        assertFalse(readAheadEntryReader.isReadAheadCaughtUp(),
+                "ReadAhead should not be marked as caught up when it isn't initialized");
 
         // generate list of log segments
         generateCompletedLogSegments(dlm, 1, MAX_CACHED_ENTRIES / 2 + 1);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be only one",
-                1, segments.size());
+        assertEquals(1, segments.size(), segments.size() + " log segments found, expected to be only one");
 
         // notify the readahead reader with new segment list
         readAheadEntryReader.onSegmentsUpdated(segments);
 
         // check the reader state after initialization
         ensureOrderSchedulerEmpty(streamName);
-        assertTrue("ReadAhead should be initialized with non-empty segment list",
-                readAheadEntryReader.isInitialized());
-        assertNotNull("current segment reader should be initialized",
-                readAheadEntryReader.getCurrentSegmentReader());
-        assertEquals("current segment sequence number should be " + segments.get(0).getLogSegmentSequenceNumber(),
-                segments.get(0).getLogSegmentSequenceNumber(), readAheadEntryReader.getCurrentSegmentSequenceNumber());
-        assertNull("there should be no next segment reader",
-                readAheadEntryReader.getNextSegmentReader());
-        assertTrue("there should be no remaining segment readers",
-                readAheadEntryReader.getSegmentReaders().isEmpty());
+        assertTrue(readAheadEntryReader.isInitialized(), "ReadAhead should be initialized with non-empty segment list");
+        assertNotNull(readAheadEntryReader.getCurrentSegmentReader(), "current segment reader should be initialized");
+        assertEquals(segments.get(0).getLogSegmentSequenceNumber(),
+                readAheadEntryReader.getCurrentSegmentSequenceNumber(),
+                "current segment sequence number should be " + segments.get(0).getLogSegmentSequenceNumber());
+        assertNull(readAheadEntryReader.getNextSegmentReader(), "there should be no next segment reader");
+        assertTrue(readAheadEntryReader.getSegmentReaders().isEmpty(), "there should be no remaining segment readers");
 
         Utils.close(readAheadEntryReader);
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInitializeMultipleClosedLogSegments0() throws Exception {
         // 5 completed log segments, start from the begin
         testInitializeMultipleClosedLogSegments(5, DLSN.InitialDLSN, 0);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInitializeMultipleClosedLogSegments1() throws Exception {
         // 5 completed log segments, start from the 4th segment and it should skip first 3 log segments
         testInitializeMultipleClosedLogSegments(5, new DLSN(4L, 0L, 0L), 3);
@@ -273,50 +268,43 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
             DLSN fromDLSN,
             int expectedCurrentSegmentIdx
     ) throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager dlm = createNewDLM(baseConf, streamName);
 
         // generate list of log segments
         generateCompletedLogSegments(dlm, 1, MAX_CACHED_ENTRIES / 2 + 1, 1L);
         generateCompletedLogSegments(dlm, numLogSegments - 1, 1, MAX_CACHED_ENTRIES + 2);
         List<LogSegmentMetadata> segments = dlm.getLogSegments();
-        assertEquals(segments.size() + " log segments found, expected to be " + numLogSegments,
-                numLogSegments, segments.size());
+        assertEquals(numLogSegments, segments.size(),
+                segments.size() + " log segments found, expected to be " + numLogSegments);
 
         ReadAheadEntryReader readAheadEntryReader =
                 createEntryReader(streamName, fromDLSN, dlm, baseConf);
         readAheadEntryReader.start(segments);
 
         ensureOrderSchedulerEmpty(streamName);
-        assertTrue("ReadAhead should be initialized with non-empty segment list",
-                readAheadEntryReader.isInitialized());
-        assertNotNull("current segment reader should be initialized",
-                readAheadEntryReader.getCurrentSegmentReader());
-        assertTrue("current segment reader should be open and started",
-                readAheadEntryReader.getCurrentSegmentReader().isReaderOpen()
-                        && readAheadEntryReader.getCurrentSegmentReader().isReaderStarted());
-        assertEquals("current segment reader should read " + segments.get(expectedCurrentSegmentIdx),
-                segments.get(expectedCurrentSegmentIdx),
-                readAheadEntryReader.getCurrentSegmentReader().getSegment());
-        assertEquals("current segment sequence number should be "
-                + segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber(),
-                segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber(),
-                readAheadEntryReader.getCurrentSegmentSequenceNumber());
-        assertNull("next segment reader should not be initialized since it is a closed log segment",
-                readAheadEntryReader.getNextSegmentReader());
-        assertEquals("there should be " + (numLogSegments - (expectedCurrentSegmentIdx + 1))
-                + " remaining segment readers",
-                numLogSegments - (expectedCurrentSegmentIdx + 1),
-                readAheadEntryReader.getSegmentReaders().size());
+        assertTrue(readAheadEntryReader.isInitialized(), "ReadAhead should be initialized with non-empty segment list");
+        assertNotNull(readAheadEntryReader.getCurrentSegmentReader(), "current segment reader should be initialized");
+        assertTrue(readAheadEntryReader.getCurrentSegmentReader().isReaderOpen()
+                        && readAheadEntryReader.getCurrentSegmentReader().isReaderStarted(),
+                "current segment reader should be open and started");
+        assertEquals(segments.get(expectedCurrentSegmentIdx),
+                readAheadEntryReader.getCurrentSegmentReader().getSegment(),
+                "current segment reader should read " + segments.get(expectedCurrentSegmentIdx));
+        assertEquals(segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber(),
+                readAheadEntryReader.getCurrentSegmentSequenceNumber(), "current segment sequence number should be "
+                + segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber());
+        assertNull(readAheadEntryReader.getNextSegmentReader(),
+                "next segment reader should not be initialized since it is a closed log segment");
+        assertEquals(numLogSegments - (expectedCurrentSegmentIdx + 1), readAheadEntryReader.getSegmentReaders().size(),
+                "there should be " + (numLogSegments - (expectedCurrentSegmentIdx + 1))
+                + " remaining segment readers");
         int segmentIdx = expectedCurrentSegmentIdx + 1;
         for (ReadAheadEntryReader.SegmentReader reader : readAheadEntryReader.getSegmentReaders()) {
             LogSegmentMetadata expectedSegment = segments.get(segmentIdx);
-            assertEquals("Segment should " + expectedSegment,
-                    expectedSegment, reader.getSegment());
-            assertTrue("Segment reader for " + expectedSegment + " should be open",
-                    reader.isReaderOpen());
-            assertFalse("Segment reader for " + expectedSegment + " should not be started",
-                    reader.isReaderStarted());
+            assertEquals(expectedSegment, reader.getSegment(), "Segment should " + expectedSegment);
+            assertTrue(reader.isReaderOpen(), "Segment reader for " + expectedSegment + " should be open");
+            assertFalse(reader.isReaderStarted(), "Segment reader for " + expectedSegment + " should not be started");
             ++segmentIdx;
         }
 
@@ -324,9 +312,10 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testPositioningAtInvalidLogSegment() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager dlm = createNewDLM(baseConf, streamName);
 
         // generate list of log segments
@@ -380,13 +369,14 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testPositioningIgnoreTruncationStatus() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(baseConf);
         confLocal.setIgnoreTruncationStatus(true);
 
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager dlm = createNewDLM(confLocal, streamName);
 
         // generate list of log segments
@@ -429,9 +419,10 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
     // Test Reinitialization
     //
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLogSegmentSequenceNumberGap() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager dlm = createNewDLM(baseConf, streamName);
 
         // generate list of log segments
@@ -443,22 +434,19 @@ public class TestReadAheadEntryReader extends TestDistributedLogBase {
         readAheadEntryReader.start(segments.subList(0, 1));
         int expectedCurrentSegmentIdx = 0;
         ensureOrderSchedulerEmpty(streamName);
-        assertTrue("ReadAhead should be initialized with non-empty segment list",
-                readAheadEntryReader.isInitialized());
-        assertNotNull("current segment reader should be initialized",
-                readAheadEntryReader.getCurrentSegmentReader());
-        assertTrue("current segment reader should be open and started",
-                readAheadEntryReader.getCurrentSegmentReader().isReaderOpen()
-                        && readAheadEntryReader.getCurrentSegmentReader().isReaderStarted());
-        assertEquals("current segment reader should read " + segments.get(expectedCurrentSegmentIdx),
-                segments.get(expectedCurrentSegmentIdx),
-                readAheadEntryReader.getCurrentSegmentReader().getSegment());
-        assertEquals("current segment sequence number should be "
-                + segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber(),
-                segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber(),
-                readAheadEntryReader.getCurrentSegmentSequenceNumber());
-        assertNull("next segment reader should not be initialized since it is a closed log segment",
-                readAheadEntryReader.getNextSegmentReader());
+        assertTrue(readAheadEntryReader.isInitialized(), "ReadAhead should be initialized with non-empty segment list");
+        assertNotNull(readAheadEntryReader.getCurrentSegmentReader(), "current segment reader should be initialized");
+        assertTrue(readAheadEntryReader.getCurrentSegmentReader().isReaderOpen()
+                        && readAheadEntryReader.getCurrentSegmentReader().isReaderStarted(),
+                "current segment reader should be open and started");
+        assertEquals(segments.get(expectedCurrentSegmentIdx),
+                readAheadEntryReader.getCurrentSegmentReader().getSegment(),
+                "current segment reader should read " + segments.get(expectedCurrentSegmentIdx));
+        assertEquals(segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber(),
+                readAheadEntryReader.getCurrentSegmentSequenceNumber(), "current segment sequence number should be "
+                + segments.get(expectedCurrentSegmentIdx).getLogSegmentSequenceNumber());
+        assertNull(readAheadEntryReader.getNextSegmentReader(),
+                "next segment reader should not be initialized since it is a closed log segment");
 
         readAheadEntryReader.onSegmentsUpdated(segments.subList(2, 3));
         ensureOrderSchedulerEmpty(streamName);

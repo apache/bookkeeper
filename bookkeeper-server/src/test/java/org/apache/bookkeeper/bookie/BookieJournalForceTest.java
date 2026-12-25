@@ -20,8 +20,8 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.nullable;
@@ -37,6 +37,8 @@ import static org.mockito.Mockito.when;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
@@ -50,31 +52,30 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.WriteCallback;
 import org.apache.bookkeeper.stats.Counter;
 import org.apache.bookkeeper.test.TestStatsProvider;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.invocation.InvocationOnMock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
 
 /**
  * Test the bookie journal.
  */
-@RunWith(MockitoJUnitRunner.class)
 @Slf4j
+@ExtendWith(MockitoExtension.class)
 public class BookieJournalForceTest {
 
     private static final ByteBuf DATA = Unpooled.wrappedBuffer(new byte[]{});
 
     private final CountDownLatch forceWriteQueued = new CountDownLatch(1);
 
-    @Rule
-    public TemporaryFolder tempDir = new TemporaryFolder();
+    @TempDir
+    public Path tempDir;
 
     @Test
     public void testAckAfterSync() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
@@ -107,8 +108,8 @@ public class BookieJournalForceTest {
             }, null);
 
             // Check the callback while the request is queued and the writer is still suspended.
-            assertTrue("Timed out waiting for a force write request to be queued",
-                    forceWriteQueued.await(20, TimeUnit.SECONDS));
+            assertTrue(forceWriteQueued.await(20, TimeUnit.SECONDS),
+                    "Timed out waiting for a force write request to be queued");
             assertEquals(1, latch.getCount());
             assertEquals(1, supportQueue.size());
 
@@ -136,7 +137,7 @@ public class BookieJournalForceTest {
 
     @Test
     public void testAckBeforeSync() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -189,7 +190,7 @@ public class BookieJournalForceTest {
 
     @Test
     public void testAckBeforeSyncWithJournalBufferedEntriesThreshold() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         final int journalBufferedEntriesThreshold = 10;
@@ -255,7 +256,7 @@ public class BookieJournalForceTest {
 
     @Test
     public void testInterleavedRequests() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -324,7 +325,7 @@ public class BookieJournalForceTest {
 
     @Test
     public void testForceLedger() throws Exception {
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
 
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -355,8 +356,8 @@ public class BookieJournalForceTest {
             }, null);
 
             // Check the callback while the request is queued and the writer is still suspended.
-            assertTrue("Timed out waiting for a force write request to be queued",
-                    forceWriteQueued.await(20, TimeUnit.SECONDS));
+            assertTrue(forceWriteQueued.await(20, TimeUnit.SECONDS),
+                    "Timed out waiting for a force write request to be queued");
             assertEquals(1, latch.getCount());
             assertEquals(1, supportQueue.size());
 
@@ -384,7 +385,7 @@ public class BookieJournalForceTest {
 
     @Test
     public void testFileChannelProvider() throws Exception {
-        File bookieFileDirectory = tempDir.newFile();
+        File bookieFileDirectory = Files.createTempFile(tempDir, "tmp", "").toFile();
         ServerConfiguration config = TestBKConfiguration.newServerConfiguration();
 
         DefaultFileChannel defaultFileChannel = spy(new DefaultFileChannel(bookieFileDirectory, config));
