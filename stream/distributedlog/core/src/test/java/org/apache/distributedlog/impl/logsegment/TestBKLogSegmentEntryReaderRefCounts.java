@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -44,8 +45,9 @@ import org.apache.distributedlog.injector.AsyncFailureInjector;
 import org.apache.distributedlog.util.Utils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests that {@link BKLogSegmentEntryReader} releases the reference it holds on
@@ -75,30 +77,37 @@ public class TestBKLogSegmentEntryReaderRefCounts {
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
     @Timeout(60)
-    public void testReleasesCacheEntryReferenceAfterSuccessfulRead() throws Exception {
-        // The buffer delivered for ledger entry 0. Its initial refCnt of 1 is the
-        // single reference the bookie client hands to the read path: the CacheEntry
-        // owns it until the entry is delivered to a read request.
-        final ByteBuf entryBuffer = Unpooled.buffer(64);
-        assertEquals(1, entryBuffer.refCnt());
-
-        LedgerEntry ledgerEntry = mock(LedgerEntry.class);
-        when(ledgerEntry.getEntryId()).thenReturn(0L);
-        when(ledgerEntry.getEntryBuffer()).thenReturn(entryBuffer);
+    public void testReleasesCacheEntryReferenceAfterSuccessfulRead(int numEntries) throws Exception {
+        // The buffers delivered for the first ledger entries. The initial refCnt of 1
+        // is the single reference the bookie client hands to the read path: the
+        // CacheEntry owns it until the entry is delivered to a read request.
+        final List<ByteBuf> entryBuffers = new ArrayList<>();
+        final List<LedgerEntry> ledgerEntries = new ArrayList<>();
+        for (int i = 0; i < numEntries; i++) {
+            ByteBuf entryBuffer = Unpooled.buffer(64);
+            assertEquals(1, entryBuffer.refCnt());
+            LedgerEntry ledgerEntry = mock(LedgerEntry.class);
+            when(ledgerEntry.getEntryId()).thenReturn((long) i);
+            when(ledgerEntry.getEntryBuffer()).thenReturn(entryBuffer);
+            entryBuffers.add(entryBuffer);
+            ledgerEntries.add(ledgerEntry);
+        }
 
         LedgerHandle lh = mock(LedgerHandle.class);
         when(lh.isClosed()).thenReturn(true);
         when(lh.getLastAddConfirmed()).thenReturn(5L);
-        // complete reads of entry 0 synchronously with ledgerEntry; leave any other
-        // read (e.g. the prefetch issued after entry 0 is consumed) outstanding
+        // complete reads of the first entries synchronously; leave any other read
+        // (e.g. the prefetch issued after the entries are consumed) outstanding
         doAnswer(invocation -> {
             long firstEntry = invocation.getArgument(0);
-            if (firstEntry == 0) {
+            if (firstEntry < numEntries) {
                 AsyncCallback.ReadCallback cb = invocation.getArgument(2);
                 cb.readComplete(BKException.Code.OK, lh,
-                        Collections.enumeration(Collections.singletonList(ledgerEntry)),
+                        Collections.enumeration(
+                                Collections.singletonList(ledgerEntries.get((int) firstEntry))),
                         invocation.getArgument(3));
             }
             return null;
@@ -120,33 +129,41 @@ public class TestBKLogSegmentEntryReaderRefCounts {
         when(metadata.getZNodeName()).thenReturn("/ledgers/0000000000000001/segment_0000000001");
 
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
-        conf.setNumPrefetchEntriesPerLogSegment(1);
-        conf.setMaxPrefetchEntriesPerLogSegment(1);
+        conf.setNumPrefetchEntriesPerLogSegment(numEntries);
+        conf.setMaxPrefetchEntriesPerLogSegment(numEntries);
 
         BKLogSegmentEntryReader reader = new BKLogSegmentEntryReader(
                 metadata, lh, 0L, mock(BookKeeper.class), scheduler, conf,
                 NullStatsLogger.INSTANCE, AsyncFailureInjector.NULL);
         try {
             reader.start();
-            List<Entry.Reader> readers = Utils.ioResult(reader.readNext(1), 30, TimeUnit.SECONDS);
-            assertEquals(1, readers.size());
+            List<Entry.Reader> readers =
+                    Utils.ioResult(reader.readNext(numEntries), 30, TimeUnit.SECONDS);
+            assertEquals(numEntries, readers.size());
 
-            // After the read, the delivered buffer must only be referenced by the
+            // After the read, each delivered buffer must only be referenced by the
             // Entry.Reader returned to the caller (the slice taken by
             // Entry.Builder#setEntry). The read-ahead cache must have released the
             // reference it held on the buffer.
-            assertEquals(1, entryBuffer.refCnt(),
-                    "the read-ahead cache must release its reference on the delivered "
-                            + "entry buffer once the entry is handed to the read request");
+            for (int i = 0; i < numEntries; i++) {
+                assertEquals(1, entryBuffers.get(i).refCnt(),
+                        "the read-ahead cache must release its reference on the buffer of entry "
+                                + i + " once the entry is handed to the read request");
+            }
 
-            // Releasing the entry reader releases the last reference.
-            readers.get(0).release();
-            assertEquals(0, entryBuffer.refCnt(),
-                    "the entry buffer must be fully released once the entry reader is released");
+            // Releasing an entry reader releases the last reference on its buffer.
+            for (int i = 0; i < numEntries; i++) {
+                readers.get(i).release();
+                assertEquals(0, entryBuffers.get(i).refCnt(),
+                        "the buffer of entry " + i
+                                + " must be fully released once its entry reader is released");
+            }
         } finally {
             Utils.closeQuietly(reader);
-            while (entryBuffer.refCnt() > 0) {
-                entryBuffer.release();
+            for (ByteBuf entryBuffer : entryBuffers) {
+                while (entryBuffer.refCnt() > 0) {
+                    entryBuffer.release();
+                }
             }
         }
     }
