@@ -24,12 +24,15 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static org.apache.bookkeeper.common.util.ExceptionMessageHelper.exMsg;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import io.github.merlimat.slog.Logger;
 import io.netty.buffer.ByteBuf;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import org.apache.bookkeeper.common.util.nativeio.NativeIO;
@@ -223,11 +226,28 @@ class DirectWriter implements LogWriter {
 
     @Override
     public void close() throws IOException {
-        synchronized (bufferLock) {
-            if (nativeBuffer != null && nativeBuffer.position() > 0) {
-                flush();
+        try {
+            synchronized (bufferLock) {
+                if (nativeBuffer != null && nativeBuffer.position() > 0) {
+                    flush();
+                }
             }
+        } catch (Throwable t) {
+            // release the file descriptor and the buffer even though the flush failed,
+            // and report the flush failure
+            try {
+                closeFileAndReleaseBuffer();
+            } catch (Throwable closeFailure) {
+                t.addSuppressed(closeFailure);
+            }
+            throw t;
         }
+        closeFileAndReleaseBuffer();
+    }
+
+    private void closeFileAndReleaseBuffer() throws IOException {
+        // a failed flush can leave writes pending, and they must not run on a closed file descriptor
+        drainOutstandingWrites();
 
         try {
             int ret = nativeIO.close(fd);
@@ -238,8 +258,10 @@ class DirectWriter implements LogWriter {
                                   .kv("errno", ne.getErrno()).toString());
         } finally {
             synchronized (bufferLock) {
-                bufferPool.release(nativeBuffer);
-                nativeBuffer = null;
+                if (nativeBuffer != null) {
+                    bufferPool.release(nativeBuffer);
+                    nativeBuffer = null;
+                }
             }
         }
     }
@@ -269,6 +291,24 @@ class DirectWriter implements LogWriter {
                 waitForFuture(f);
                 iter.remove();
             }
+        }
+    }
+
+    /**
+     * Wait until all outstanding writes are finished, and ignore their results. Unlike
+     * {@link #waitForOutstandingWrites()}, this does not stop at the first write that failed or
+     * when the calling thread is interrupted. Write failures are reported by {@link #flush()}.
+     */
+    private void drainOutstandingWrites() {
+        synchronized (outstandingWrites) {
+            for (Future<?> f : outstandingWrites) {
+                try {
+                    Uninterruptibles.getUninterruptibly(f);
+                } catch (ExecutionException | CancellationException e) {
+                    // the write is finished, which is all that matters here
+                }
+            }
+            outstandingWrites.clear();
         }
     }
 
