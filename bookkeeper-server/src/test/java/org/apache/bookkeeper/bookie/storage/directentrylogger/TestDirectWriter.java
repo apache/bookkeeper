@@ -352,7 +352,9 @@ public class TestDirectWriter {
             assertThat(writer.position(), equalTo(0L));
 
             // the caller adds the entry again and the writer keeps working
+            bb.readerIndex(0);
             writer.writeDelimited(bb);
+            assertThat(writer.position(), equalTo((long) Integer.BYTES + Buffer.ALIGNMENT / 2));
             writer.flush();
             assertThat(writer.position(), equalTo((long) Buffer.ALIGNMENT));
             writer.close();
