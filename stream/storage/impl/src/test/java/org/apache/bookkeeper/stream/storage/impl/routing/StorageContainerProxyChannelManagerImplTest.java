@@ -24,10 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.grpc.Channel;
 import io.grpc.stub.StreamObserver;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.clients.grpc.GrpcClientTestBase;
+import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.stream.proto.storage.GetStorageContainerEndpointRequest;
 import org.apache.bookkeeper.stream.proto.storage.GetStorageContainerEndpointResponse;
 import org.apache.bookkeeper.stream.proto.storage.OneStorageContainerEndpointRequest;
@@ -35,12 +37,15 @@ import org.apache.bookkeeper.stream.proto.storage.OneStorageContainerEndpointRes
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerEndpoint;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerServiceGrpc.StorageContainerServiceImplBase;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 
 /**
  * Unit testing {@link StorageContainerProxyChannelManagerImpl}.
  */
 public class StorageContainerProxyChannelManagerImplTest extends GrpcClientTestBase {
+
+    private static final long RPC_TIMEOUT_SECONDS = 10;
 
     private final long scId = 1234L;
     private StorageContainerProxyChannelManagerImpl proxyChannelManager;
@@ -83,10 +88,15 @@ public class StorageContainerProxyChannelManagerImplTest extends GrpcClientTestB
         assertNull(channel);
 
         // complete the location service request
-        responseSupplier.complete(getResponse(receivedRequest.get()));
-        while ((channel = proxyChannelManager.getStorageContainerChannel(scId)) == null) {
-            TimeUnit.MILLISECONDS.sleep(100);
-        }
+        GetStorageContainerEndpointRequest request = FutureUtils.result(
+            receivedRequest, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        responseSupplier.complete(getResponse(request));
+
+        Awaitility.await()
+            .atMost(Duration.ofSeconds(RPC_TIMEOUT_SECONDS))
+            .pollInterval(Duration.ofMillis(100))
+            .until(() -> proxyChannelManager.getStorageContainerChannel(scId) != null);
+        channel = proxyChannelManager.getStorageContainerChannel(scId);
         assertNotNull(channel);
     }
 

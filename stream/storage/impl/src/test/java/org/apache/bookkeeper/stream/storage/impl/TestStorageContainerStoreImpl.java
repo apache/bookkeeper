@@ -51,6 +51,8 @@ import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import lombok.CustomLog;
 import org.apache.bookkeeper.clients.impl.container.StorageContainerClientInterceptor;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
@@ -105,6 +107,8 @@ import org.junit.jupiter.api.Test;
  */
 @CustomLog
 public class TestStorageContainerStoreImpl {
+
+    private static final long RPC_TIMEOUT_SECONDS = 10;
 
     private static final StreamProperties streamProps = createStreamProps();
 
@@ -287,9 +291,9 @@ public class TestStorageContainerStoreImpl {
 
     private <T> void verifyNotFoundException(CompletableFuture<T> future,
                                              Status status)
-        throws InterruptedException {
+        throws InterruptedException, TimeoutException {
         try {
-            future.get();
+            future.get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (ExecutionException ee) {
             assertTrue(ee.getCause() instanceof StatusRuntimeException);
             StatusRuntimeException sre = (StatusRuntimeException) ee.getCause();
@@ -345,7 +349,7 @@ public class TestStorageContainerStoreImpl {
 
         CompletableFuture<CreateNamespaceResponse> createRespFuture =
             fromListenableFuture(futureCall(RootRangeServiceGrpc.getCreateNamespaceMethod(), request));
-        assertEquals(createResp, createRespFuture.get());
+        assertEquals(createResp, FutureUtils.result(createRespFuture, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
         verify(mockRangeStoreService, times(1)).createNamespace(request);
     }
 
@@ -363,7 +367,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<DeleteNamespaceResponse> deleteRespFuture =
             fromListenableFuture(futureCall(RootRangeServiceGrpc.getDeleteNamespaceMethod(), request));
         verify(mockRangeStoreService, times(1)).deleteNamespace(request);
-        assertEquals(deleteResp, deleteRespFuture.get());
+        assertEquals(deleteResp, FutureUtils.result(deleteRespFuture, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     @Test
@@ -380,7 +384,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<GetNamespaceResponse> getRespFuture =
             fromListenableFuture(futureCall(RootRangeServiceGrpc.getGetNamespaceMethod(), request));
         verify(mockRangeStoreService, times(1)).getNamespace(request);
-        assertEquals(getResp, getRespFuture.get());
+        assertEquals(getResp, FutureUtils.result(getRespFuture, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     //
@@ -435,7 +439,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<CreateStreamResponse> createRespFuture =
             fromListenableFuture(futureCall(RootRangeServiceGrpc.getCreateStreamMethod(), createReq));
         verify(mockRangeStoreService, times(1)).createStream(createReq);
-        assertEquals(createResp, createRespFuture.get());
+        assertEquals(createResp, FutureUtils.result(createRespFuture, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     @Test
@@ -452,7 +456,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<DeleteStreamResponse> deleteRespFuture =
             fromListenableFuture(futureCall(RootRangeServiceGrpc.getDeleteStreamMethod(), deleteReq));
         verify(mockRangeStoreService, times(1)).deleteStream(deleteReq);
-        assertEquals(deleteResp, deleteRespFuture.get());
+        assertEquals(deleteResp, FutureUtils.result(deleteRespFuture, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     @Test
@@ -469,7 +473,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<GetStreamResponse> getRespFuture =
             fromListenableFuture(futureCall(RootRangeServiceGrpc.getGetStreamMethod(), getReq));
         verify(mockRangeStoreService, times(1)).getStream(getReq);
-        assertEquals(getResp, getRespFuture.get());
+        assertEquals(getResp, FutureUtils.result(getRespFuture, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     @Test
@@ -493,7 +497,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<GetActiveRangesResponse> future = fromListenableFuture(
             futureCall(MetaRangeServiceGrpc.getGetActiveRangesMethod(), request));
         verify(mockRangeStoreService, times(1)).getActiveRanges(request);
-        assertEquals(resp, future.get());
+        assertEquals(resp, FutureUtils.result(future, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
 
@@ -539,7 +543,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<RangeResponse> future = fromListenableFuture(
             futureCall(TableServiceGrpc.getRangeMethod(), request));
         verify(mockRangeStoreService, times(1)).range(eq(request));
-        assertEquals(response, future.get());
+        assertEquals(response, FutureUtils.result(future, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     @Test
@@ -553,7 +557,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<DeleteRangeResponse> future = fromListenableFuture(
             futureCall(TableServiceGrpc.getDeleteMethod(), request));
         verify(mockRangeStoreService, times(1)).delete(eq(request));
-        assertEquals(response, future.get());
+        assertEquals(response, FutureUtils.result(future, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
     @Test
@@ -567,7 +571,7 @@ public class TestStorageContainerStoreImpl {
         CompletableFuture<PutResponse> future = fromListenableFuture(
             futureCall(TableServiceGrpc.getPutMethod(), request));
         verify(mockRangeStoreService, times(1)).put(eq(request));
-        assertEquals(response, future.get());
+        assertEquals(response, FutureUtils.result(future, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS));
     }
 
 }
