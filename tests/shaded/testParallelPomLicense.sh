@@ -21,8 +21,9 @@
 
 # Run ./tests/shaded/testParallelPomLicense.sh from the root of a clean checkout.
 # CI exercises the same goal during packaging. This standalone test repeats it
-# because the race depends on timing. With plugin 1.6, the two server modules
-# failed in 2 of 20 attempts in one run. A full run can also pass by chance.
+# because the race depends on timing. With plugin 1.6, the four modules failed
+# in 11 of 20 attempts in one run. The rate varies between runs, and a full run
+# can also pass by chance.
 
 set -eu
 
