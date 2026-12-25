@@ -21,7 +21,6 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
-import io.netty.util.ReferenceCountUtil;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -134,8 +133,8 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
         }
 
         synchronized LedgerEntry getEntry() {
-            // retain reference for the caller
-            this.entry.getEntryBuffer().retain();
+            // The caller takes its own reference on the entry buffer (see Entry.Builder#setEntry).
+            // This cache entry keeps the reference it holds until release() is called.
             return this.entry;
         }
 
@@ -790,15 +789,18 @@ public class BKLogSegmentEntryReader implements Runnable, LogSegmentEntryReader,
                         return;
                     }
                     try {
-                        // the reference is retained on `entry.getEntry()`.
-                        // Entry.Reader is responsible for releasing it.
+                        // the Entry.Reader holds its own reference on the entry buffer,
+                        // and is responsible for releasing it.
                         nextRequest.addEntry(processReadEntry(entry.getEntry()));
                     } catch (IOException e) {
                         completeExceptionally(e, false);
                         return;
                     }
                 } finally {
-                    ReferenceCountUtil.release(removedEntry);
+                    // release the reference held by the cache entry on the delivered buffer
+                    if (null != removedEntry) {
+                        removedEntry.release();
+                    }
                 }
             } else if (skipBrokenEntries && BKException.Code.DigestMatchException == entry.getRc()) {
                 // skip this entry and move forward
