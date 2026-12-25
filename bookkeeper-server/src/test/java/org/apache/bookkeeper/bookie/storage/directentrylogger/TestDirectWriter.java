@@ -363,11 +363,12 @@ public class TestDirectWriter {
     @Test
     public void testCloseWhenFlushFailsWithoutActiveBuffer() throws Exception {
         PendingWriteNativeIO io = new PendingWriteNativeIO(1);
-        io.startWrites.countDown();
         try (BufferPool buffers = new BufferPool(io, ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 2)) {
             LogWriter writer = new DirectWriter(5678, "unused-file", 1 << 24, writeExecutor,
                     buffers, io, LOG);
             writer.writeAt(0, filledByteBuf(Buffer.ALIGNMENT));
+            // let the write fail only now, because writeAt reports a write that has already failed
+            io.startWrites.countDown();
             // wait until the write has failed
             writeExecutor.submit(() -> { }).get();
             writer.writeDelimited(filledByteBuf(Buffer.ALIGNMENT / 2));
