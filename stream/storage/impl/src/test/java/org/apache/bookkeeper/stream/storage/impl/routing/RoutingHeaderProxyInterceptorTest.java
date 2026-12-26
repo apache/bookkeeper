@@ -35,6 +35,7 @@ import io.grpc.MethodDescriptor;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.stub.StreamObserver;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.CustomLog;
 import org.apache.bookkeeper.clients.grpc.GrpcClientTestBase;
@@ -60,6 +61,8 @@ import org.junit.jupiter.api.Test;
  */
 @CustomLog
 public class RoutingHeaderProxyInterceptorTest extends GrpcClientTestBase {
+
+    private static final long RPC_TIMEOUT_SECONDS = 10;
 
     private final long streamId = 1234L;
     private final long rangeId = 2345L;
@@ -211,7 +214,8 @@ public class RoutingHeaderProxyInterceptorTest extends GrpcClientTestBase {
         PutRequest expectedRequest = new PutRequest();
         expectedRequest.copyFrom(request);
         expectedRequest.setHeader().copyFrom(newRoutingHeader(streamId, rangeId, routingKey));
-        PutResponse response = this.channel.getTableService().put(request).get();
+        PutResponse response = this.channel.getTableService()
+            .put(request).get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
         assertEquals(expectedRequest, receivedRequest.get());
         assertEquals(expectedRequest.getHeader(), response.getHeader().getRoutingHeader());
@@ -225,7 +229,7 @@ public class RoutingHeaderProxyInterceptorTest extends GrpcClientTestBase {
         expectedRequest.copyFrom(request);
         expectedRequest.setHeader().copyFrom(newRoutingHeader(streamId, rangeId, routingKey));
         RangeResponse response = this.channel.getTableService()
-            .range(request).get();
+            .range(request).get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
         assertEquals(expectedRequest, receivedRequest.get());
         assertEquals(expectedRequest.getHeader(), response.getHeader().getRoutingHeader());
@@ -239,7 +243,7 @@ public class RoutingHeaderProxyInterceptorTest extends GrpcClientTestBase {
         expectedRequest.copyFrom(request);
         expectedRequest.setHeader().copyFrom(newRoutingHeader(streamId, rangeId, routingKey));
         DeleteRangeResponse response = this.channel.getTableService()
-            .delete(request).get();
+            .delete(request).get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
         assertEquals(expectedRequest, receivedRequest.get());
         assertEquals(expectedRequest.getHeader(), response.getHeader().getRoutingHeader());
@@ -253,7 +257,7 @@ public class RoutingHeaderProxyInterceptorTest extends GrpcClientTestBase {
         expectedRequest.copyFrom(request);
         expectedRequest.setHeader().copyFrom(newRoutingHeader(streamId, rangeId, routingKey));
         IncrementResponse response = this.channel.getTableService()
-            .increment(request).get();
+            .increment(request).get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
         assertEquals(expectedRequest, receivedRequest.get());
         assertEquals(expectedRequest.getHeader(), response.getHeader().getRoutingHeader());
@@ -265,7 +269,8 @@ public class RoutingHeaderProxyInterceptorTest extends GrpcClientTestBase {
         TxnRequest expectedRequest = new TxnRequest();
         expectedRequest.copyFrom(request);
         expectedRequest.setHeader().copyFrom(newRoutingHeader(streamId, rangeId, routingKey));
-        TxnResponse response = this.channel.getTableService().txn(request).get();
+        TxnResponse response = this.channel.getTableService()
+            .txn(request).get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
         assertEquals(expectedRequest, receivedRequest.get());
         assertEquals(expectedRequest.getHeader(), response.getHeader().getRoutingHeader());

@@ -31,9 +31,11 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.apache.bookkeeper.clients.grpc.GrpcClientTestBase;
 import org.apache.bookkeeper.clients.impl.internal.ProtocolInternalUtils;
 import org.apache.bookkeeper.clients.impl.routing.RangeRouter;
+import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.common.router.BytesHashRouter;
 import org.apache.bookkeeper.stream.proto.RangeProperties;
 import org.apache.bookkeeper.stream.proto.StreamConfiguration;
@@ -56,6 +58,7 @@ import org.junit.jupiter.api.Test;
  */
 public class RangeRoutingTableImplTest extends GrpcClientTestBase {
 
+    private static final long RPC_TIMEOUT_SECONDS = 10;
     private final long scId = 1234L;
     private final long streamId = 123456L;
     private GetActiveRangesResponse getActiveRangesResponse;
@@ -143,10 +146,9 @@ public class RangeRoutingTableImplTest extends GrpcClientTestBase {
         // complete the response supplier, so the fetch request can complete to update the cache
         responseSupplier.complete(getActiveRangesResponse);
 
-        // wait until the stuff is cached.
-        while (null == routingTable.getRangeRouter(streamId)) {
-            TimeUnit.MILLISECONDS.sleep(100);
-        }
+        // wait for the outstanding fetch to complete; the cache is populated before this future
+        // resolves, so a failed fetch surfaces its actual cause here instead of hanging forever.
+        await(outstandingFetchFuture, "getActiveRanges");
 
         // if the router is created, it should return the cached router
         rangeProps = routingTable.getRange(streamId, keyBytes);
@@ -170,10 +172,14 @@ public class RangeRoutingTableImplTest extends GrpcClientTestBase {
         // complete the response supplier, so the fetch request can complete to update the cache
         responseSupplier.completeExceptionally(new Exception("fetch failed"));
 
-        // wait until the fetch is done.
+        // wait until the fetch is done. A TimeoutException from await() means the fetch never
+        // completed at all (e.g. a regression broke error propagation) - let it propagate and
+        // fail the test loudly rather than mistaking it for the expected completed failure.
         try {
-            outstandingFetchFuture.get();
+            await(outstandingFetchFuture, "getActiveRanges");
             fail("Fetch request should fail");
+        } catch (TimeoutException e) {
+            throw e;
         } catch (Exception e) {
             // expected
         }
@@ -181,6 +187,14 @@ public class RangeRoutingTableImplTest extends GrpcClientTestBase {
         // once the fetch is done, nothing should be cached and the outstanding fetch request should be removed
         assertNull(routingTable.getRangeRouter(streamId));
         assertNull(routingTable.getOutstandingFetchRequest(streamId));
+    }
+
+    private static <T> T await(CompletableFuture<T> future, String rpcName) throws Exception {
+        try {
+            return FutureUtils.result(future, RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            throw new TimeoutException("Timed out waiting for " + rpcName + " to complete");
+        }
     }
 
 }
