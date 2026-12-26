@@ -494,6 +494,32 @@ public class TestDirectReader {
         }
     }
 
+    @Test
+    public void testReadEntrySmallerThan16BytesIsRejected() throws Exception {
+        File ledgerDir = tmpDirs.createNew("shortEntry", "logs");
+
+        int entrySize = 10; // too small to hold an 8-byte ledgerId + 8-byte entryId
+        int offset;
+        try (BufferPool buffers = new BufferPool(new NativeIOImpl(), ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 8);
+             LogWriter writer = new DirectWriter(1234, logFilename(ledgerDir, 1234),
+                                                 1 << 20, MoreExecutors.newDirectExecutorService(),
+                                                 buffers, new NativeIOImpl(), Logger.get(TestDirectReader.class))) {
+            ByteBuf bb = Unpooled.buffer(entrySize);
+            TestBuffer.fillByteBuf(bb, 0xbadbad);
+            offset = writer.writeDelimited(bb);
+            writer.flush();
+        }
+
+        Assertions.assertThrows(IOException.class, () -> {
+            try (LogReader reader = new DirectReader(1234, logFilename(ledgerDir, 1234),
+                                                     ByteBufAllocator.DEFAULT,
+                                                     new NativeIOImpl(), Buffer.ALIGNMENT,
+                                                     1 << 20, opLogger)) {
+                reader.readEntryAt(offset);
+            }
+        });
+    }
+
     private static void writeFileWithPattern(File directory, int logId,
                                              int pattern, int blockIncrement, int fileSize) throws Exception {
         try (BufferPool buffers = new BufferPool(new NativeIOImpl(), ByteBufAllocator.DEFAULT, Buffer.ALIGNMENT, 8);

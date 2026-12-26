@@ -34,6 +34,9 @@ import org.apache.bookkeeper.common.util.nativeio.NativeIOException;
 import org.apache.bookkeeper.stats.OpStatsLogger;
 
 class DirectReader implements LogReader {
+    // every entry starts with an 8-byte ledgerId and 8-byte entryId
+    private static final int minSaneEntrySize = Long.BYTES * 2;
+
     private final ByteBufAllocator allocator;
     private final NativeIO nativeIO;
     private final Buffer nativeBuffer;
@@ -181,7 +184,7 @@ class DirectReader implements LogReader {
             clearCache();
             entrySize = readIntAt(sizeOffset);
         }
-        if (entrySize > maxSaneEntrySize || entrySize <= 0) {
+        if (entrySize > maxSaneEntrySize || entrySize < minSaneEntrySize) {
             throw new IOException(exMsg("Invalid entry size")
                                   .kv("file", filename)
                                   .kv("offset", offset)
