@@ -30,6 +30,7 @@ import com.google.common.util.concurrent.Futures;
 import io.netty.buffer.ByteBuf;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
@@ -277,7 +278,7 @@ class BKLogSegmentWriter implements LogSegmentWriter, AddCallback, Runnable, Siz
             streamWriteLimiter = PermitLimiter.NULL_PERMIT_LIMITER;
         } else {
             Feature disableWriteLimitFeature = featureProvider.getFeature(
-                CoreFeatureKeys.DISABLE_WRITE_LIMIT.name().toLowerCase());
+                CoreFeatureKeys.DISABLE_WRITE_LIMIT.name().toLowerCase(Locale.ROOT));
             streamWriteLimiter = new SimplePermitLimiter(
                 conf.getOutstandingWriteLimitDarkmode(),
                 conf.getPerWriterOutstandingWriteLimit(),

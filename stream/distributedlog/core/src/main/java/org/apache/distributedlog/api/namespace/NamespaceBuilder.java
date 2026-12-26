@@ -21,6 +21,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.Locale;
 import lombok.CustomLog;
 import org.apache.bookkeeper.common.annotation.InterfaceAudience.Public;
 import org.apache.bookkeeper.common.annotation.InterfaceStability.Stable;
@@ -252,7 +253,7 @@ public class NamespaceBuilder {
             writeLimiter = PermitLimiter.NULL_PERMIT_LIMITER;
         } else {
             Feature disableWriteLimitFeature = featureProvider.getFeature(
-                CoreFeatureKeys.DISABLE_WRITE_LIMIT.name().toLowerCase());
+                CoreFeatureKeys.DISABLE_WRITE_LIMIT.name().toLowerCase(Locale.ROOT));
             writeLimiter = new SimplePermitLimiter(
                 _conf.getOutstandingWriteLimitDarkmode(),
                 _conf.getGlobalOutstandingWriteLimit(),
