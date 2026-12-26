@@ -33,7 +33,9 @@ import com.google.common.util.concurrent.MoreExecutors;
 import io.github.merlimat.slog.Logger;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
+import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -210,6 +212,47 @@ public class TestDirectEntryLogger {
             elog.close();
         }
         assertThat(outstandingReaders.get(), equalTo(0));
+    }
+
+    @Test
+    public void testReadEntryReleasesBufferWhenReaderReturnsShortEntry() throws Exception {
+        File ledgerDir = tmpDirs.createNew("shortEntryBufferLeak", "ledgers");
+        File curDir = new File(ledgerDir, "current");
+        curDir.mkdirs();
+
+        // a buffer too small to hold the 16-byte ledgerId+entryId header DirectReader can no
+        // longer produce after the fix in readEntryAt, so a fake LogReader is used to hand one
+        // to internalReadEntry directly and exercise its release-on-any-exception catch block.
+        ByteBuf shortEntry = Unpooled.buffer(10).writeZero(10);
+
+        try (EntryLogger elog = new DirectEntryLogger(
+                     curDir, new MockEntryLogIds(),
+                     new NativeIOImpl(),
+                     ByteBufAllocator.DEFAULT,
+                     MoreExecutors.newDirectExecutorService(),
+                     MoreExecutors.newDirectExecutorService(),
+                     9000, // max file size (header + size of one entry)
+                     10 * 1024 * 1024, // max sane entry size
+                     1024 * 1024, // total write buffer size
+                     1024 * 1024, // total read buffer size
+                     64 * 1024, // read buffer size
+                     1, // numReadThreads
+                     300, // max fd cache time in seconds
+                     log, NullStatsLogger.INSTANCE) {
+                @Override
+                LogReader newDirectReader(int logId) throws IOException {
+                    return new ShortEntryLogReader(super.newDirectReader(logId), shortEntry);
+                }
+            }) {
+            ByteBuf e1 = makeEntry(ledgerId1, 1L, 100);
+            long loc1 = elog.addEntry(ledgerId1, e1.slice());
+            elog.flush();
+
+            Assertions.assertThrows(IndexOutOfBoundsException.class,
+                    () -> elog.readEntry(ledgerId1, 1L, loc1));
+
+            assertThat(shortEntry.refCnt(), equalTo(0));
+        }
     }
 
     @Test
@@ -515,6 +558,67 @@ public class TestDirectEntryLogger {
             long loc3 = elog.addEntry(ledgerId1, e3.slice());
             int logId3 = logIdFromLocation(loc3);
             assertThat(logId3, equalTo(3));
+        }
+    }
+
+    /**
+     * A LogReader that delegates everything to a real reader except readEntryAt, which
+     * returns a caller-supplied buffer unconditionally. Used to simulate a LogReader that
+     * hands back an entry shorter than the ledgerId+entryId header, a case DirectReader can
+     * no longer produce once an entry size is validated in readEntryAt.
+     */
+    private static class ShortEntryLogReader implements LogReader {
+        private final LogReader delegate;
+        private final ByteBuf shortEntry;
+
+        ShortEntryLogReader(LogReader delegate, ByteBuf shortEntry) {
+            this.delegate = delegate;
+            this.shortEntry = shortEntry;
+        }
+
+        @Override
+        public int logId() {
+            return delegate.logId();
+        }
+
+        @Override
+        public long maxOffset() {
+            return delegate.maxOffset();
+        }
+
+        @Override
+        public ByteBuf readBufferAt(long offset, int size) throws IOException, EOFException {
+            return delegate.readBufferAt(offset, size);
+        }
+
+        @Override
+        public void readIntoBufferAt(ByteBuf buffer, long offset, int size) throws IOException, EOFException {
+            delegate.readIntoBufferAt(buffer, offset, size);
+        }
+
+        @Override
+        public int readIntAt(long offset) throws IOException, EOFException {
+            return delegate.readIntAt(offset);
+        }
+
+        @Override
+        public long readLongAt(long offset) throws IOException, EOFException {
+            return delegate.readLongAt(offset);
+        }
+
+        @Override
+        public ByteBuf readEntryAt(int offset) throws IOException, EOFException {
+            return shortEntry;
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
+        }
+
+        @Override
+        public boolean isClosed() {
+            return delegate.isClosed();
         }
     }
 }
