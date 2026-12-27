@@ -20,6 +20,8 @@
  */
 package org.apache.bookkeeper.bookie.storage.directentrylogger;
 
+import static org.apache.bookkeeper.common.util.ExceptionMessageHelper.exMsg;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.util.ReferenceCountUtil;
@@ -37,7 +39,19 @@ class LogReaderScan {
                 int initOffset = offset;
                 int entrySize = reader.readIntAt(offset);
                 if (entrySize < 0) { // padding, skip it
-                    offset = Buffer.nextAlignment(offset);
+                    int nextOffset = Buffer.nextAlignment(offset);
+                    if (nextOffset == offset) {
+                        // Padding never starts on an alignment boundary, so a negative size
+                        // at an aligned offset means the log is damaged. Skipping to the next
+                        // alignment would be a no-op, so fail rather than scanning the same
+                        // offset forever.
+                        throw new IOException(exMsg("Corrupted entry log, negative entry size at aligned offset")
+                                              .kv("logId", reader.logId())
+                                              .kv("offset", offset)
+                                              .kv("entrySize", entrySize)
+                                              .toString());
+                    }
+                    offset = nextOffset;
                     continue;
                 } else if (entrySize == 0) { // preallocated space, we're done
                     break;
