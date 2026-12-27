@@ -18,18 +18,19 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.EOFException;
 import java.io.IOException;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link LogRecord.Reader} on an entry that ends in a truncated record header.
@@ -74,7 +75,8 @@ public class TestLogRecordReaderTruncatedHeader {
         return new LogRecord.Reader(new TestRecordStream(), entry, 1L);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOpWithTruncatedRecordHeader() throws Exception {
         // every fragment shorter than a record header, so that each of the reads of the header is covered:
         // flags (1-7 bytes), transaction id (8-15 bytes) and payload length (16-19 bytes)
@@ -93,7 +95,8 @@ public class TestLogRecordReaderTruncatedHeader {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToWithTruncatedRecordHeader() throws Exception {
         for (int fragmentLen = 1; fragmentLen < RECORD_HEADER_LEN; fragmentLen++) {
             LogRecord.Reader reader = newReader(newEntryWithTruncatedHeader(fragmentLen));
@@ -107,21 +110,24 @@ public class TestLogRecordReaderTruncatedHeader {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOpAtEndOfEntry() throws Exception {
         LogRecord.Reader reader = newReader(newEntryWithTruncatedHeader(0));
         assertNotNull(reader.readOp());
         assertNull(reader.readOp());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToAtEndOfEntry() throws Exception {
         LogRecord.Reader reader = newReader(newEntryWithTruncatedHeader(0));
         // the end of the entry is reached without finding the transaction id
         assertFalse(reader.skipTo(100L, false));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToCompleteRecord() throws Exception {
         // the complete second record is found, the skipped one before it is not affected by the header checks
         ByteBuf entry = Unpooled.buffer();
