@@ -77,6 +77,10 @@ public class LogRecordSet {
         checkArgument(record.isRecordSet(),
                 "record is not a recordset");
         ByteBuf buffer = record.getPayloadBuf();
+        if (buffer.readableBytes() < COUNT_OFFSET + Integer.BYTES) {
+            throw new IOException("Record set is corrupt: header is truncated, length = "
+                    + buffer.readableBytes());
+        }
         int metadata = buffer.getInt(METADATA_OFFSET);
         int version = (metadata & METADATA_VERSION_MASK);
         if (version != VERSION) {

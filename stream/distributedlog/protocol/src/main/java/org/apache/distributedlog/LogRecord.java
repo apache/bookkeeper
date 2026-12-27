@@ -382,6 +382,10 @@ public class LogRecord {
         if (length < 0) {
             throw new EOFException("Log Record is corrupt: Negative length " + length);
         }
+        if (length > in.readableBytes()) {
+            throw new IOException("Log Record is corrupt: length " + length
+                    + " exceeds the remaining bytes " + in.readableBytes());
+        }
         if (copyData) {
             setPayloadBuf(in.slice(in.readerIndex(), length), true);
         } else {
@@ -623,6 +627,10 @@ public class LogRecord {
                             // BK and BK client has logic to detect torn writes (through checksum)
                             log.info().attr("txId", currTxId).log("Encountered Record with negative length");
                             break;
+                        }
+                        if (length > in.readableBytes()) {
+                            throw new IOException("Log Record is corrupt: length " + length
+                                    + " exceeds the remaining bytes " + in.readableBytes());
                         }
                         // skip single record
                         in.skipBytes(length);
