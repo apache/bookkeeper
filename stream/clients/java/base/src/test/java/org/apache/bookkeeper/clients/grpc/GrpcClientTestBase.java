@@ -23,6 +23,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.stub.StreamObserver;
 import io.grpc.util.MutableHandlerRegistry;
+import java.lang.reflect.Method;
 import java.util.Optional;
 import org.apache.bookkeeper.clients.config.StorageClientSettings;
 import org.apache.bookkeeper.clients.impl.channel.StorageServerChannel;
@@ -37,8 +38,9 @@ import org.apache.bookkeeper.stream.proto.storage.OneStorageContainerEndpointRes
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerEndpoint;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerServiceGrpc.StorageContainerServiceImplBase;
-import org.junit.After;
-import org.junit.Before;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Test Base for Grpc related tests.
@@ -49,6 +51,7 @@ public abstract class GrpcClientTestBase {
         .setHostname("127.0.0.1")
         .setPort(4181);
 
+    protected String testName;
     protected String serverName;
     protected final MutableHandlerRegistry serviceRegistry = new MutableHandlerRegistry();
     protected Server fakeServer;
@@ -58,8 +61,9 @@ public abstract class GrpcClientTestBase {
     protected final ClientResources resources = ClientResources.create();
     protected StorageServerClientManagerImpl serverManager;
 
-    @Before
-    public void setUp() throws Exception {
+    @BeforeEach
+    public void setUp(TestInfo testInfo) throws Exception {
+        testName = testInfo.getTestMethod().map(Method::getName).orElse(testInfo.getDisplayName());
         serverName = "fake-server:4181";
         fakeServer = InProcessServerBuilder
             .forName(serverName)
@@ -105,7 +109,7 @@ public abstract class GrpcClientTestBase {
 
     protected abstract void doSetup() throws Exception;
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         doTeardown();
         if (null != serverManager) {

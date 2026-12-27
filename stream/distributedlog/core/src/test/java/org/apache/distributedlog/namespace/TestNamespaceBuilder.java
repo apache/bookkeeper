@@ -18,7 +18,8 @@
 package org.apache.distributedlog.namespace;
 
 import static org.apache.distributedlog.LocalDLMEmulator.DLOG_NAMESPACE;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import org.apache.distributedlog.BKDistributedLogNamespace;
@@ -26,98 +27,109 @@ import org.apache.distributedlog.DistributedLogConfiguration;
 import org.apache.distributedlog.TestDistributedLogBase;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.api.namespace.NamespaceBuilder;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Namespace Builder.
  */
 public class TestNamespaceBuilder extends TestDistributedLogBase {
 
-    @Test(timeout = 60000, expected = NullPointerException.class)
-    public void testEmptyBuilder() throws Exception {
-        NamespaceBuilder.newBuilder().build();
+    @Test
+    @Timeout(60)
+    public void testEmptyBuilder() {
+        assertThrows(NullPointerException.class, () -> NamespaceBuilder.newBuilder().build());
     }
 
-    @Test(timeout = 60000, expected = NullPointerException.class)
-    public void testMissingUri() throws Exception {
-        NamespaceBuilder.newBuilder()
+    @Test
+    @Timeout(60)
+    public void testMissingUri() {
+        assertThrows(NullPointerException.class, () -> NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
-                .build();
+                .build());
     }
 
-    @Test(timeout = 60000, expected = NullPointerException.class)
-    public void testMissingSchemeInUri() throws Exception {
-        NamespaceBuilder.newBuilder()
+    @Test
+    @Timeout(60)
+    public void testMissingSchemeInUri() {
+        assertThrows(NullPointerException.class, () -> NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("/test"))
-                .build();
+                .build());
     }
 
-    @Test(timeout = 60000, expected = IllegalArgumentException.class)
-    public void testInvalidSchemeInUri() throws Exception {
-        NamespaceBuilder.newBuilder()
+    @Test
+    @Timeout(60)
+    public void testInvalidSchemeInUri() {
+        assertThrows(IllegalArgumentException.class, () -> NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("dist://invalid/scheme/in/uri"))
-                .build();
+                .build());
     }
 
-    @Test(timeout = 60000, expected = IllegalArgumentException.class)
-    public void testInvalidSchemeCorrectBackendInUri() throws Exception {
-        NamespaceBuilder.newBuilder()
+    @Test
+    @Timeout(60)
+    public void testInvalidSchemeCorrectBackendInUri() {
+        assertThrows(IllegalArgumentException.class, () -> NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("dist-bk://invalid/scheme/in/uri"))
-                .build();
+                .build());
     }
 
-    @Test(timeout = 60000, expected = IllegalArgumentException.class)
-    public void testUnknownBackendInUri() throws Exception {
-        NamespaceBuilder.newBuilder()
+    @Test
+    @Timeout(60)
+    public void testUnknownBackendInUri() {
+        assertThrows(IllegalArgumentException.class, () -> NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("distributedlog-unknown://invalid/scheme/in/uri"))
-                .build();
+                .build());
     }
 
-    @Test(timeout = 60000, expected = NullPointerException.class)
-    public void testNullStatsLogger() throws Exception {
-        NamespaceBuilder.newBuilder()
+    @Test
+    @Timeout(60)
+    public void testNullStatsLogger() {
+        assertThrows(NullPointerException.class, () -> NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("distributedlog-bk://localhost/distributedlog"))
                 .statsLogger(null)
-                .build();
+                .build());
     }
 
-    @Test(timeout = 60000, expected = NullPointerException.class)
-    public void testNullClientId() throws Exception {
-        NamespaceBuilder.newBuilder()
+    @Test
+    @Timeout(60)
+    public void testNullClientId() {
+        assertThrows(NullPointerException.class, () -> NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("distributedlog-bk://localhost/distributedlog"))
                 .clientId(null)
-                .build();
+                .build());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBuildBKDistributedLogNamespace() throws Exception {
         Namespace namespace = NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("distributedlog-bk://" + zkServers + DLOG_NAMESPACE + "/bknamespace"))
                 .build();
         try {
-            assertTrue("distributedlog-bk:// should build bookkeeper based distributedlog namespace",
-                    namespace instanceof BKDistributedLogNamespace);
+            assertTrue(namespace instanceof BKDistributedLogNamespace,
+                    "distributedlog-bk:// should build bookkeeper based distributedlog namespace");
         } finally {
             namespace.close();
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBuildWhenMissingBackendInUri() throws Exception {
         Namespace namespace = NamespaceBuilder.newBuilder()
                 .conf(new DistributedLogConfiguration())
                 .uri(new URI("distributedlog://" + zkServers + DLOG_NAMESPACE + "/defaultnamespace"))
                 .build();
         try {
-            assertTrue("distributedlog:// should build bookkeeper based distributedlog namespace",
-                    namespace instanceof BKDistributedLogNamespace);
+            assertTrue(namespace instanceof BKDistributedLogNamespace,
+                    "distributedlog:// should build bookkeeper based distributedlog namespace");
         } finally {
             namespace.close();
         }

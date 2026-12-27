@@ -19,8 +19,8 @@
 package org.apache.bookkeeper.clients.impl.internal;
 
 import static org.apache.bookkeeper.clients.impl.internal.ProtocolInternalUtils.createRootRangeException;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import io.grpc.inprocess.InProcessChannelBuilder;
@@ -45,17 +45,12 @@ import org.apache.bookkeeper.common.util.OrderedScheduler;
 import org.apache.bookkeeper.stream.proto.common.Endpoint;
 import org.apache.bookkeeper.stream.proto.storage.RootRangeServiceGrpc.RootRangeServiceImplBase;
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
 
 /**
  * The Test Base of {@link RootRangeClientImpl}.
  */
 public abstract class RootRangeClientImplTestBase extends GrpcClientTestBase {
-
-    @Rule
-    public final TestName testName = new TestName();
 
     private OrderedScheduler scheduler;
     private RootRangeClientImpl rootRangeClient;
@@ -172,7 +167,7 @@ public abstract class RootRangeClientImplTestBase extends GrpcClientTestBase {
         CompletableFuture<StorageServerChannel> serviceFuture = FutureUtils.createFuture();
         rootRangeClient.getStorageContainerClient().setStorageServerChannelFuture(serviceFuture);
 
-        IOException ioe = new IOException(testName.getMethodName());
+        IOException ioe = new IOException(testName);
         serviceFuture.completeExceptionally(ioe);
 
         verifyChannelFailure(ioe, rootRangeClient);

@@ -18,7 +18,7 @@
 
 package org.apache.bookkeeper.clients.impl.channel;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -29,9 +29,9 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.util.MutableHandlerRegistry;
 import java.util.Optional;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link StorageServerChannel}.
@@ -42,7 +42,7 @@ public class TestStorageServerChannel {
     private final MutableHandlerRegistry serviceRegistry = new MutableHandlerRegistry();
     private Server fakeServer;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         fakeServer = InProcessServerBuilder
             .forName(serverName)
@@ -52,7 +52,7 @@ public class TestStorageServerChannel {
             .start();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != fakeServer) {
             fakeServer.shutdown();

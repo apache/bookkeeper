@@ -21,9 +21,9 @@
 package org.apache.bookkeeper.client;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.util.concurrent.CompletableFuture;
@@ -40,7 +40,8 @@ import org.apache.bookkeeper.net.BookieSocketAddress;
 import org.apache.bookkeeper.proto.MockBookieClient;
 import org.apache.bookkeeper.proto.MockBookies;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Reads issued from the ledger's own worker thread are initiated inline instead of being queued on it.
@@ -81,13 +82,15 @@ public class LedgerHandleInlineReadTest {
         });
     }
 
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testReadFromLedgerThreadIsInitiatedInline() throws Exception {
         setup(false);
         assertReadsFromLedgerThreadAreInitiatedInline();
     }
 
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testReadFromLedgerThreadIsInitiatedInlineWithDecoratedThreads() throws Exception {
         setup(true);
         assertReadsFromLedgerThreadAreInitiatedInline();
@@ -110,7 +113,8 @@ public class LedgerHandleInlineReadTest {
         }));
     }
 
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testReadFromOtherThreadIsQueuedOnLedgerThread() throws Exception {
         setup(false);
         try (LedgerEntries entries = lh.readAsync(0, 0).get(10, TimeUnit.SECONDS)) {

@@ -40,15 +40,16 @@ import static org.apache.distributedlog.DistributedLogConfiguration.BKDL_READAHE
 import static org.apache.distributedlog.DistributedLogConfiguration.BKDL_RETENTION_PERIOD_IN_HOURS;
 import static org.apache.distributedlog.DistributedLogConfiguration.BKDL_RETENTION_PERIOD_IN_HOURS_DEFAULT;
 import static org.apache.distributedlog.DistributedLogConfiguration.BKDL_RETENTION_PERIOD_IN_HOURS_OLD;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.distributedlog.DistributedLogConfiguration;
 import org.apache.distributedlog.bk.QuorumConfig;
 import org.apache.distributedlog.common.config.ConcurrentBaseConfiguration;
 import org.apache.distributedlog.common.config.ConcurrentConstConfiguration;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -56,7 +57,9 @@ import org.junit.Test;
  */
 public class TestDynamicDistributedLogConfiguration {
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testDefaults() throws Exception {
         // Default config defines retention period plus two other params, but eaves ack quorum unspecified
         DistributedLogConfiguration underlyingConfig = new DistributedLogConfiguration();
@@ -74,7 +77,9 @@ public class TestDynamicDistributedLogConfiguration {
         assertEquals(99, config.getRpsHardWriteLimit());
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testGetRetentionPeriodHours() {
         ConcurrentBaseConfiguration defaultConfig = new ConcurrentBaseConfiguration();
         DynamicDistributedLogConfiguration dynConf = new DynamicDistributedLogConfiguration(defaultConfig);
@@ -94,7 +99,9 @@ public class TestDynamicDistributedLogConfiguration {
         assertEquals(BKDL_RETENTION_PERIOD_IN_HOURS_DEFAULT  + 4, dynConf.getRetentionPeriodHours());
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testGetOutputBufferSize() {
         ConcurrentBaseConfiguration defaultConfig = new ConcurrentBaseConfiguration();
         DynamicDistributedLogConfiguration dynConf = new DynamicDistributedLogConfiguration(defaultConfig);
@@ -114,7 +121,9 @@ public class TestDynamicDistributedLogConfiguration {
         assertEquals(BKDL_OUTPUT_BUFFER_SIZE_DEFAULT  + 4, dynConf.getOutputBufferSize());
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testGetReadAheadBatchSize() {
         ConcurrentBaseConfiguration defaultConfig = new ConcurrentBaseConfiguration();
         DynamicDistributedLogConfiguration dynConf = new DynamicDistributedLogConfiguration(defaultConfig);
@@ -134,7 +143,9 @@ public class TestDynamicDistributedLogConfiguration {
         assertEquals(BKDL_READAHEAD_BATCHSIZE_DEFAULT  + 4, dynConf.getReadAheadBatchSize());
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testGetReadAheadMaxRecords() {
         ConcurrentBaseConfiguration defaultConfig = new ConcurrentBaseConfiguration();
         DynamicDistributedLogConfiguration dynConf = new DynamicDistributedLogConfiguration(defaultConfig);
@@ -163,7 +174,9 @@ public class TestDynamicDistributedLogConfiguration {
         assertEquals(expectedAckQuorumSize, config.getAckQuorumSize());
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testGetQuorumConfig() {
         ConcurrentBaseConfiguration defaultConfig = new ConcurrentBaseConfiguration();
         DynamicDistributedLogConfiguration dynConf = new DynamicDistributedLogConfiguration(defaultConfig);
@@ -276,7 +289,9 @@ public class TestDynamicDistributedLogConfiguration {
                 BKDL_BOOKKEEPER_ACK_QUORUM_SIZE_DEFAULT + 4);
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testIsDurableWriteEnabled() {
         ConcurrentBaseConfiguration defaultConfig = new ConcurrentBaseConfiguration();
         DynamicDistributedLogConfiguration dynConf = new DynamicDistributedLogConfiguration(defaultConfig);

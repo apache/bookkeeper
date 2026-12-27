@@ -25,13 +25,13 @@ import static org.apache.bookkeeper.discover.ZKRegistrationClient.ZK_CONNECT_BAC
 import static org.apache.bookkeeper.util.BookKeeperConstants.AVAILABLE_NODE;
 import static org.apache.bookkeeper.util.BookKeeperConstants.COOKIE_NODE;
 import static org.apache.bookkeeper.util.BookKeeperConstants.READONLY;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -41,6 +41,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.google.common.collect.Lists;
+import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -64,25 +65,16 @@ import org.apache.zookeeper.Watcher;
 import org.apache.zookeeper.Watcher.Event.EventType;
 import org.apache.zookeeper.Watcher.Event.KeeperState;
 import org.apache.zookeeper.data.Stat;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
-import org.junit.runner.RunWith;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test of {@link RegistrationClient}.
  */
-@RunWith(MockitoJUnitRunner.Silent.class)
 @Slf4j
 public abstract class AbstractTestZkRegistrationClient extends MockZooKeeperTestCase {
-
-
-
-    @Rule
-    public final TestName runtime = new TestName();
 
     private String ledgersPath;
     private String regPath;
@@ -99,12 +91,11 @@ public abstract class AbstractTestZkRegistrationClient extends MockZooKeeperTest
     }
 
 
-    @Override
-    @Before
-    public void setup() throws Exception {
+    @BeforeEach
+    public void setup(TestInfo testInfo) throws Exception {
         super.setup();
 
-        this.ledgersPath = "/" + runtime.getMethodName();
+        this.ledgersPath = "/" + testInfo.getTestMethod().map(Method::getName).orElse(testInfo.getDisplayName());
         this.regPath = ledgersPath + "/" + AVAILABLE_NODE;
         this.regAllPath = ledgersPath + "/" + COOKIE_NODE;
         this.regReadonlyPath = regPath + "/" + READONLY;
@@ -123,8 +114,9 @@ public abstract class AbstractTestZkRegistrationClient extends MockZooKeeperTest
         assertEquals(bookieAddressChangeTracking, zkRegistrationClient.isBookieAddressTracking());
     }
 
-    @After
-    public void teardown() throws Exception{
+    @AfterEach
+    @Override
+    public void teardown() throws Exception {
         super.teardown();
 
         if (null != zkRegistrationClient) {

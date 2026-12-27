@@ -18,9 +18,9 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
@@ -29,6 +29,8 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.util.ReferenceCountUtil;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
 import lombok.extern.slf4j.Slf4j;
@@ -36,11 +38,10 @@ import org.apache.bookkeeper.bookie.Journal.LastLogMark;
 import org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Test the checkpoint logic of {@link DbLedgerStorage}.
@@ -48,17 +49,17 @@ import org.junit.rules.TemporaryFolder;
 @Slf4j
 public class CheckpointOnNewLedgersTest {
 
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
+    @TempDir
+    public Path testDir;
 
     private ServerConfiguration conf;
     private BookieImpl bookie;
     private CountDownLatch getLedgerDescCalledLatch;
     private CountDownLatch getLedgerDescWaitLatch;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
-        File bkDir = testDir.newFolder("dbLedgerStorageCheckpointTest");
+        File bkDir = Files.createDirectory(testDir.resolve("dbLedgerStorageCheckpointTest")).toFile();
         File curDir = BookieImpl.getCurrentDirectory(bkDir);
         BookieImpl.checkDirectoryStructure(curDir);
 
@@ -94,7 +95,7 @@ public class CheckpointOnNewLedgersTest {
             any(byte[].class));
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != bookie) {
             bookie.shutdown();

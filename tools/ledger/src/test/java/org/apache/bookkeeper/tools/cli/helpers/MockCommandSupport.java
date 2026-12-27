@@ -23,7 +23,7 @@ import static org.mockito.Mockito.withSettings;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.After;
+import org.junit.jupiter.api.AfterEach;
 import org.mockito.MockSettings;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -115,7 +115,7 @@ public abstract class MockCommandSupport {
 
 
 
-    @After
+    @AfterEach
     public void afterMethod() {
         miscMockedStatic.values().forEach(MockedStatic::close);
         miscMockedStatic.clear();

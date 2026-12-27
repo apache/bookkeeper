@@ -18,12 +18,12 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -38,9 +38,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.bookkeeper.conf.ServerConfiguration;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.rocksdb.BlockBasedTableConfig;
 import org.rocksdb.ChecksumType;
 import org.rocksdb.ColumnFamilyDescriptor;
@@ -52,14 +51,14 @@ import org.rocksdb.SstFileReader;
 
 public class KeyValueStorageRocksDBTest {
 
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    public Path temporaryFolder;
 
     @Test
     public void testCompatibleSstFormatWithAndWithoutConfigurationFiles() throws Exception {
         for (boolean useConfigurationFile : new boolean[]{false, true}) {
             for (KeyValueStorageFactory.DbConfigType type : KeyValueStorageFactory.DbConfigType.values()) {
-                File directory = temporaryFolder.newFolder();
+                File directory = Files.createTempDirectory(temporaryFolder, "rocksdb").toFile();
                 ServerConfiguration configuration = new ServerConfiguration();
                 // Explicit nonexistent paths ensure that the fallback does not load local operator settings.
                 String defaultConf = new File(directory, "default.conf").toString();
@@ -85,14 +84,14 @@ public class KeyValueStorageRocksDBTest {
                     try (Stream<Path> files = Files.list(directory.toPath().resolve("db"))) {
                         ssts = files.filter(path -> path.toString().endsWith(".sst")).collect(Collectors.toList());
                     }
-                    assertTrue("Compaction must produce an SST", !ssts.isEmpty());
+                    assertTrue(!ssts.isEmpty(), "Compaction must produce an SST");
                     for (Path sst : ssts) {
                         byte[] bytes = Files.readAllBytes(sst);
                         // The footer stores a little-endian format version before the 8-byte magic number.
                         // TableProperties.getFormatVersion() is not the block-based table footer version.
                         int format = ByteBuffer.wrap(bytes, bytes.length - 12, 4)
                                 .order(ByteOrder.LITTLE_ENDIAN).getInt();
-                        assertEquals("SST must be readable by RocksDB 7.9.2: " + sst, 5, format);
+                        assertEquals(5, format, "SST must be readable by RocksDB 7.9.2: " + sst);
                     }
                 }
             }
@@ -101,7 +100,7 @@ public class KeyValueStorageRocksDBTest {
 
     @Test
     public void testEntryLocationPartitionedIndexAndFilters() throws Exception {
-        File directory = temporaryFolder.newFolder();
+        File directory = Files.createTempDirectory(temporaryFolder, "rocksdb").toFile();
         ServerConfiguration configuration = new ServerConfiguration();
         configuration.setEntryLocationRocksdbConf(new File(directory, "entry.conf").toString());
         // Small data blocks give the SST enough index entries to span several 4 KiB index partitions.
@@ -125,7 +124,7 @@ public class KeyValueStorageRocksDBTest {
             throws Exception {
         final int ledgers = 10;
         final int entries = 1000;
-        File directory = temporaryFolder.newFolder();
+        File directory = Files.createTempDirectory(temporaryFolder, "rocksdb").toFile();
         try (KeyValueStorageRocksDB storage = new KeyValueStorageRocksDB(
                 directory.toString(), "db", KeyValueStorageFactory.DbConfigType.EntryLocation, configuration)) {
             for (int ledgerId = 0; ledgerId < ledgers; ledgerId++) {
@@ -138,7 +137,7 @@ public class KeyValueStorageRocksDBTest {
             try (Stream<Path> files = Files.list(directory.toPath().resolve("db"))) {
                 ssts = files.filter(path -> path.toString().endsWith(".sst")).collect(Collectors.toList());
             }
-            assertTrue("Compaction must produce an SST", !ssts.isEmpty());
+            assertTrue(!ssts.isEmpty(), "Compaction must produce an SST");
             long indexPartitions = 0;
             for (Path sst : ssts) {
                 try (Options options = new Options(); SstFileReader reader = new SstFileReader(options)) {

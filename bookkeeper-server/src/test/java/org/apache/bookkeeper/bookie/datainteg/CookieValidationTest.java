@@ -47,9 +47,9 @@ import org.apache.bookkeeper.test.TmpDirs;
 import org.apache.bookkeeper.util.BookKeeperConstants;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,7 +61,7 @@ public class CookieValidationTest {
     private static Logger log = LoggerFactory.getLogger(CookieValidationTest.class);
     final TmpDirs tmpDirs = new TmpDirs();
 
-    @After
+    @AfterEach
     public void cleanup() throws Exception {
         tmpDirs.cleanup();
     }
@@ -108,7 +108,7 @@ public class CookieValidationTest {
         }
     }
 
-    @Test(expected = BookieException.InvalidCookieException.class)
+    @Test
     public void testZkCookieAndEmptyDirsRaisesErrorWithoutMissingCookieStamping() throws Exception {
         List<File> dirs = Lists.newArrayList(initializedDir(),
                 initializedDir());
@@ -119,7 +119,7 @@ public class CookieValidationTest {
         regManager.writeCookie(bookieId, genCookie(conf));
         DataIntegrityCookieValidation v = new DataIntegrityCookieValidation(
                 conf, regManager, new MockDataIntegrityCheck());
-        v.checkCookies(dirs);
+        Assertions.assertThrows(BookieException.InvalidCookieException.class, () -> v.checkCookies(dirs));
     }
 
     @Test
@@ -146,7 +146,7 @@ public class CookieValidationTest {
         }
     }
 
-    @Test(expected = BookieException.InvalidCookieException.class)
+    @Test
     public void testMissingZKCookieRaisesError() throws Exception {
         List<File> dirs = Lists.newArrayList(initializedDir(),
                 initializedDir());
@@ -161,7 +161,7 @@ public class CookieValidationTest {
         MockRegistrationManager blankRegManager = new MockRegistrationManager();
         DataIntegrityCookieValidation v2 = new DataIntegrityCookieValidation(
                 conf, blankRegManager, new MockDataIntegrityCheck());
-        v2.checkCookies(dirs);
+        Assertions.assertThrows(BookieException.InvalidCookieException.class, () -> v2.checkCookies(dirs));
     }
 
     @Test
@@ -228,7 +228,7 @@ public class CookieValidationTest {
         dirs.add(initializedDir());
         try {
             v1.checkCookies(dirs); // stamp original cookies
-            Assert.fail("failure of data integrity should fail cookie check");
+            Assertions.fail("failure of data integrity should fail cookie check");
         } catch (BookieException.InvalidCookieException e) {
             // expected
         }
@@ -238,7 +238,7 @@ public class CookieValidationTest {
         // running the check again should run data integrity again, as stamping didn't happen
         try {
             v1.checkCookies(dirs); // stamp original cookies
-            Assert.fail("failure of data integrity should fail cookie check");
+            Assertions.fail("failure of data integrity should fail cookie check");
         } catch (BookieException.InvalidCookieException e) {
             // expected
         }
@@ -261,7 +261,7 @@ public class CookieValidationTest {
                 conf, regManager, new MockDataIntegrityCheck());
         try {
             v2.checkCookies(dirs); // should fail as cookie not found in ZK, but exists in dirs
-            Assert.fail("Check shouldn't have succeeded with new bookieId");
+            Assertions.fail("Check shouldn't have succeeded with new bookieId");
         } catch (BookieException.InvalidCookieException ice) {
             // expected
         }
@@ -301,7 +301,7 @@ public class CookieValidationTest {
         assertThat(afterCheck, equalTo(current));
     }
 
-    @Test(expected = BookieException.InvalidCookieException.class)
+    @Test
     public void testCorruptLocalCookie() throws Exception {
         List<File> dirs = Lists.newArrayList(initializedDir(),
                                              initializedDir());
@@ -321,7 +321,7 @@ public class CookieValidationTest {
         try (FileOutputStream out = new FileOutputStream(cookieFile)) {
             out.write(0xdeadbeef);
         }
-        v1.checkCookies(dirs); // should throw
+        Assertions.assertThrows(BookieException.InvalidCookieException.class, () -> v1.checkCookies(dirs));
     }
 }
 

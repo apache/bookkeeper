@@ -20,8 +20,8 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -33,7 +33,7 @@ import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.test.TestStatsProvider;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Regression test for issue #4680.
@@ -88,8 +88,8 @@ public class TestSequenceReadWriteSetRecycle extends BookKeeperClusterTestCase {
                 CountDownLatch sleepLatch = new CountDownLatch(1);
                 sleepBookie(firstReplica, sleepLatch);
                 try {
-                    assertTrue("read must succeed via speculative retry",
-                            reader.readEntries(1, 1).hasMoreElements());
+                    assertTrue(reader.readEntries(1, 1).hasMoreElements(),
+                            "read must succeed via speculative retry");
                     sleepLatch.countDown();
                     Thread.sleep(1000);
                 } finally {
@@ -141,8 +141,8 @@ public class TestSequenceReadWriteSetRecycle extends BookKeeperClusterTestCase {
                 try {
                     // entry 1: writeSet=[1,2]. Bookie 1 sleeps; spec retries to bookie 2;
                     // bookie 2 responds OK, then complete() recycles writeSet.
-                    assertTrue("read must succeed via speculative retry",
-                            reader.readEntries(1, 1).hasMoreElements());
+                    assertTrue(reader.readEntries(1, 1).hasMoreElements(),
+                            "read must succeed via speculative retry");
 
                     // Wait long enough for the slow bookie's read to time out and the
                     // late error response to flow through logErrorAndReattemptRead.
@@ -183,8 +183,8 @@ public class TestSequenceReadWriteSetRecycle extends BookKeeperClusterTestCase {
                     ReadLacResult result = new ReadLacResult();
                     reader.asyncReadLastConfirmedAndEntry(1, 60000, false, result, null);
                     result.await();
-                    assertTrue("readLAC must succeed via speculative retry",
-                            result.rc == BKException.Code.OK && result.entry != null);
+                    assertTrue(result.rc == BKException.Code.OK && result.entry != null,
+                            "readLAC must succeed via speculative retry");
                     sleepLatch.countDown();
                     Thread.sleep(1000);
                 } finally {
@@ -225,8 +225,8 @@ public class TestSequenceReadWriteSetRecycle extends BookKeeperClusterTestCase {
                     ReadLacResult result = new ReadLacResult();
                     reader.asyncReadLastConfirmedAndEntry(1, 60000, false, result, null);
                     result.await();
-                    assertTrue("readLAC must succeed via speculative retry",
-                            result.rc == BKException.Code.OK && result.entry != null);
+                    assertTrue(result.rc == BKException.Code.OK && result.entry != null,
+                            "readLAC must succeed via speculative retry");
 
                     Thread.sleep(2500);
 
@@ -243,7 +243,7 @@ public class TestSequenceReadWriteSetRecycle extends BookKeeperClusterTestCase {
     private static void assertNoViolation(BookKeeperTestClient bk) {
         TrackingPlacementPolicy policy = (TrackingPlacementPolicy) bk.getPlacementPolicy();
         String violation = policy.violation.get();
-        assertNull("WriteSet method '" + violation + "' was invoked after recycle()", violation);
+        assertNull(violation, "WriteSet method '" + violation + "' was invoked after recycle()");
     }
 
     private static byte[] passwd() {
@@ -263,7 +263,7 @@ public class TestSequenceReadWriteSetRecycle extends BookKeeperClusterTestCase {
         }
 
         void await() throws InterruptedException {
-            assertTrue("readLAC callback did not complete", doneLatch.await(10, TimeUnit.SECONDS));
+            assertTrue(doneLatch.await(10, TimeUnit.SECONDS), "readLAC callback did not complete");
         }
     }
 

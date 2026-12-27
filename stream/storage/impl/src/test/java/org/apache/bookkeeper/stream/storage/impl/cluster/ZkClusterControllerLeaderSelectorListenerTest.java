@@ -24,7 +24,7 @@ import static org.mockito.Mockito.verify;
 
 import org.apache.bookkeeper.stream.storage.api.cluster.ClusterControllerLeader;
 import org.apache.curator.framework.CuratorFramework;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ZkClusterControllerLeaderSelectorListener}.

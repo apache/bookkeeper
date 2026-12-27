@@ -18,8 +18,8 @@
 package org.apache.distributedlog.metadata;
 
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.net.URI;
@@ -28,9 +28,10 @@ import org.apache.distributedlog.ZooKeeperClusterTestCase;
 import org.apache.distributedlog.impl.metadata.BKDLConfig;
 import org.apache.zookeeper.ZooKeeper;
 import org.apache.zookeeper.data.Stat;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -49,12 +50,12 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
 
     private ZooKeeper zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = LocalDLMEmulator.connectZooKeeper("127.0.0.1", zkPort);
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
     }
@@ -63,7 +64,8 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
         return URI.create("distributedlog://127.0.0.1:" + zkPort + path);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBadMetadata() throws Exception {
         URI uri = createURI("/");
         try {
@@ -96,7 +98,8 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGoodMetadata() throws Exception {
         URI uri = createURI("/");
         byte[] data = new DLMetadata(DLMetadata.BK_DL_TYPE, bkdlConfig).serialize();
@@ -104,7 +107,8 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
         assertEquals(bkdlConfig, deserailized.getDLConfig());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWriteMetadata() throws Exception {
         DLMetadata metadata = new DLMetadata(DLMetadata.BK_DL_TYPE, bkdlConfig);
         try {
@@ -139,7 +143,8 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
     }
 
     // Missing dlZkServersForWriter, dlZkServersForReader default to configured server.
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMetadataWithoutDLZKServers() throws Exception {
         testMetadataWithOrWithoutZkServers(
                 "/metadata-without-dlzk-servers",
@@ -147,7 +152,8 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
                 "127.0.0.1:" + zkPort, "127.0.0.1:" + zkPort, "127.0.0.1:7003", "127.0.0.1:7004");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMetadataWithoutDLZKServersForRead() throws Exception {
         testMetadataWithOrWithoutZkServers(
                 "/metadata-without-dlzk-servers-for-read",
@@ -155,7 +161,8 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
                 "127.0.0.1:7001", "127.0.0.1:7001", "127.0.0.1:7003", "127.0.0.1:7004");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMetadataWithoutBKZKServersForRead() throws Exception {
         testMetadataWithOrWithoutZkServers(
                 "/metadata-without-bkzk-servers-for-read",
@@ -183,7 +190,8 @@ public class TestDLMetadata extends ZooKeeperClusterTestCase {
         assertEquals(expectedBKDLConfig, DLMetadata.deserialize(uri, data).getDLConfig());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMetadataMissingRequiredFields() throws Exception {
         BKDLConfig bkdlConfig = new BKDLConfig(null, null, null, null, "ledgers");
         URI uri = createURI("/metadata-missing-fields");

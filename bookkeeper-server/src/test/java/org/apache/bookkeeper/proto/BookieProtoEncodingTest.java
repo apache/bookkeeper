@@ -20,8 +20,9 @@ package org.apache.bookkeeper.proto;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.proto.BookieProtocol.FLAG_NONE;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -38,7 +39,7 @@ import org.apache.bookkeeper.proto.BookieProtoEncoding.ResponseEnDeCoderPreV3;
 import org.apache.bookkeeper.proto.BookieProtoEncoding.ResponseEnDecoderV3;
 import org.apache.bookkeeper.proto.BookieProtocol.AddResponse;
 import org.apache.bookkeeper.util.ByteBufList;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link BookieProtoEncoding}.
@@ -91,7 +92,7 @@ public class BookieProtoEncodingTest {
         assertEquals(1, outList.size());
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testV2RequestDecoderThrowExceptionOnUnknownRequests() throws Exception {
         RequestEnDeCoderPreV3 v2ReqEncoder = new RequestEnDeCoderPreV3();
         RequestEnDecoderV3 v3ReqEncoder = new RequestEnDecoderV3();
@@ -108,8 +109,8 @@ public class BookieProtoEncodingTest {
                 .setFlag(AddRequest.Flag.RECOVERY_ADD)
                 .setBody("test".getBytes(UTF_8));
 
-
-        v2ReqEncoder.decode((ByteBuf) v3ReqEncoder.encode(v3Req, UnpooledByteBufAllocator.DEFAULT));
+        ByteBuf encoded = (ByteBuf) v3ReqEncoder.encode(v3Req, UnpooledByteBufAllocator.DEFAULT);
+        assertThrows(IllegalStateException.class, () -> v2ReqEncoder.decode(encoded));
     }
 
     @Test

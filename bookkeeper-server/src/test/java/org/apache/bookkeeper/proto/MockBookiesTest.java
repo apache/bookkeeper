@@ -20,14 +20,14 @@
  */
 package org.apache.bookkeeper.proto;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.util.ByteBufList;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class MockBookiesTest {
 

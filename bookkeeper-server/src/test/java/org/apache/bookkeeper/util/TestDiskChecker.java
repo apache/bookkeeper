@@ -17,7 +17,8 @@
  */
 package org.apache.bookkeeper.util;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -28,9 +29,9 @@ import org.apache.bookkeeper.util.DiskChecker.DiskErrorException;
 import org.apache.bookkeeper.util.DiskChecker.DiskOutOfSpaceException;
 import org.apache.bookkeeper.util.DiskChecker.DiskWarnThresholdException;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test to verify {@link DiskChecker}.
@@ -43,7 +44,7 @@ public class TestDiskChecker {
     final List<File> tempDirs = new ArrayList<File>();
     private static final float THRESHOLD = 0.99f;
 
-    @Before
+    @BeforeEach
     public void setup() throws IOException {
         diskChecker = new DiskChecker(THRESHOLD, THRESHOLD);
 
@@ -56,7 +57,7 @@ public class TestDiskChecker {
         placeHolderStream.close();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         for (File dir : tempDirs) {
             FileUtils.deleteDirectory(dir);
@@ -73,7 +74,7 @@ public class TestDiskChecker {
     /**
      * Check the disk full.
      */
-    @Test(expected = DiskOutOfSpaceException.class)
+    @Test
     public void testCheckDiskFull() throws IOException {
         File file = createTempDir("DiskCheck", "test");
         long usableSpace = file.getUsableSpace();
@@ -81,10 +82,10 @@ public class TestDiskChecker {
         float threshold = minMaxThreshold((1f - ((float) usableSpace / (float) totalSpace)) - (1.0f - THRESHOLD));
 
         diskChecker.setDiskSpaceThreshold(threshold, threshold);
-        diskChecker.checkDiskFull(file);
+        assertThrows(DiskOutOfSpaceException.class, () -> diskChecker.checkDiskFull(file));
     }
 
-    @Test(expected = DiskWarnThresholdException.class)
+    @Test
     public void testDiskWarnThresholdException() throws IOException {
         File file = createTempDir("DiskCheck", "test");
         long usableSpace = file.getUsableSpace();
@@ -93,14 +94,14 @@ public class TestDiskChecker {
         float diskWarnThreshold = minMaxThreshold((1f - ((float) usableSpace / (float) totalSpace)) * 0.5f);
 
         diskChecker.setDiskSpaceThreshold(diskSpaceThreshold, diskWarnThreshold);
-        diskChecker.checkDiskFull(file);
+        assertThrows(DiskWarnThresholdException.class, () -> diskChecker.checkDiskFull(file));
     }
 
     /**
      * Check disk full on non exist file. in this case it should check for
      * parent file.
      */
-    @Test(expected = DiskOutOfSpaceException.class)
+    @Test
     public void testCheckDiskFullOnNonExistFile() throws IOException {
         File file = createTempDir("DiskCheck", "test");
         long usableSpace = file.getUsableSpace();
@@ -108,17 +109,17 @@ public class TestDiskChecker {
         float threshold = minMaxThreshold((1f - ((float) usableSpace / (float) totalSpace)) * 0.5f);
         diskChecker.setDiskSpaceThreshold(threshold, threshold);
         assertTrue(file.delete());
-        diskChecker.checkDiskFull(file);
+        assertThrows(DiskOutOfSpaceException.class, () -> diskChecker.checkDiskFull(file));
     }
 
     /**
      * Check disk error for file.
      */
-    @Test(expected = DiskErrorException.class)
+    @Test
     public void testCheckDiskErrorForFile() throws Exception {
         File parent = createTempDir("DiskCheck", "test");
         File child = File.createTempFile("DiskCheck", "test", parent);
-        diskChecker.checkDir(child);
+        assertThrows(DiskErrorException.class, () -> diskChecker.checkDir(child));
     }
 
     /**

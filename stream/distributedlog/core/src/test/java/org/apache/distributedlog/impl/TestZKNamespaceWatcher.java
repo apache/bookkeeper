@@ -17,8 +17,8 @@
  */
 package org.apache.distributedlog.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Sets;
 import java.net.URI;
@@ -37,11 +37,10 @@ import org.apache.distributedlog.callback.NamespaceListener;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -52,14 +51,12 @@ public class TestZKNamespaceWatcher extends TestDistributedLogBase {
 
     private static final  int zkSessionTimeoutMs = 2000;
 
-    @Rule
-    public TestName runtime = new TestName();
     protected final DistributedLogConfiguration baseConf =
             new DistributedLogConfiguration();
     protected ZooKeeperClient zkc;
     protected OrderedScheduler scheduler;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(createDLMURI("/"))
@@ -71,7 +68,7 @@ public class TestZKNamespaceWatcher extends TestDistributedLogBase {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != zkc) {
             zkc.close();
@@ -92,9 +89,10 @@ public class TestZKNamespaceWatcher extends TestDistributedLogBase {
         zkc.get().delete(logPath, -1);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNamespaceListener() throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         zkc.get().create(uri.getPath(), new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);
@@ -147,9 +145,10 @@ public class TestZKNamespaceWatcher extends TestDistributedLogBase {
         assertTrue(Sets.difference(expectedLogs, receivedLogs).isEmpty());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSessionExpired() throws Exception {
-        URI uri = createDLMURI("/" + runtime.getMethodName());
+        URI uri = createDLMURI("/" + testName);
         zkc.get().create(uri.getPath(), new byte[0], ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);

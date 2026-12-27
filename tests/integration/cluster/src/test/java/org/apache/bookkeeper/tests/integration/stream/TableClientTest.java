@@ -19,11 +19,11 @@ package org.apache.bookkeeper.tests.integration.stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -55,18 +55,13 @@ import org.apache.bookkeeper.stream.proto.NamespaceProperties;
 import org.apache.bookkeeper.stream.proto.StorageType;
 import org.apache.bookkeeper.stream.proto.StreamConfiguration;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
 
 /**
  * Integration test for table service.
  */
 @Slf4j
 public class TableClientTest extends StreamClusterTestBase {
-
-    @Rule
-    public final TestName testName = new TestName();
 
     private final OptionFactory<ByteBuf> optionFactory = new OptionFactoryImpl<>();
 
@@ -91,7 +86,7 @@ public class TableClientTest extends StreamClusterTestBase {
     private void testTableAPI(boolean enableServerSideRouting) throws Exception {
         StorageClientSettings setting = newStorageClientSettings(enableServerSideRouting);
         try (StorageAdminClient adminClient = createStorageAdminClient(setting)) {
-            final String namespace = testName.getMethodName();
+            final String namespace = testName;
             try (StorageClient storageClient = createStorageClient(setting, namespace)) {
                 testTableAPI(namespace, adminClient, storageClient);
             }
@@ -109,7 +104,7 @@ public class TableClientTest extends StreamClusterTestBase {
         assertEquals(nsConf.getDefaultStreamConf(), nsProps.getDefaultStreamConf());
 
         // Create a stream
-        String streamName = testName.getMethodName() + "_stream";
+        String streamName = testName + "_stream";
         StreamConfiguration streamConf = new StreamConfiguration().copyFrom(DEFAULT_STREAM_CONF)
             .setStorageType(StorageType.TABLE);
         StreamProperties streamProps = FutureUtils.result(

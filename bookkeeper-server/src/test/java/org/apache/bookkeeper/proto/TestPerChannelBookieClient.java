@@ -20,9 +20,9 @@
  */
 package org.apache.bookkeeper.proto;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.Channel;
@@ -51,8 +51,8 @@ import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.ReadEntryCallback
 import org.apache.bookkeeper.proto.PerChannelBookieClient.ConnectionState;
 import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -225,7 +225,7 @@ public class TestPerChannelBookieClient extends BookKeeperClusterTestCase {
         connectThread.join();
         disconnectThread.join();
         checkThread.join();
-        assertFalse("Failure in threads, check logs", shouldFail.get());
+        assertFalse(shouldFail.get(), "Failure in threads, check logs");
         client.close();
         eventLoopGroup.shutdownGracefully();
         executor.shutdown();
@@ -287,7 +287,7 @@ public class TestPerChannelBookieClient extends BookKeeperClusterTestCase {
         client.disconnect();
         client.close();
 
-        assertTrue("Request should have completed", completion.await(5, TimeUnit.SECONDS));
+        assertTrue(completion.await(5, TimeUnit.SECONDS), "Request should have completed");
 
         eventLoopGroup.shutdownGracefully();
         executor.shutdown();
@@ -299,7 +299,7 @@ public class TestPerChannelBookieClient extends BookKeeperClusterTestCase {
     @Test
     public void testEpollChannelTcpUserTimeout() throws Exception {
         // Epoll is needed for this test to work.
-        Assume.assumeTrue(Epoll.isAvailable());
+        Assumptions.assumeTrue(Epoll.isAvailable());
 
         EventLoopGroup eventLoopGroup = new EpollEventLoopGroup();
         OrderedExecutor executor = getOrderedSafeExecutor();

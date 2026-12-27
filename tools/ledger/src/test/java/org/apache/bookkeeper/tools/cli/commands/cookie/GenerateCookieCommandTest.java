@@ -20,10 +20,10 @@
 package org.apache.bookkeeper.tools.cli.commands.cookie;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,22 +32,22 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import org.apache.bookkeeper.bookie.Cookie;
 import org.apache.bookkeeper.tools.cli.helpers.CookieCommandTestBase;
 import org.apache.bookkeeper.tools.common.BKFlags;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Unit test {@link GetCookieCommand}.
  */
 public class GenerateCookieCommandTest extends CookieCommandTestBase {
 
-    @Rule
-    public final TemporaryFolder testFolder = new TemporaryFolder();
+    @TempDir
+    public Path testFolder;
 
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
     private final PrintStream console = new PrintStream(output);
@@ -123,7 +123,7 @@ public class GenerateCookieCommandTest extends CookieCommandTestBase {
      */
     @Test
     public void testGenerateCookieWithoutInstanceId() throws Exception {
-        File cookieFile = testFolder.newFile("cookie-without-instance-id");
+        File cookieFile = Files.createFile(testFolder.resolve("cookie-without-instance-id")).toFile();
         String journalDir = "/path/to/journal";
         String ledgersDir = "/path/to/ledgers";
         String instanceId = "test-instance-id";
@@ -136,18 +136,16 @@ public class GenerateCookieCommandTest extends CookieCommandTestBase {
             .build();
 
         when(rm.getClusterInstanceId()).thenReturn(instanceId);
-        assertTrue(
-            getConsoleOutput(),
-            runCommand(new String[] {
+        assertTrue(runCommand(new String[] {
                 "-l", ledgersDir,
                 "-j", journalDir,
                 "-o", cookieFile.getPath(),
                 BOOKIE_ID
-            }));
+            }), getConsoleOutput());
         String consoleOutput = getConsoleOutput();
-        assertTrue(consoleOutput, consoleOutput.contains(
+        assertTrue(consoleOutput.contains(
             "Successfully saved the generated cookie to " + cookieFile.getPath()
-        ));
+        ), consoleOutput);
         verify(rm, times(1)).getClusterInstanceId();
 
         byte[] data = Files.readAllBytes(Paths.get(cookieFile.getPath()));
@@ -159,7 +157,7 @@ public class GenerateCookieCommandTest extends CookieCommandTestBase {
      */
     @Test
     public void testGenerateCookieWithInstanceId() throws Exception {
-        File cookieFile = testFolder.newFile("cookie-with-instance-id");
+        File cookieFile = Files.createFile(testFolder.resolve("cookie-with-instance-id")).toFile();
         String journalDir = "/path/to/journal";
         String ledgersDir = "/path/to/ledgers";
         String instanceId = "test-instance-id";
@@ -172,19 +170,17 @@ public class GenerateCookieCommandTest extends CookieCommandTestBase {
             .build();
 
         when(rm.getClusterInstanceId()).thenReturn(instanceId);
-        assertTrue(
-            getConsoleOutput(),
-            runCommand(new String[] {
+        assertTrue(runCommand(new String[] {
                 "-l", ledgersDir,
                 "-j", journalDir,
                 "-o", cookieFile.getPath(),
                 "-i", instanceId,
                 BOOKIE_ID
-            }));
+            }), getConsoleOutput());
         String consoleOutput = getConsoleOutput();
-        assertTrue(consoleOutput, consoleOutput.contains(
+        assertTrue(consoleOutput.contains(
             "Successfully saved the generated cookie to " + cookieFile.getPath()
-        ));
+        ), consoleOutput);
         verify(rm, times(0)).getClusterInstanceId();
 
         byte[] data = Files.readAllBytes(Paths.get(cookieFile.getPath()));
@@ -196,25 +192,23 @@ public class GenerateCookieCommandTest extends CookieCommandTestBase {
      */
     @Test
     public void testGenerateCookieWithMultipleLedgerDirs() throws Exception {
-        File cookieFile = testFolder.newFile("cookie-with-instance-id");
+        File cookieFile = Files.createFile(testFolder.resolve("cookie-with-instance-id")).toFile();
         String journalDir = "/path/to/journal";
         String ledgersDir = "/path/to/ledgers,/path/to/more/ledgers";
         String instanceId = "test-instance-id";
 
         when(rm.getClusterInstanceId()).thenReturn(instanceId);
-        assertTrue(
-                getConsoleOutput(),
-                runCommand(new String[] {
+        assertTrue(runCommand(new String[] {
                         "-l", ledgersDir,
                         "-j", journalDir,
                         "-o", cookieFile.getPath(),
                         "-i", instanceId,
                         BOOKIE_ID
-                }));
+                }), getConsoleOutput());
         String consoleOutput = getConsoleOutput();
-        assertTrue(consoleOutput, consoleOutput.contains(
+        assertTrue(consoleOutput.contains(
                 "Successfully saved the generated cookie to " + cookieFile.getPath()
-        ));
+        ), consoleOutput);
         verify(rm, times(0)).getClusterInstanceId();
 
         List<String> cookieFields = Files.readAllLines(Paths.get(cookieFile.getPath()));

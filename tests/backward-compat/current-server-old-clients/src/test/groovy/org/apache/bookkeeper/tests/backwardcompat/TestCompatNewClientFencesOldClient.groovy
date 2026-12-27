@@ -19,11 +19,11 @@ package org.apache.bookkeeper.tests.backwardcompat
 
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.ThreadReaper
-import org.jboss.arquillian.junit.Arquillian
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.jboss.arquillian.junit5.ArquillianExtension
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 
-@RunWith(Arquillian.class)
+@ExtendWith(ArquillianExtension.class)
 class TestCompatNewClientFencesOldClient extends AbstractClientFencingTest {
 
     @Test

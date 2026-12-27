@@ -20,7 +20,7 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -38,8 +38,8 @@ import org.apache.zookeeper.Watcher;
 import org.apache.zookeeper.Watcher.Event.EventType;
 import org.apache.zookeeper.Watcher.Event.KeeperState;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test a bookie watcher.
@@ -84,15 +84,16 @@ public class TestBookieWatcher extends BookKeeperClusterTestCase {
         Set<BookieId> writableBookies1 = bookieWatcher.getBookies();
         Set<BookieId> readonlyBookies1 = bookieWatcher.getReadOnlyBookies();
 
-        Assert.assertEquals("There should be writable bookies initially.", 2, writableBookies1.size());
-        Assert.assertEquals("There should be no read only bookies initially.",
-                Collections.emptySet(), readonlyBookies1);
+        Assertions.assertEquals(2, writableBookies1.size(), "There should be writable bookies initially.");
+        Assertions.assertEquals(Collections.emptySet(),
+                readonlyBookies1,
+                "There should be no read only bookies initially.");
 
         BookieId bookieId0 = getBookie(0);
         BookieId bookieId1 = getBookie(1);
 
         boolean isUnavailable1 = bookieWatcher.isBookieUnavailable(bookieId0);
-        Assert.assertFalse("The bookie should not be unavailable.", isUnavailable1);
+        Assertions.assertFalse(isUnavailable1, "The bookie should not be unavailable.");
 
         // Next, set to read only, which is still available
         setBookieToReadOnly(bookieId0);
@@ -100,13 +101,15 @@ public class TestBookieWatcher extends BookKeeperClusterTestCase {
         Set<BookieId> writableBookies2 = bookieWatcher.getBookies();
         Set<BookieId> readonlyBookies2 = bookieWatcher.getReadOnlyBookies();
 
-        Assert.assertEquals("There should be one writable bookie.",
-                Collections.singleton(bookieId1), writableBookies2);
-        Assert.assertEquals("There should be one read only bookie.",
-                Collections.singleton(bookieId0), readonlyBookies2);
+        Assertions.assertEquals(Collections.singleton(bookieId1),
+                writableBookies2,
+                "There should be one writable bookie.");
+        Assertions.assertEquals(Collections.singleton(bookieId0),
+                readonlyBookies2,
+                "There should be one read only bookie.");
 
         boolean isUnavailable2 = bookieWatcher.isBookieUnavailable(bookieId0);
-        Assert.assertFalse("The bookie should not be unavailable.", isUnavailable2);
+        Assertions.assertFalse(isUnavailable2, "The bookie should not be unavailable.");
 
         // Next, kill it, which should make it unavailable
         killBookieAndWaitForZK(0);
@@ -114,12 +117,13 @@ public class TestBookieWatcher extends BookKeeperClusterTestCase {
         Set<BookieId> writableBookies3 = bookieWatcher.getBookies();
         Set<BookieId> readonlyBookies3 = bookieWatcher.getReadOnlyBookies();
 
-        Assert.assertEquals("There should be one writable bookie.",
-                Collections.singleton(bookieId1), writableBookies3);
-        Assert.assertEquals("There should be no read only bookies.", Collections.emptySet(), readonlyBookies3);
+        Assertions.assertEquals(Collections.singleton(bookieId1),
+                writableBookies3,
+                "There should be one writable bookie.");
+        Assertions.assertEquals(Collections.emptySet(), readonlyBookies3, "There should be no read only bookies.");
 
         boolean isUnavailable3 = bookieWatcher.isBookieUnavailable(bookieId0);
-        Assert.assertTrue("The bookie should be unavailable.", isUnavailable3);
+        Assertions.assertTrue(isUnavailable3, "The bookie should be unavailable.");
     }
 
     @Test

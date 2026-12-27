@@ -20,8 +20,8 @@
 package org.apache.bookkeeper.tools.cli.commands.cookie;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -35,17 +35,12 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tools.cli.helpers.CookieCommandTestBase;
 import org.apache.bookkeeper.tools.common.BKFlags;
 import org.apache.bookkeeper.versioning.LongVersion;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link DeleteCookieCommand}.
  */
 public class DeleteCookieCommandTest extends CookieCommandTestBase {
-
-    @Rule
-    public final TemporaryFolder testFolder = new TemporaryFolder();
 
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
     private final PrintStream console = new PrintStream(output);
@@ -88,7 +83,7 @@ public class DeleteCookieCommandTest extends CookieCommandTestBase {
     public void testDeleteCookieFromExistentCookieFile() throws Exception {
         assertTrue(runCommand(new String[] { BOOKIE_ID }));
         String consoleOutput = getConsoleOutput();
-        assertTrue(consoleOutput, consoleOutput.isEmpty());
+        assertTrue(consoleOutput.isEmpty(), consoleOutput);
         verify(rm, times(1)).removeCookie(eq(BookieId.parse(BOOKIE_ID)), eq(new LongVersion(-1L)));
     }
 
@@ -102,9 +97,7 @@ public class DeleteCookieCommandTest extends CookieCommandTestBase {
 
         assertFalse(runCommand(new String[] { BOOKIE_ID }));
         String consoleOutput = getConsoleOutput();
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("Cookie not found for bookie '" + BOOKIE_ID + "'"));
+        assertTrue(consoleOutput.contains("Cookie not found for bookie '" + BOOKIE_ID + "'"), consoleOutput);
         verify(rm, times(1)).removeCookie(eq(BookieId.parse(BOOKIE_ID)), eq(new LongVersion(-1L)));
     }
 
@@ -118,12 +111,9 @@ public class DeleteCookieCommandTest extends CookieCommandTestBase {
 
         assertFalse(runCommand(new String[] { BOOKIE_ID }));
         String consoleOutput = getConsoleOutput();
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("Exception on deleting cookie for bookie '" + BOOKIE_ID + "'"));
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains(OperationRejectedException.class.getName()));
+        assertTrue(consoleOutput.contains("Exception on deleting cookie for bookie '" + BOOKIE_ID + "'"),
+                consoleOutput);
+        assertTrue(consoleOutput.contains(OperationRejectedException.class.getName()), consoleOutput);
         verify(rm, times(1)).removeCookie(eq(BookieId.parse(BOOKIE_ID)), eq(new LongVersion(-1L)));
     }
 

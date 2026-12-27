@@ -17,13 +17,13 @@
  */
 package org.apache.bookkeeper.tls;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-import static org.junit.Assume.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -65,20 +65,20 @@ import org.apache.bookkeeper.tls.TLSContextFactory.KeyStoreType;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.bookkeeper.util.TestUtils;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Tests with TLS enabled.
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@MethodSource("data")
 public class TestTLS extends BookKeeperClusterTestCase {
 
     private static final Logger LOG = LoggerFactory.getLogger(TestPerChannelBookieClient.class);
@@ -95,7 +95,6 @@ public class TestTLS extends BookKeeperClusterTestCase {
     private KeyStoreType serverTrustStoreFormat;
     private final boolean useV2Protocol;
 
-    @Parameters
     public static Collection<Object[]> data() {
         return Arrays.asList(new Object[][] {
                  { "JKS", "JKS", false },
@@ -122,7 +121,7 @@ public class TestTLS extends BookKeeperClusterTestCase {
         return Paths.get(this.getClass().getClassLoader().getResource(resource).toURI()).toString();
     }
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         /* client configuration */
@@ -229,7 +228,7 @@ public class TestTLS extends BookKeeperClusterTestCase {
         super.setUp();
     }
 
-    @After
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         super.tearDown();
@@ -241,7 +240,7 @@ public class TestTLS extends BookKeeperClusterTestCase {
     @Test
     public void testGetBouncyCastleProviderName() throws Exception {
         String bcName = TLSContextFactory.getProvider().getName();
-        Assert.assertEquals(bcName, TLSContextFactory.BC_FIPS);
+        Assertions.assertEquals(bcName, TLSContextFactory.BC_FIPS);
     }
 
     /**
@@ -323,7 +322,7 @@ public class TestTLS extends BookKeeperClusterTestCase {
             Enumeration<LedgerEntry> entries = lh.readEntries(0, numEntries);
             while (entries.hasMoreElements()) {
                 LedgerEntry e = entries.nextElement();
-                assertTrue("Entry contents incorrect", Arrays.equals(e.getEntry(), testEntry));
+                assertTrue(Arrays.equals(e.getEntry(), testEntry), "Entry contents incorrect");
             }
             BookKeeperAdmin admin = new BookKeeperAdmin(client, baseClientConf);
             return admin.getLedgerMetadata(lh);
@@ -385,7 +384,7 @@ public class TestTLS extends BookKeeperClusterTestCase {
         ClientConfiguration clientConf = new ClientConfiguration(baseClientConf);
         try {
             testClient(clientConf, numBookies);
-            Assert.fail("Should have fail due to invalid cert");
+            Assertions.fail("Should have fail due to invalid cert");
         } catch (Exception e) {
             // Ok.
         }
@@ -438,7 +437,7 @@ public class TestTLS extends BookKeeperClusterTestCase {
                 }, null);
             }
             latch.await(1, TimeUnit.SECONDS);
-            Assert.assertNotEquals(result.get(), BKException.Code.OK);
+            Assertions.assertNotEquals(result.get(), BKException.Code.OK);
 
             // Sleep so, cert file can be refreshed
             Thread.sleep(refreshDurationInSec * 1000 + 1000);
@@ -457,7 +456,7 @@ public class TestTLS extends BookKeeperClusterTestCase {
                 }, null);
             }
             latchWithValidCert.await(1, TimeUnit.SECONDS);
-            Assert.assertEquals(validCertResult.get(), BKException.Code.OK);
+            Assertions.assertEquals(validCertResult.get(), BKException.Code.OK);
             newTlsCertFile.delete();
         }
     }
@@ -901,40 +900,50 @@ public class TestTLS extends BookKeeperClusterTestCase {
                     .append(TestUtils.buildStatsCounterPathFromBookieID(bookie.getBookieId()))
                     .append(".");
             // check stats on TLS enabled client
-            assertEquals("Mismatch TLS channel count", 1,
+            assertEquals(1,
                     tlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.ACTIVE_TLS_CHANNEL_COUNTER).get().longValue());
-            assertEquals("TLS handshake failure unexpected", 0,
+                    + BookKeeperClientStats.ACTIVE_TLS_CHANNEL_COUNTER).get().longValue(),
+                    "Mismatch TLS channel count");
+            assertEquals(0,
                     tlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.FAILED_TLS_HANDSHAKE_COUNTER).get().longValue());
-            assertEquals("Mismatch non-TLS channel count", 0,
+                    + BookKeeperClientStats.FAILED_TLS_HANDSHAKE_COUNTER).get().longValue(),
+                    "TLS handshake failure unexpected");
+            assertEquals(0,
                     tlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.ACTIVE_NON_TLS_CHANNEL_COUNTER).get().longValue());
-            assertEquals("Connection failures unexpected", 0,
+                    + BookKeeperClientStats.ACTIVE_NON_TLS_CHANNEL_COUNTER).get().longValue(),
+                    "Mismatch non-TLS channel count");
+            assertEquals(0,
                     tlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.FAILED_CONNECTION_COUNTER).get().longValue());
+                    + BookKeeperClientStats.FAILED_CONNECTION_COUNTER).get().longValue(),
+                    "Connection failures unexpected");
 
             // check stats on non-TLS enabled client
-            assertEquals("Mismatch TLS channel count", 0,
+            assertEquals(0,
                     nonTlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.ACTIVE_TLS_CHANNEL_COUNTER).get().longValue());
-            assertEquals("TLS handshake failure unexpected", 0,
+                    + BookKeeperClientStats.ACTIVE_TLS_CHANNEL_COUNTER).get().longValue(),
+                    "Mismatch TLS channel count");
+            assertEquals(0,
                     nonTlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.FAILED_TLS_HANDSHAKE_COUNTER).get().longValue());
-            assertEquals("Mismatch non-TLS channel count", 1,
+                    + BookKeeperClientStats.FAILED_TLS_HANDSHAKE_COUNTER).get().longValue(),
+                    "TLS handshake failure unexpected");
+            assertEquals(1,
                     nonTlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.ACTIVE_NON_TLS_CHANNEL_COUNTER).get().longValue());
-            assertEquals("Connection failures unexpected", 0,
+                    + BookKeeperClientStats.ACTIVE_NON_TLS_CHANNEL_COUNTER).get().longValue(),
+                    "Mismatch non-TLS channel count");
+            assertEquals(0,
                     nonTlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.FAILED_CONNECTION_COUNTER).get().longValue());
+                    + BookKeeperClientStats.FAILED_CONNECTION_COUNTER).get().longValue(),
+                    "Connection failures unexpected");
 
             bookie.shutdown();
-            assertEquals("Mismatch TLS channel count", 0,
+            assertEquals(0,
                     tlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.ACTIVE_TLS_CHANNEL_COUNTER).get().longValue());
-            assertEquals("Mismatch non-TLS channel count", 0,
+                    + BookKeeperClientStats.ACTIVE_TLS_CHANNEL_COUNTER).get().longValue(),
+                    "Mismatch TLS channel count");
+            assertEquals(0,
                     nonTlsClient.getTestStatsProvider().getCounter(nameBuilder
-                    + BookKeeperClientStats.ACTIVE_NON_TLS_CHANNEL_COUNTER).get().longValue());
+                    + BookKeeperClientStats.ACTIVE_NON_TLS_CHANNEL_COUNTER).get().longValue(),
+                    "Mismatch non-TLS channel count");
 
         }
     }
@@ -995,9 +1004,10 @@ public class TestTLS extends BookKeeperClusterTestCase {
                 .append("bookie_")
                 .append(TestUtils.buildStatsCounterPathFromBookieID(bookie.getBookieId()))
                 .append(".");
-        assertEquals("TLS handshake failure expected", 1,
+        assertEquals(1,
                 client.getTestStatsProvider().getCounter(nameBuilder
-                + BookKeeperClientStats.FAILED_TLS_HANDSHAKE_COUNTER).get().longValue());
+                + BookKeeperClientStats.FAILED_TLS_HANDSHAKE_COUNTER).get().longValue(),
+                "TLS handshake failure expected");
     }
 
     /**

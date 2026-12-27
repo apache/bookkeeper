@@ -34,9 +34,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.NullAppender;
-import org.junit.rules.TestRule;
-import org.junit.runner.Description;
-import org.junit.runners.model.Statement;
+import org.junit.jupiter.api.extension.AfterEachCallback;
+import org.junit.jupiter.api.extension.AfterTestExecutionCallback;
+import org.junit.jupiter.api.extension.BeforeEachCallback;
+import org.junit.jupiter.api.extension.ExtensionContext;
 import org.slf4j.Marker;
 import org.slf4j.event.KeyValuePair;
 import org.slf4j.event.Level;
@@ -45,7 +46,7 @@ import org.slf4j.event.LoggingEvent;
 /**
  * A utility class for testing logger output.
  */
-public class LoggerOutput implements TestRule {
+public class LoggerOutput implements BeforeEachCallback, AfterTestExecutionCallback, AfterEachCallback {
 
     private NullAppender logAppender;
     private List<LogEvent> capturedEvents;
@@ -56,46 +57,47 @@ public class LoggerOutput implements TestRule {
     }
 
     @Override
-    public Statement apply(final Statement base, Description description) {
-        return new Statement() {
+    public void beforeEach(ExtensionContext context) {
+        LoggerContext lc = (LoggerContext) LogManager.getContext(false);
+        logAppender = spy(NullAppender.createAppender(UUID.randomUUID().toString()));
+        logAppender.start();
+        capturedEvents = new CopyOnWriteArrayList<>();
+        // Snapshot each event eagerly via toImmutable(): some logging
+        // backends (e.g. slog's Log4j2Logger) reuse a thread-local
+        // MutableLogEvent across calls, so capturing the reference
+        // alone would have all captured events alias to the last
+        // emit on each thread.
+        doAnswer(invocation -> {
+            LogEvent event = invocation.getArgument(0);
+            capturedEvents.add(event.toImmutable());
+            return null;
+        }).when(logAppender).append(any(LogEvent.class));
+        lc.getConfiguration().addAppender(logAppender);
+        lc.getRootLogger().addAppender(lc.getConfiguration().getAppender(logAppender.getName()));
+        lc.updateLoggers();
+    }
 
-            @Override
-            public void evaluate() throws Throwable {
-                LoggerContext lc = (LoggerContext) LogManager.getContext(false);
-                logAppender = spy(NullAppender.createAppender(UUID.randomUUID().toString()));
-                logAppender.start();
-                capturedEvents = new CopyOnWriteArrayList<>();
-                // Snapshot each event eagerly via toImmutable(): some logging
-                // backends (e.g. slog's Log4j2Logger) reuse a thread-local
-                // MutableLogEvent across calls, so capturing the reference
-                // alone would have all captured events alias to the last
-                // emit on each thread.
-                doAnswer(invocation -> {
-                    LogEvent event = invocation.getArgument(0);
-                    capturedEvents.add(event.toImmutable());
-                    return null;
-                }).when(logAppender).append(any(LogEvent.class));
-                lc.getConfiguration().addAppender(logAppender);
-                lc.getRootLogger().addAppender(lc.getConfiguration().getAppender(logAppender.getName()));
-                lc.updateLoggers();
-                try {
-                    base.evaluate();
-                    if (!logEventExpectations.isEmpty()) {
-                        List<LoggingEvent> logEvents = capturedEvents.stream()
-                                .map(LoggerOutput::toSlf4j)
-                                .collect(Collectors.toList());
-                        for (Consumer<List<LoggingEvent>> expectation : logEventExpectations) {
-                            expectation.accept(logEvents);
-                        }
-                    }
-                } finally {
-                    lc.getRootLogger().removeAppender(lc.getConfiguration().getAppender(logAppender.getName()));
-                    lc.updateLoggers();
-                    logEventExpectations.clear();
-                    capturedEvents = null;
-                }
+    @Override
+    public void afterTestExecution(ExtensionContext context) {
+        if (context.getExecutionException().isEmpty() && !logEventExpectations.isEmpty()) {
+            List<LoggingEvent> logEvents = capturedEvents.stream()
+                    .map(LoggerOutput::toSlf4j)
+                    .collect(Collectors.toList());
+            for (Consumer<List<LoggingEvent>> expectation : logEventExpectations) {
+                expectation.accept(logEvents);
             }
-        };
+        }
+    }
+
+    @Override
+    public void afterEach(ExtensionContext context) {
+        if (logAppender != null) {
+            LoggerContext lc = (LoggerContext) LogManager.getContext(false);
+            lc.getRootLogger().removeAppender(lc.getConfiguration().getAppender(logAppender.getName()));
+            lc.updateLoggers();
+        }
+        logEventExpectations.clear();
+        capturedEvents = null;
     }
 
     private static LoggingEvent toSlf4j(LogEvent log4jEvent) {
@@ -147,7 +149,9 @@ public class LoggerOutput implements TestRule {
 
             @Override
             public List<KeyValuePair> getKeyValuePairs() {
-                return null;
+                return log4jEvent.getContextData().toMap().entrySet().stream()
+                        .map(e -> new KeyValuePair(e.getKey(), e.getValue()))
+                        .collect(Collectors.toList());
             }
 
             @Override
@@ -157,7 +161,7 @@ public class LoggerOutput implements TestRule {
 
             @Override
             public Throwable getThrowable() {
-                return null;
+                return log4jEvent.getThrown();
             }
         };
     }

@@ -20,10 +20,10 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
@@ -62,10 +62,9 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.proto.BookieProtocol;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -79,7 +78,7 @@ public class DbLedgerStorageTest {
     protected LedgerDirsManager ledgerDirsManager;
     protected ServerConfiguration conf;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         tmpDir = File.createTempFile("bkTest", ".dir");
         tmpDir.delete();
@@ -102,7 +101,7 @@ public class DbLedgerStorageTest {
         });
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         storage.shutdown();
         tmpDir.delete();
@@ -885,10 +884,10 @@ public class DbLedgerStorageTest {
         field1.setAccessible(true);
         Set<Long> pendingDeletedLedgers = (Set<Long>) field1.get(ledgerMetadataIndex);
 
-        Assert.assertEquals(pendingDeletedLedgers.size(), 0);
+        assertEquals(pendingDeletedLedgers.size(), 0);
         pendingDeletedLedgers.add(2L);
         bookie.getLedgerStorage().flush();
-        Assert.assertEquals(pendingDeletedLedgers.size(), 0);
+        assertEquals(pendingDeletedLedgers.size(), 0);
     }
 
     @Test
@@ -925,17 +924,17 @@ public class DbLedgerStorageTest {
         checkpointSource.checkpointComplete(staleCheckpoint, true);
 
         LogMark markAfterStaleCheckpoint = readLogMark(ledgerDirMark);
-        assertEquals("lastMark must stay at newer checkpoint",
-                9, markAfterStaleCheckpoint.getLogFileId());
+        assertEquals(9, markAfterStaleCheckpoint.getLogFileId(),
+                "lastMark must stay at newer checkpoint");
         assertEquals(300, markAfterStaleCheckpoint.getLogFileOffset());
 
         for (long id = 3; id <= 8; id++) {
             File journalFile = new File(journalDir, Long.toHexString(id) + ".txn");
-            assertFalse("Journal " + id + " should have been garbage collected", journalFile.exists());
+            assertFalse(journalFile.exists(), "Journal " + id + " should have been garbage collected");
         }
         for (long id = 9; id <= 10; id++) {
             File journalFile = new File(journalDir, Long.toHexString(id) + ".txn");
-            assertTrue("Journal " + id + " should still exist", journalFile.exists());
+            assertTrue(journalFile.exists(), "Journal " + id + " should still exist");
         }
     }
 
@@ -969,8 +968,8 @@ public class DbLedgerStorageTest {
         checkpointSource.checkpointComplete(staleCheckpoint, true);
 
         LogMark markAfterStaleCheckpoint = readLogMark(ledgerDirMark);
-        assertEquals("Reloaded lastMark must seed the monotonic guard",
-                9, markAfterStaleCheckpoint.getLogFileId());
+        assertEquals(9, markAfterStaleCheckpoint.getLogFileId(),
+                "Reloaded lastMark must seed the monotonic guard");
         assertEquals(300, markAfterStaleCheckpoint.getLogFileOffset());
     }
 
@@ -1014,8 +1013,8 @@ public class DbLedgerStorageTest {
                 checkpointSource.checkpointComplete(staleCheckpoint, true);
                 return null;
             });
-            assertTrue("Stale checkpoint should reach lastMark persistence",
-                    stalePersistStarted.await(10, TimeUnit.SECONDS));
+            assertTrue(stalePersistStarted.await(10, TimeUnit.SECONDS),
+                    "Stale checkpoint should reach lastMark persistence");
 
             Future<?> newerFuture = executor.submit(() -> {
                 checkpointSource.checkpointComplete(newerCheckpoint, true);
@@ -1030,41 +1029,41 @@ public class DbLedgerStorageTest {
         }
 
         LogMark markAfterFlush = readLogMark(ledgerDirMark);
-        assertEquals("lastMark must not regress after concurrent checkpoints",
-                9, markAfterFlush.getLogFileId());
+        assertEquals(9, markAfterFlush.getLogFileId(),
+                "lastMark must not regress after concurrent checkpoints");
         assertEquals(300, markAfterFlush.getLogFileOffset());
 
         for (long id = 3; id <= 8; id++) {
             File journalFile = new File(journalDir, Long.toHexString(id) + ".txn");
-            assertFalse("Journal " + id + " should have been garbage collected", journalFile.exists());
+            assertFalse(journalFile.exists(), "Journal " + id + " should have been garbage collected");
         }
         for (long id = 9; id <= 10; id++) {
             File journalFile = new File(journalDir, Long.toHexString(id) + ".txn");
-            assertTrue("Journal " + id + " should still exist", journalFile.exists());
+            assertTrue(journalFile.exists(), "Journal " + id + " should still exist");
         }
 
         journal.getLastLogMark().getCurMark().setLogMark(0, 0);
         journal.getLastLogMark().readLog();
         LogMark restartMark = journal.getLastLogMark().getCurMark();
-        assertEquals("Reloaded lastMark should be 9", 9, restartMark.getLogFileId());
-        assertEquals("Reloaded lastMark offset should be restored from disk",
-                300, restartMark.getLogFileOffset());
+        assertEquals(9, restartMark.getLogFileId(), "Reloaded lastMark should be 9");
+        assertEquals(300, restartMark.getLogFileOffset(),
+                "Reloaded lastMark offset should be restored from disk");
 
         File markedJournal = new File(journalDir,
                 Long.toHexString(restartMark.getLogFileId()) + ".txn");
-        assertTrue("Journal file " + restartMark.getLogFileId() + " must exist for recovery",
-                markedJournal.exists());
+        assertTrue(markedJournal.exists(),
+                "Journal file " + restartMark.getLogFileId() + " must exist for recovery");
 
         List<Long> replayLogs = Journal.listJournalIds(journalDir,
                 journalId -> journalId >= restartMark.getLogFileId());
-        assertTrue("Replay journal list must contain the marked journal",
-                replayLogs.size() > 0 && replayLogs.get(0) == restartMark.getLogFileId());
+        assertTrue(replayLogs.size() > 0 && replayLogs.get(0) == restartMark.getLogFileId(),
+                "Replay journal list must contain the marked journal");
     }
 
     private static void createJournalFiles(File journalDir, long startId, long endId) throws IOException {
         for (long id = startId; id <= endId; id++) {
             File journalFile = new File(journalDir, Long.toHexString(id) + ".txn");
-            assertTrue("Failed to create journal file " + id, journalFile.createNewFile());
+            assertTrue(journalFile.createNewFile(), "Failed to create journal file " + id);
         }
     }
 
@@ -1081,7 +1080,7 @@ public class DbLedgerStorageTest {
 
     private static void awaitLatch(CountDownLatch latch, String message) {
         try {
-            assertTrue(message, latch.await(10, TimeUnit.SECONDS));
+            assertTrue(latch.await(10, TimeUnit.SECONDS), message);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AssertionError(message, e);

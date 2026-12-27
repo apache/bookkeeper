@@ -19,7 +19,7 @@
 package org.apache.bookkeeper.tests.integration;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.dockerjava.api.DockerClient;
 import java.util.concurrent.ExecutionException;
@@ -32,20 +32,20 @@ import org.apache.bookkeeper.client.api.WriteHandle;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils;
 import org.apache.bookkeeper.tests.integration.utils.DockerUtils;
-import org.jboss.arquillian.junit.Arquillian;
+import org.jboss.arquillian.junit5.ArquillianExtension;
 import org.jboss.arquillian.test.api.ArquillianResource;
-import org.junit.Assert;
-import org.junit.FixMethodOrder;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.MethodSorters;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Test cluster related commands in bookie shell.
  */
 @Slf4j
-@RunWith(Arquillian.class)
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@ExtendWith(ArquillianExtension.class)
+@TestMethodOrder(MethodOrderer.MethodName.class)
 public class TestBookieShellCluster extends BookieShellTestBase {
 
     @ArquillianResource
@@ -115,10 +115,10 @@ public class TestBookieShellCluster extends BookieShellTestBase {
              .withPassword(PASSWORD)
              .execute().get();
              LedgerEntries entries = reader.read(0, n - 1)) {
-            Assert.assertEquals(reader.getLastAddConfirmed(), n - 1);
+            Assertions.assertEquals(reader.getLastAddConfirmed(), n - 1);
 
             for (int i = 0; i < n; i++) {
-                Assert.assertEquals("entry" + i, new String(entries.getEntry(i).getEntryBytes(), UTF_8));
+                Assertions.assertEquals("entry" + i, new String(entries.getEntry(i).getEntryBytes(), UTF_8));
             }
         }
     }
@@ -156,13 +156,13 @@ public class TestBookieShellCluster extends BookieShellTestBase {
             log.info("Validate that we cannot read back");
             try {
                 validateNEntries(bk, ledgerId1, numEntries);
-                Assert.fail("Shouldn't have been able to find anything");
+                Assertions.fail("Shouldn't have been able to find anything");
             } catch (BKException.BKNoSuchLedgerExistsException e) {
                 // expected
             }
             try {
                 validateNEntries(bk, ledgerId2, numEntries);
-                Assert.fail("Shouldn't have been able to find anything");
+                Assertions.fail("Shouldn't have been able to find anything");
             } catch (BKException.BKNoSuchLedgerExistsException e) {
                 // expected
             }
@@ -208,9 +208,9 @@ public class TestBookieShellCluster extends BookieShellTestBase {
             log.info("Verify that we cannot open ledger");
             try {
                 validateNEntries(bk, ledgerId, numEntries);
-                Assert.fail("Shouldn't have been able to find anything");
+                Assertions.fail("Shouldn't have been able to find anything");
             } catch (ExecutionException ee) {
-                Assert.assertEquals(ee.getCause().getClass(),
+                Assertions.assertEquals(ee.getCause().getClass(),
                         BKException.BKNoSuchLedgerExistsOnMetadataServerException.class);
             }
 

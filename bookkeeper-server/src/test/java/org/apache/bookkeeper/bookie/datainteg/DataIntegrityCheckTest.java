@@ -71,10 +71,10 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.meta.MockLedgerManager;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.MockBookieClient;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test of DataIntegrityCheckImpl.
@@ -91,12 +91,12 @@ public class DataIntegrityCheckTest {
 
     private OrderedExecutor executor = null;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         executor = OrderedExecutor.newBuilder().numThreads(1).name("test").build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (executor != null) {
             executor.shutdownNow();
@@ -229,7 +229,7 @@ public class DataIntegrityCheckTest {
         assertThat(storage.isFenced(0xbeefL), is(true));
     }
 
-    @Test(expected = ExecutionException.class)
+    @Test
     public void testFailureInPrebootMarkFailsAll() throws Exception {
         MockLedgerManager lm = new MockLedgerManager();
 
@@ -254,7 +254,7 @@ public class DataIntegrityCheckTest {
                                                                  mock(EntryCopier.class),
                                                                  mock(BookKeeperAdmin.class),
                                                                  Schedulers.io());
-        impl.runPreBootCheck("test").get();
+        Assertions.assertThrows(ExecutionException.class, () -> impl.runPreBootCheck("test").get());
     }
 
     @Test
@@ -433,7 +433,7 @@ public class DataIntegrityCheckTest {
 //
 //        try {
 //            impl.recoverLedgersInLimbo(ledgers).get();
-//            Assert.fail("Shouldn't continue on an IOException");
+//            Assertions.fail("Shouldn't continue on an IOException");
 //        } catch (ExecutionException ee) {
 //            assertThat(ee.getCause(), instanceOf(IOException.class));
 //        }
@@ -1518,7 +1518,7 @@ public class DataIntegrityCheckTest {
         storage.setStorageStateFlag(StorageState.NEEDS_INTEGRITY_CHECK);
         try {
             impl.runFullCheck().get();
-            Assert.fail("Should have failed on flush");
+            Assertions.fail("Should have failed on flush");
         } catch (ExecutionException ee) {
             assertThat(ee.getCause(), instanceOf(IOException.class));
         }

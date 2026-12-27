@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -33,9 +33,8 @@ import org.apache.distributedlog.exceptions.EndOfStreamException;
 import org.apache.distributedlog.exceptions.WriteException;
 import org.apache.distributedlog.util.FailpointUtils;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link AppendOnlyStreamWriter}.
@@ -43,12 +42,11 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
 
-    @Rule
-    public TestName testNames = new TestName();
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBasicReadAndWriteBehavior() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogManager dlmwrite = createNewDLM(conf, name);
         DistributedLogManager dlmreader = createNewDLM(conf, name);
         byte[] byteStream = DLMTestUtil.repeatString("abc", 51).getBytes();
@@ -77,9 +75,10 @@ public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
         dlmwrite.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWriteFutureDoesNotCompleteUntilWritePersisted() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.setPeriodicFlushFrequencyMilliSeconds(Integer.MAX_VALUE);
         conf.setImmediateFlushEnabled(false);
@@ -111,9 +110,10 @@ public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
         dlmreader.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testPositionUpdatesOnlyAfterWriteCompletion() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.setPeriodicFlushFrequencyMilliSeconds(10 * 1000);
         conf.setImmediateFlushEnabled(false);
@@ -150,9 +150,10 @@ public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
         dlmreader.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testPositionDoesntUpdateBeforeWriteCompletion() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
 
         // Long flush time, but we don't wait for it.
@@ -176,9 +177,10 @@ public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
         dlmwriter.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testPositionUpdatesOnlyAfterWriteCompletionWithoutFsync() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.setPeriodicFlushFrequencyMilliSeconds(1 * 1000);
         conf.setImmediateFlushEnabled(false);
@@ -198,9 +200,10 @@ public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
         dlmwriter.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWriterStartsAtTxidZeroForEmptyStream() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.setImmediateFlushEnabled(true);
         conf.setOutputBufferSize(1024);
@@ -218,9 +221,10 @@ public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testOffsetGapAfterSegmentWriterFailure() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.setImmediateFlushEnabled(false);
         conf.setPeriodicFlushFrequencyMilliSeconds(60 * 1000);
@@ -233,9 +237,10 @@ public class TestAppendOnlyStreamWriter extends TestDistributedLogBase {
         assertEquals((2 * sectionWrites + 1) * writeLen, read);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNoOffsetGapAfterSegmentWriterFailure() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.setImmediateFlushEnabled(false);
         conf.setPeriodicFlushFrequencyMilliSeconds(60 * 1000);

@@ -18,12 +18,13 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.net.URI;
@@ -70,11 +71,10 @@ import org.apache.distributedlog.metadata.LogMetadata;
 import org.apache.distributedlog.metadata.LogSegmentMetadataStoreUpdater;
 import org.apache.distributedlog.metadata.MetadataUpdater;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Assert;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for {@link DistributedLogManager}.
@@ -91,12 +91,10 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
             .setWriteQuorumSize(numBookies);
     }
 
-    @Rule
-    public TestName testNames = new TestName();
 
     private static final long DEFAULT_SEGMENT_SIZE = 1000;
 
-    @BeforeClass
+    @BeforeAll
     public static void setupCluster() throws Exception {
         setupCluster(numBookies);
     }
@@ -106,7 +104,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
      * Write multiple segments, read back multiple times.
      * Make sure all entries from all segments are read back.
      */
-    @Test(timeout = 120000)
+    @Test
+    @Timeout(120)
     public void testReadMultipleSegments() throws Exception {
         String name = "distrlog-testReadMultipleSegments";
 
@@ -139,15 +138,14 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
             while (null != record) {
                 numLogRecs++;
                 DLMTestUtil.verifyLogRecord(record);
-                assertEquals("(skipped txs in the middle) Failed at iteration " + runId,
-                        numLogRecs, record.getTransactionId());
+                assertEquals(numLogRecs, record.getTransactionId(),
+                        "(skipped txs in the middle) Failed at iteration " + runId);
                 record = reader.readNext(false);
             }
             reader.close();
             dlm.close();
 
-            assertEquals("(missed txs at the end) Failed at iteration " + runId,
-                    txid - 1, numLogRecs);
+            assertEquals(txid - 1, numLogRecs, "(missed txs at the end) Failed at iteration " + runId);
         }
     }
 
@@ -194,7 +192,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleWrite() throws Exception {
         BKDistributedLogManager dlm = createNewDLM(conf, "distrlog-simplewrite");
         BKSyncLogWriter out = dlm.startLogSegmentNonPartitioned();
@@ -212,7 +211,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNumberOfTransactions() throws Exception {
         String name = "distrlog-txncount";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -231,7 +231,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testContinuousReaders() throws Exception {
         String name = "distrlog-continuous";
         BKDistributedLogManager dlm = createNewDLM(conf, name);
@@ -285,7 +286,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
      * Create a bkdlm namespace, write a journal from txid 1, close stream.
      * Try to create a new journal from txid 1. Should throw an exception.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWriteRestartFrom1() throws Exception {
         DistributedLogManager dlm = createNewDLM(conf, "distrlog-restartFrom1");
         long txid = 1;
@@ -340,7 +342,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 90000)
+    @Test
+    @Timeout(90)
     public void testTwoWritersOnLockDisabled() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);
@@ -350,12 +353,12 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         BKDistributedLogManager manager = createNewDLM(confLocal, name);
         AsyncLogWriter writer1 = Utils.ioResult(manager.openAsyncLogWriter());
         Utils.ioResult(writer1.write(DLMTestUtil.getLogRecordInstance(1L)));
-        Assert.assertEquals(1L, writer1.getLastTxId());
+        Assertions.assertEquals(1L, writer1.getLastTxId());
         // some flaky ZK errors, Issue 3063
         Thread.sleep(1000);
         AsyncLogWriter writer2 = Utils.ioResult(manager.openAsyncLogWriter());
         Utils.ioResult(writer2.write(DLMTestUtil.getLogRecordInstance(2L)));
-        Assert.assertEquals(2L, writer2.getLastTxId());
+        Assertions.assertEquals(2L, writer2.getLastTxId());
 
         // write a record to writer 1 again
         try {
@@ -369,7 +372,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         manager.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleRead() throws Exception {
         String name = "distrlog-simpleread";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -388,7 +392,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNumberOfTransactionsWithInprogressAtEnd() throws Exception {
         String name = "distrlog-inprogressAtEnd";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -427,7 +432,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testContinuousReaderBulk() throws Exception {
         String name = "distrlog-continuous-bulk";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -474,7 +480,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testContinuousReadersWithEmptyLedgers() throws Exception {
         String name = "distrlog-continuous-emptyledgers";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -543,13 +550,15 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNonPartitionedWrites() throws Exception {
         String name = "distrlog-non-partitioned-bulk";
         testNonPartitionedWritesInternal(name, conf);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCheckLogExists() throws Exception {
         String name = "distrlog-check-log-exists";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -588,7 +597,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
     }
 
     @SuppressWarnings("deprecation")
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMetadataAccessor() throws Exception {
         String name = "distrlog-metadata-accessor";
         org.apache.distributedlog.api.MetadataAccessor metadata =
@@ -600,7 +610,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         assertEquals(null, metadata.getMetadata());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSubscriptionsStore() throws Exception {
         String name = "distrlog-subscriptions-store";
         String subscriber0 = "subscriber-0";
@@ -693,7 +704,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         return txid;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMarkEndOfStream() throws Exception {
         String name = "distrlog-mark-end-of-stream";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -732,7 +744,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWriteFailsAfterMarkEndOfStream() throws Exception {
         String name = "distrlog-mark-end-failure";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -761,12 +774,14 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMarkEndOfStreamOnEmptyStream() throws Exception {
         markEndOfStreamOnEmptyLogSegment(0);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMarkEndOfStreamOnClosedStream() throws Exception {
         markEndOfStreamOnEmptyLogSegment(3);
     }
@@ -810,16 +825,21 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000, expected = LogRecordTooLongException.class)
+    @Test
+    @Timeout(60)
     public void testMaxLogRecSize() throws Exception {
         DistributedLogManager dlm = createNewDLM(conf, "distrlog-maxlogRecSize");
         AsyncLogWriter writer = Utils.ioResult(dlm.openAsyncLogWriter());
-        Utils.ioResult(writer.write(new LogRecord(1L, DLMTestUtil.repeatString(
-                                DLMTestUtil.repeatString("abcdefgh", 256), 512).getBytes())));
-        dlm.close();
+        try {
+            assertThrows(LogRecordTooLongException.class, () -> Utils.ioResult(writer.write(new LogRecord(1L,
+                    DLMTestUtil.repeatString(DLMTestUtil.repeatString("abcdefgh", 256), 512).getBytes()))));
+        } finally {
+            dlm.close();
+        }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testMaxTransmissionSize() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(conf);
@@ -847,7 +867,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void deleteDuringRead() throws Exception {
         String name = "distrlog-delete-with-reader";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -898,7 +919,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testImmediateFlush() throws Exception {
         String name = "distrlog-immediate-flush";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -907,7 +929,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         testNonPartitionedWritesInternal(name, confLocal);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLastLogRecordWithEmptyLedgers() throws Exception {
         String name = "distrlog-lastLogRec-emptyledgers";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -955,7 +978,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLogSegmentListener() throws Exception {
         String name = "distrlog-logsegment-listener";
         int numSegments = 3;
@@ -1028,7 +1052,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLastDLSN() throws Exception {
         String name = "distrlog-get-last-dlsn";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -1080,9 +1105,10 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountAsync() throws Exception {
-        DistributedLogManager dlm = createNewDLM(conf, testNames.getMethodName());
+        DistributedLogManager dlm = createNewDLM(conf, testName);
         BKAsyncLogWriter writer = (BKAsyncLogWriter) dlm.startAsyncLogSegmentNonPartitioned();
         DLMTestUtil.generateCompletedLogSegments(dlm, conf, 2, 10);
 
@@ -1094,9 +1120,10 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInvalidStreamFromInvalidZkPath() throws Exception {
-        String baseName = testNames.getMethodName();
+        String baseName = testName;
         String streamName = "\0blah";
         URI uri = createDLMURI("/" + baseName);
         Namespace namespace = NamespaceBuilder.newBuilder()
@@ -1120,7 +1147,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testTruncationValidation() throws Exception {
         String name = "distrlog-truncation-validation";
         URI uri = createDLMURI("/" + name);
@@ -1188,8 +1216,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         {
             LogReader reader = dlm.getInputStream(DLSN.InitialDLSN);
             LogRecordWithDLSN record = reader.readNext(false);
-            assertTrue("Unexpected record : " + record,
-                    (record != null) && (record.getDlsn().compareTo(new DLSN(2, 0, 0)) == 0));
+            assertTrue((record != null) && (record.getDlsn().compareTo(new DLSN(2, 0, 0)) == 0),
+                    "Unexpected record : " + record);
             reader.close();
         }
 
@@ -1313,7 +1341,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         zookeeperClient.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDeleteLog() throws Exception {
         String name = "delete-log-should-delete-ledgers";
         DistributedLogManager dlm = createNewDLM(conf, name);
@@ -1353,7 +1382,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSyncLogWithLedgerMetadata() throws Exception {
 
         String application = "myapplication";
@@ -1379,7 +1409,8 @@ public class TestBKDistributedLogManager extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncLogWithLedgerMetadata() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);

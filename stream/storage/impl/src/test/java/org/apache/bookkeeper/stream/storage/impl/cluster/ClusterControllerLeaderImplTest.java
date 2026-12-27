@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -53,9 +53,9 @@ import org.apache.bookkeeper.stream.storage.impl.sc.StorageContainerController;
 import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.internal.util.collections.Sets;
 
 /**
@@ -75,7 +75,7 @@ public class ClusterControllerLeaderImplTest {
         new AtomicReference<>(null);
     private final CompletableFuture<Void> watchFuture = new CompletableFuture<>();
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.metadataStore = spy(new InMemClusterMetadataStore(NUM_STORAGE_CONTAINERS));
         this.metadataStore.initializeCluster(NUM_STORAGE_CONTAINERS);
@@ -148,7 +148,7 @@ public class ClusterControllerLeaderImplTest {
         this.leaderExecutor = Executors.newSingleThreadExecutor();
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != metadataStore) {
             metadataStore.close();

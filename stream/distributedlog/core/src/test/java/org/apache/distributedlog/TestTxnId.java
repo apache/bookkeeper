@@ -18,8 +18,8 @@
 package org.apache.distributedlog;
 
 import lombok.CustomLog;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test Cases for RollLogSegments.
@@ -51,13 +51,13 @@ public class TestTxnId extends TestDistributedLogBase {
 
             try {
                 writer.write(DLMTestUtil.getLogRecordInstance(3, 100000)).join();
-                Assert.fail("Shouldn't have succeeded");
+                Assertions.fail("Shouldn't have succeeded");
             } catch (Exception e) {
                 // expected
             }
 
             writer.write(DLMTestUtil.getLogRecordInstance(4, 100000)).join();
-            Assert.fail("Shouldn't be able to write");
+            Assertions.fail("Shouldn't be able to write");
         } catch (Exception e) {
             // expected
         }

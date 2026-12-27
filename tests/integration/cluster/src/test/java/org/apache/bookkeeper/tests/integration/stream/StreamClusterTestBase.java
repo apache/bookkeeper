@@ -18,6 +18,7 @@
 
 package org.apache.bookkeeper.tests.integration.stream;
 
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.Collectors;
@@ -30,8 +31,9 @@ import org.apache.bookkeeper.clients.utils.NetUtils;
 import org.apache.bookkeeper.stream.proto.common.Endpoint;
 import org.apache.bookkeeper.tests.integration.cluster.BookKeeperClusterTestBase;
 import org.apache.bookkeeper.tests.integration.topologies.BKClusterSpec;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Similar as {@link org.apache.bookkeeper.tests.integration.cluster.BookKeeperClusterTestBase},
@@ -45,7 +47,14 @@ public abstract class StreamClusterTestBase extends BookKeeperClusterTestBase {
     protected static final String STREAM_URI = "--service-uri bk://localhost:4181";
     protected static final String TEST_TABLE = "test-table";
 
-    @BeforeClass
+    protected String testName;
+
+    @BeforeEach
+    protected final void setTestName(TestInfo testInfo) {
+        testName = testInfo.getTestMethod().map(Method::getName).orElse(testInfo.getDisplayName());
+    }
+
+    @BeforeAll
     public static void setupCluster() throws Exception {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < 8; i++) {
@@ -69,11 +78,6 @@ public abstract class StreamClusterTestBase extends BookKeeperClusterTestBase {
             "tables",
             "create",
             TEST_TABLE);
-    }
-
-    @AfterClass
-    public static void teardownCluster() {
-        BookKeeperClusterTestBase.teardownCluster();
     }
 
     protected static int getNumBookies() {

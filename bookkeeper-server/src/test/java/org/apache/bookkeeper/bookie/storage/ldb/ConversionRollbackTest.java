@@ -41,8 +41,8 @@ import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.commons.io.FileUtils;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 
 /**
@@ -118,7 +118,7 @@ public class ConversionRollbackTest {
         shell.setConf(conf);
         int res = shell.run(new String[] { "convert-to-interleaved-storage" });
 
-        Assert.assertEquals(0, res);
+        Assertions.assertEquals(0, res);
 
         // Verify that interleaved storage index has the same entries
         InterleavedLedgerStorage interleavedStorage = new InterleavedLedgerStorage();
@@ -128,11 +128,11 @@ public class ConversionRollbackTest {
         interleavedStorage.setCheckpointer(checkpointer);
 
         Set<Long> ledgers = Sets.newTreeSet(interleavedStorage.getActiveLedgersInRange(0, Long.MAX_VALUE));
-        Assert.assertEquals(Sets.newTreeSet(Lists.newArrayList(0L, 1L, 2L, 3L, 4L)), ledgers);
+        Assertions.assertEquals(Sets.newTreeSet(Lists.newArrayList(0L, 1L, 2L, 3L, 4L)), ledgers);
 
         for (long ledgerId = 0; ledgerId < 5; ledgerId++) {
-            Assert.assertEquals(true, interleavedStorage.isFenced(ledgerId));
-            Assert.assertEquals("ledger-" + ledgerId, new String(interleavedStorage.readMasterKey(ledgerId)));
+            Assertions.assertEquals(true, interleavedStorage.isFenced(ledgerId));
+            Assertions.assertEquals("ledger-" + ledgerId, new String(interleavedStorage.readMasterKey(ledgerId)));
 
             for (long entryId = 0; entryId < 10000; entryId++) {
                 ByteBuf entry = Unpooled.buffer(1024);
@@ -141,7 +141,7 @@ public class ConversionRollbackTest {
                 entry.writeBytes(("entry-" + entryId).getBytes());
 
                 ByteBuf result = interleavedStorage.getEntry(ledgerId, entryId);
-                Assert.assertEquals(entry, result);
+                Assertions.assertEquals(entry, result);
             }
         }
 

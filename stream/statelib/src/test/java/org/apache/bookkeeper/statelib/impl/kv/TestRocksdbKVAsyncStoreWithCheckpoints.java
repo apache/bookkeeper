@@ -21,10 +21,11 @@ package org.apache.bookkeeper.statelib.impl.kv;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
 import static org.apache.bookkeeper.statelib.testing.executors.MockExecutorController.THREAD_NAME_PREFIX;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
@@ -38,6 +39,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import lombok.CustomLog;
 import org.apache.bookkeeper.common.coder.ByteArrayCoder;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
@@ -52,14 +54,12 @@ import org.apache.distributedlog.DLSN;
 import org.apache.distributedlog.TestDistributedLogBase;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.api.namespace.NamespaceBuilder;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Unit test of {@link RocksdbKVStore}.
@@ -70,7 +70,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
     private static URI uri;
     private static Namespace namespace;
 
-    @BeforeClass
+    @BeforeAll
     public static void setupCluster() throws Exception {
         TestDistributedLogBase.setupCluster();
         uri = DLMTestUtil.createDLMURI(zkPort, "/mvcc");
@@ -84,7 +84,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
             .build();
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardownCluster() throws Exception {
         if (null != namespace) {
             namespace.close();
@@ -92,10 +92,8 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         TestDistributedLogBase.teardownCluster();
     }
 
-    @Rule
-    public final TestName runtime = new TestName();
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
+    @TempDir
+    public File testDir;
 
     private String streamName;
     private RocksdbKVAsyncStore<byte[], byte[]> store;
@@ -107,14 +105,16 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
     private File localDir;
     private File remoteDir;
 
-    @Before
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
         ensureURICreated(uri);
 
-        localDir = testDir.newFolder("local");
-        remoteDir = testDir.newFolder("remote");
+        localDir = new File(testDir, "local");
+        localDir.mkdirs();
+        remoteDir = new File(testDir, "remote");
+        remoteDir.mkdirs();
 
         checkpointStore = new FSCheckpointManager(remoteDir);
 
@@ -133,7 +133,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         store = new RocksdbKVAsyncStore<>(
             () -> new RocksdbKVStore<>(),
             () -> namespace);
-        FutureUtils.result(store.init(initSpec(runtime.getMethodName())));
+        FutureUtils.result(store.init(initSpec(testName)), 120, TimeUnit.SECONDS);
     }
 
     private StateStoreSpec initSpec(String streamName) {
@@ -152,7 +152,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
             .build();
     }
 
-    @After
+    @AfterEach
     @Override
     public void teardown() throws Exception {
         if (null != streamName) {
@@ -178,8 +178,8 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         super.teardown();
     }
 
-    @Test(expected = NullPointerException.class)
-    public void testInitMissingStreamName() throws Exception {
+    @Test
+    public void testInitMissingStreamName() {
         this.streamName = "test-init-missing-stream-name";
         StateStoreSpec spec = StateStoreSpec.builder()
             .name(streamName)
@@ -187,7 +187,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
             .valCoder(ByteArrayCoder.of())
             .localStateStoreDir(localDir)
             .build();
-        result(store.init(spec));
+        assertThrows(NullPointerException.class, () -> result(store.init(spec)));
     }
 
     private byte[] getKey(int i) {
@@ -242,7 +242,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         store = new RocksdbKVAsyncStore<>(
             () -> new RocksdbKVStore<>(),
             () -> namespace);
-        FutureUtils.result(store.init(initSpec(runtime.getMethodName())));
+        FutureUtils.result(store.init(initSpec(testName)), 120, TimeUnit.SECONDS);
 
         assertTrue(Files.exists(
             Paths.get(localDir.getAbsolutePath())));
@@ -277,7 +277,7 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
         store = new RocksdbKVAsyncStore<>(
             () -> new RocksdbKVStore<>(),
             () -> namespace);
-        FutureUtils.result(store.init(initSpec(runtime.getMethodName())));
+        FutureUtils.result(store.init(initSpec(testName)), 120, TimeUnit.SECONDS);
 
         assertTrue(Files.exists(
             Paths.get(localDir.getAbsolutePath())));
@@ -301,8 +301,8 @@ public class TestRocksdbKVAsyncStoreWithCheckpoints extends TestDistributedLogBa
     @Test
     public void testMissingData() throws Exception {
         int numKeys = 100;
-        this.streamName = runtime.getMethodName();
-        StateStoreSpec spec = initSpec(runtime.getMethodName());
+        this.streamName = testName;
+        StateStoreSpec spec = initSpec(testName);
 
         reinitStore(spec);
 

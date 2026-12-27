@@ -30,9 +30,9 @@ import org.apache.bookkeeper.net.BookieSocketAddress;
 import org.apache.bookkeeper.proto.LedgerMetadataFormat.DigestType;
 import org.apache.bookkeeper.proto.MockBookieClient;
 import org.apache.bookkeeper.proto.checksum.DigestManager;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,7 +46,7 @@ public class ReadLastConfirmedOpTest {
 
     OrderedExecutor executor = null;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         executor = OrderedExecutor.newBuilder()
                 .name("BookKeeperClientWorker")
@@ -54,7 +54,7 @@ public class ReadLastConfirmedOpTest {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (executor != null) {
             executor.shutdown();

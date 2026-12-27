@@ -18,7 +18,7 @@
 package org.apache.bookkeeper.replication;
 
 import static org.apache.bookkeeper.replication.ReplicationStats.AUDITOR_SCOPE;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -41,7 +41,7 @@ import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.AvailabilityOfEntriesOfLedger;
 import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Focused unit test for {@link AuditorReplicasCheckTask} that pins down a cross-ledger-range
@@ -151,9 +151,9 @@ public class AuditorReplicasCheckTaskCrossRangeTest {
         task.runTask();
 
         assertEquals(
-                "Ledger A (in the first range) has an entry below write-quorum; the later healthy "
-                        + "range must not wipe that finding",
                 1,
-                auditorStats.getNumLedgersHavingLessThanWQReplicasOfAnEntryGuageValue().get());
+                auditorStats.getNumLedgersHavingLessThanWQReplicasOfAnEntryGuageValue().get(),
+                "Ledger A (in the first range) has an entry below write-quorum; the later healthy "
+                        + "range must not wipe that finding");
     }
 }

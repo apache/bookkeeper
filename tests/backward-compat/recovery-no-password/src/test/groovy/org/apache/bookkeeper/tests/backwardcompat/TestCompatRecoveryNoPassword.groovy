@@ -35,15 +35,15 @@ import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.ReadEntryCallback
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.DockerUtils
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
-import org.jboss.arquillian.junit.Arquillian
+import org.jboss.arquillian.junit5.ArquillianExtension
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-@RunWith(Arquillian.class)
+@ExtendWith(ArquillianExtension.class)
 class TestCompatRecoveryNoPassword {
     private static final Logger LOG = LoggerFactory.getLogger(TestCompatRecoveryNoPassword.class)
     private static byte[] PASSWD = "foobar".getBytes()
@@ -151,10 +151,10 @@ class TestCompatRecoveryNoPassword {
 
             // Start bookies
             def bookieContainers = new ArrayList<>(DockerUtils.cubeIdsMatching("bookkeeper"))
-            Assert.assertTrue(bookieContainers.size() >= 3)
-            Assert.assertTrue(BookKeeperClusterUtils.startBookieWithVersion(
+            Assertions.assertTrue(bookieContainers.size() >= 3)
+            Assertions.assertTrue(BookKeeperClusterUtils.startBookieWithVersion(
                     docker, bookieContainers.get(0), currentVersion))
-            Assert.assertTrue(BookKeeperClusterUtils.startBookieWithVersion(
+            Assertions.assertTrue(BookKeeperClusterUtils.startBookieWithVersion(
                     docker, bookieContainers.get(1), currentVersion))
 
             // recreate bk client so that it reads bookie list
@@ -173,16 +173,16 @@ class TestCompatRecoveryNoPassword {
             // start a new bookie, and kill one of the initial 2
             def failedBookieId = new BookieSocketAddress(
                 DockerUtils.getContainerIP(docker, bookieContainers.get(0)), 3181).toBookieId()
-            Assert.assertTrue(BookKeeperClusterUtils.stopBookie(
+            Assertions.assertTrue(BookKeeperClusterUtils.stopBookie(
                     docker, bookieContainers.get(0)))
-            Assert.assertTrue(BookKeeperClusterUtils.startBookieWithVersion(
+            Assertions.assertTrue(BookKeeperClusterUtils.startBookieWithVersion(
                     docker, bookieContainers.get(2), currentVersion))
 
             def bkCur = new BookKeeper(zookeeper)
             LedgerHandle lh = bkCur.openLedgerNoRecovery(
                 ledger0.getId(), BookKeeper.DigestType.MAC, passwdCorrect)
-            Assert.assertFalse("Should be entries missing",
-                               verifyFullyReplicated(bkCur, lh, numEntries))
+            Assertions.assertFalse(verifyFullyReplicated(bkCur, lh, numEntries),
+                               "Should be entries missing")
             lh.close()
 
             ClientConfiguration adminConf = new ClientConfiguration()
@@ -193,7 +193,7 @@ class TestCompatRecoveryNoPassword {
             def bka = new BookKeeperAdmin(adminConf)
             try {
                 bka.recoverBookieData(failedBookieId)
-                Assert.fail("Shouldn't be able to recover with wrong password")
+                Assertions.fail("Shouldn't be able to recover with wrong password")
             } catch (BKException bke) {
                 // correct behaviour
             } finally {
@@ -206,7 +206,7 @@ class TestCompatRecoveryNoPassword {
             bka = new BookKeeperAdmin(adminConf)
             try {
                 bka.recoverBookieData(failedBookieId)
-                Assert.fail("Shouldn't be able to recover with wrong digest")
+                Assertions.fail("Shouldn't be able to recover with wrong digest")
             } catch (BKException bke) {
                 // correct behaviour
             } finally {
@@ -216,8 +216,8 @@ class TestCompatRecoveryNoPassword {
             // Check that entries are still missing
             lh = bkCur.openLedgerNoRecovery(ledger0.getId(),
                                             BookKeeper.DigestType.MAC, passwdCorrect)
-            Assert.assertFalse("Should be entries missing",
-                               verifyFullyReplicated(bkCur, lh, numEntries))
+            Assertions.assertFalse(verifyFullyReplicated(bkCur, lh, numEntries),
+                               "Should be entries missing")
             lh.close()
 
 
@@ -231,8 +231,8 @@ class TestCompatRecoveryNoPassword {
 
             lh = bkCur.openLedgerNoRecovery(ledger0.getId(),
                                             BookKeeper.DigestType.MAC, passwdCorrect)
-            Assert.assertTrue("Should have recovered everything",
-                              verifyFullyReplicated(bkCur, lh, numEntries))
+            Assertions.assertTrue(verifyFullyReplicated(bkCur, lh, numEntries),
+                              "Should have recovered everything")
             lh.close()
             bkCur.close()
         } finally {

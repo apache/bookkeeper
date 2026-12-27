@@ -17,8 +17,8 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -32,16 +32,16 @@ import org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage;
 import org.apache.bookkeeper.client.BookKeeper.DigestType;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 /**
  * Test read last confirmed long by polling.
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@MethodSource("configs")
 public class TestReadLastConfirmedLongPoll extends BookKeeperClusterTestCase {
     private static final Logger log = LoggerFactory.getLogger(TestReadLastConfirmedLongPoll.class);
     final DigestType digestType;
@@ -52,7 +52,6 @@ public class TestReadLastConfirmedLongPoll extends BookKeeperClusterTestCase {
         baseConf.setLedgerStorageClass(storageClass.getName());
     }
 
-    @Parameters
     public static Collection<Object[]> configs() {
         return Arrays.asList(new Object[][] {
             { InterleavedLedgerStorage.class },

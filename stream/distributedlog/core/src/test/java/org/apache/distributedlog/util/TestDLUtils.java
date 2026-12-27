@@ -19,9 +19,10 @@ package org.apache.distributedlog.util;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.distributedlog.util.DLUtils.validateAndNormalizeName;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.common.collect.Lists;
 import java.util.List;
@@ -30,7 +31,8 @@ import org.apache.distributedlog.LogSegmentMetadata;
 import org.apache.distributedlog.LogSegmentMetadata.LogSegmentMetadataVersion;
 import org.apache.distributedlog.exceptions.InvalidStreamNameException;
 import org.apache.distributedlog.exceptions.UnexpectedException;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -86,7 +88,8 @@ public class TestDLUtils {
                 version);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testFindLogSegmentNotLessThanTxnId() throws Exception {
         long txnId = 999L;
         // empty list
@@ -160,7 +163,8 @@ public class TestDLUtils {
         assertEquals(1, DLUtils.findLogSegmentNotLessThanTxnId(list12, txnId));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNextLogSegmentSequenceNumber() throws Exception {
         List<LogSegmentMetadata> v1List = Lists.newArrayList(
                 completedLogSegment(2L, 100L, 199L, LogSegmentMetadataVersion.VERSION_V1_ORIGINAL.value),
@@ -183,23 +187,27 @@ public class TestDLUtils {
         assertEquals((Long) 3L, DLUtils.nextLogSegmentSequenceNumber(mixList2));
     }
 
-    @Test(timeout = 60000, expected = UnexpectedException.class)
-    public void testUnexpectedExceptionOnComputeStartSequenceId() throws Exception {
+    @Test
+    @Timeout(60)
+    public void testUnexpectedExceptionOnComputeStartSequenceId() {
         List<LogSegmentMetadata> segments = Lists.newArrayList(
                 inprogressLogSegment(3L, 201L),
                 inprogressLogSegment(2L, 101L),
                 completedLogSegment(1L, 1L, 100L).mutator().setStartSequenceId(1L).build()
         );
-        DLUtils.computeStartSequenceId(segments, segments.get(0));
+        assertThrows(UnexpectedException.class,
+                () -> DLUtils.computeStartSequenceId(segments, segments.get(0)));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testComputeStartSequenceIdOnEmptyList() throws Exception {
         List<LogSegmentMetadata> emptyList = Lists.newArrayList();
         assertEquals(0L, DLUtils.computeStartSequenceId(emptyList, inprogressLogSegment(1L, 1L)));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testComputeStartSequenceIdOnLowerSequenceNumberSegment() throws Exception {
         List<LogSegmentMetadata> segments = Lists.newArrayList(
                 completedLogSegment(3L, 201L, 300L).mutator().setStartSequenceId(201L).build(),
@@ -208,7 +216,8 @@ public class TestDLUtils {
         assertEquals(0L, DLUtils.computeStartSequenceId(segments, inprogressLogSegment(1L, 1L)));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testComputeStartSequenceIdOnHigherSequenceNumberSegment() throws Exception {
         List<LogSegmentMetadata> segments = Lists.newArrayList(
                 completedLogSegment(3L, 201L, 300L).mutator().setStartSequenceId(201L).build(),
@@ -217,7 +226,8 @@ public class TestDLUtils {
         assertEquals(0L, DLUtils.computeStartSequenceId(segments, inprogressLogSegment(5L, 401L)));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testComputeStartSequenceId() throws Exception {
         List<LogSegmentMetadata> segments = Lists.newArrayList(
                 completedLogSegment(3L, 201L, 300L).mutator()
@@ -228,79 +238,96 @@ public class TestDLUtils {
         assertEquals(301L, DLUtils.computeStartSequenceId(segments, inprogressLogSegment(4L, 301L)));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSerDeLogSegmentSequenceNumber() throws Exception {
         long sn = 123456L;
         byte[] snData = Long.toString(sn).getBytes(UTF_8);
-        assertEquals("Deserialization should succeed",
-                sn, DLUtils.deserializeLogSegmentSequenceNumber(snData));
-        assertArrayEquals("Serialization should succeed",
-                snData, DLUtils.serializeLogSegmentSequenceNumber(sn));
+        assertEquals(sn, DLUtils.deserializeLogSegmentSequenceNumber(snData),
+                "Deserialization should succeed");
+        assertArrayEquals(snData, DLUtils.serializeLogSegmentSequenceNumber(sn),
+                "Serialization should succeed");
     }
 
-    @Test(timeout = 60000, expected = NumberFormatException.class)
-    public void testDeserilizeInvalidLSSN() throws Exception {
+    @Test
+    @Timeout(60)
+    public void testDeserilizeInvalidLSSN() {
         byte[] corruptedData = "corrupted-lssn".getBytes(UTF_8);
-        DLUtils.deserializeLogSegmentSequenceNumber(corruptedData);
+        assertThrows(NumberFormatException.class,
+                () -> DLUtils.deserializeLogSegmentSequenceNumber(corruptedData));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSerDeLogRecordTxnId() throws Exception {
         long txnId = 123456L;
         byte[] txnData = Long.toString(txnId).getBytes(UTF_8);
-        assertEquals("Deserialization should succeed",
-                txnId, DLUtils.deserializeTransactionId(txnData));
-        assertArrayEquals("Serialization should succeed",
-                txnData, DLUtils.serializeTransactionId(txnId));
+        assertEquals(txnId, DLUtils.deserializeTransactionId(txnData),
+                "Deserialization should succeed");
+        assertArrayEquals(txnData, DLUtils.serializeTransactionId(txnId),
+                "Serialization should succeed");
     }
 
-    @Test(timeout = 60000, expected = NumberFormatException.class)
-    public void testDeserilizeInvalidLogRecordTxnId() throws Exception {
+    @Test
+    @Timeout(60)
+    public void testDeserilizeInvalidLogRecordTxnId() {
         byte[] corruptedData = "corrupted-txn-id".getBytes(UTF_8);
-        DLUtils.deserializeTransactionId(corruptedData);
+        assertThrows(NumberFormatException.class,
+                () -> DLUtils.deserializeTransactionId(corruptedData));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSerDeLedgerId() throws Exception {
         long ledgerId = 123456L;
         byte[] ledgerIdData = Long.toString(ledgerId).getBytes(UTF_8);
-        assertEquals("Deserialization should succeed",
-                ledgerId, DLUtils.bytes2LogSegmentId(ledgerIdData));
-        assertArrayEquals("Serialization should succeed",
-                ledgerIdData, DLUtils.logSegmentId2Bytes(ledgerId));
+        assertEquals(ledgerId, DLUtils.bytes2LogSegmentId(ledgerIdData),
+                "Deserialization should succeed");
+        assertArrayEquals(ledgerIdData, DLUtils.logSegmentId2Bytes(ledgerId),
+                "Serialization should succeed");
     }
 
-    @Test(timeout = 60000, expected = NumberFormatException.class)
-    public void testDeserializeInvalidLedgerId() throws Exception {
+    @Test
+    @Timeout(60)
+    public void testDeserializeInvalidLedgerId() {
         byte[] corruptedData = "corrupted-ledger-id".getBytes(UTF_8);
-        DLUtils.bytes2LogSegmentId(corruptedData);
+        assertThrows(NumberFormatException.class,
+                () -> DLUtils.bytes2LogSegmentId(corruptedData));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testValidateLogName() throws Exception {
         String logName = "test-validate-log-name";
         validateAndNormalizeName(logName);
     }
 
-    @Test(timeout = 10000, expected = InvalidStreamNameException.class)
-    public void testValidateBadLogName0() throws Exception {
+    @Test
+    @Timeout(10)
+    public void testValidateBadLogName0() {
         String logName = "  test-bad-log-name";
-        validateAndNormalizeName(logName);
+        assertThrows(InvalidStreamNameException.class,
+                () -> validateAndNormalizeName(logName));
     }
 
-    @Test(timeout = 10000, expected = InvalidStreamNameException.class)
-    public void testValidateBadLogName1() throws Exception {
+    @Test
+    @Timeout(10)
+    public void testValidateBadLogName1() {
         String logName = "test-bad-log-name/";
-        validateAndNormalizeName(logName);
+        assertThrows(InvalidStreamNameException.class,
+                () -> validateAndNormalizeName(logName));
     }
 
-    @Test(timeout = 10000, expected = InvalidStreamNameException.class)
-    public void testValidateBadLogName2() throws Exception {
+    @Test
+    @Timeout(10)
+    public void testValidateBadLogName2() {
         String logName = "../test-bad-log-name/";
-        validateAndNormalizeName(logName);
+        assertThrows(InvalidStreamNameException.class,
+                () -> validateAndNormalizeName(logName));
     }
 
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testValidateSameStreamPath() throws Exception {
         String logName1 = "/test-resolve-log";
         String logName2 = "test-resolve-log";

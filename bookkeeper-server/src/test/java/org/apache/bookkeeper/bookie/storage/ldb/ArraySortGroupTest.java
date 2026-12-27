@@ -20,9 +20,10 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ArrayGroupSort}.
@@ -56,14 +57,18 @@ public class ArraySortGroupTest {
         assertArrayEquals(expectedSorted, data);
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void arraySizeIsNotMultiple() {
-        ArrayGroupSort.sort(new long[] { 1, 2, 3, 4, 5 });
+        assertThrows(IllegalArgumentException.class, () -> {
+            ArrayGroupSort.sort(new long[] { 1, 2, 3, 4, 5 });
+        });
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void arraySizeIsShorterThanRequired() {
-        ArrayGroupSort.sort(new long[] { 1, 2 });
+        assertThrows(IllegalArgumentException.class, () -> {
+            ArrayGroupSort.sort(new long[] { 1, 2 });
+        });
     }
 
     @Test

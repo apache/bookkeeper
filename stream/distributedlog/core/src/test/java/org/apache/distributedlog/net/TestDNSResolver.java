@@ -17,11 +17,12 @@
  */
 package org.apache.distributedlog.net;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -33,7 +34,9 @@ public class TestDNSResolver {
     private static final String host1 = "r1-w1rack1-1111-2222.distributedlog.io";
     private static final String host2 = "r2-w2rack2-3333-4444.distributedlog.io";
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testDNSResolverForRacks() {
         DNSResolver dnsResolver = new DNSResolverForRacks("");
 
@@ -58,7 +61,9 @@ public class TestDNSResolver {
         assertEquals("/r2/w2rack2", racks.get(0));
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testDNSResolverForRows() {
         DNSResolver dnsResolver = new DNSResolverForRows("");
 
@@ -83,7 +88,9 @@ public class TestDNSResolver {
         assertEquals("/r2/w2", rows.get(0));
     }
 
-    @Test(timeout = 20000)
+    @Test
+
+    @Timeout(20)
     public void testDNSResolverOverrides() {
         DNSResolver dnsResolver = new DNSResolverForRacks("r1-w1rack1-1111-2222:r3;r2-w2rack2-3333-4444:r3");
 

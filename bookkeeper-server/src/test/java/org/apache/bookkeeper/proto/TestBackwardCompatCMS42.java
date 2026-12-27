@@ -20,9 +20,9 @@
  */
 package org.apache.bookkeeper.proto;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelFuture;
@@ -45,7 +45,7 @@ import org.apache.bookkeeper.proto.BookieProtocol.Request;
 import org.apache.bookkeeper.proto.BookieProtocol.Response;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -90,8 +90,8 @@ public class TestBackwardCompatCMS42 extends BookKeeperClusterTestCase {
         client.sendRequest(request);
 
         Response response = client.takeResponse();
-        assertTrue("Should be auth response", response instanceof AuthResponse);
-        assertEquals("Should have succeeded", response.getErrorCode(), BookieProtocol.EOK);
+        assertTrue(response instanceof AuthResponse, "Should be auth response");
+        assertEquals(response.getErrorCode(), BookieProtocol.EOK, "Should have succeeded");
     }
 
     @Test
@@ -110,18 +110,21 @@ public class TestBackwardCompatCMS42 extends BookKeeperClusterTestCase {
         for (int i = 0; i < 3; i++) {
             client.sendRequest(request);
             Response response = client.takeResponse();
-            assertTrue("Should be auth response", response instanceof AuthResponse);
+            assertTrue(response instanceof AuthResponse, "Should be auth response");
             AuthResponse authResponse = (AuthResponse) response;
-            assertEquals("Should have succeeded",
-                         response.getErrorCode(), BookieProtocol.EOK);
+            assertEquals(response.getErrorCode(),
+                         BookieProtocol.EOK,
+                         "Should have succeeded");
             byte[] type = authResponse.getAuthMessage()
                 .getPayload();
             if (i == 2) {
-                assertArrayEquals("Should succeed after 3",
-                             type, SUCCESS_RESPONSE);
+                assertArrayEquals(type,
+                             SUCCESS_RESPONSE,
+                             "Should succeed after 3");
             } else {
-                assertArrayEquals("Should be payload", type,
-                             PAYLOAD_MESSAGE);
+                assertArrayEquals(type,
+                             PAYLOAD_MESSAGE,
+                             "Should be payload");
             }
         }
     }
@@ -142,18 +145,21 @@ public class TestBackwardCompatCMS42 extends BookKeeperClusterTestCase {
         for (int i = 0; i < 3; i++) {
             client.sendRequest(request);
             Response response = client.takeResponse();
-            assertTrue("Should be auth response", response instanceof AuthResponse);
+            assertTrue(response instanceof AuthResponse, "Should be auth response");
             AuthResponse authResponse = (AuthResponse) response;
-            assertEquals("Should have succeeded",
-                         response.getErrorCode(), BookieProtocol.EOK);
+            assertEquals(response.getErrorCode(),
+                         BookieProtocol.EOK,
+                         "Should have succeeded");
             byte[] type = authResponse.getAuthMessage()
                 .getPayload();
             if (i == 2) {
-                assertArrayEquals("Should fail after 3",
-                             type, FAILURE_RESPONSE);
+                assertArrayEquals(type,
+                             FAILURE_RESPONSE,
+                             "Should fail after 3");
             } else {
-                assertArrayEquals("Should be payload", type,
-                             PAYLOAD_MESSAGE);
+                assertArrayEquals(type,
+                             PAYLOAD_MESSAGE,
+                             "Should be payload");
             }
 
         }
@@ -162,8 +168,9 @@ public class TestBackwardCompatCMS42 extends BookKeeperClusterTestCase {
                 1L, 1L, (short) 0, null);
         client.sendRequest(read);
         Response response = client.takeResponse();
-        assertEquals("Should have failed",
-                     response.getErrorCode(), BookieProtocol.EUA);
+        assertEquals(response.getErrorCode(),
+                     BookieProtocol.EUA,
+                     "Should have failed");
     }
 
     // copy from TestAuth

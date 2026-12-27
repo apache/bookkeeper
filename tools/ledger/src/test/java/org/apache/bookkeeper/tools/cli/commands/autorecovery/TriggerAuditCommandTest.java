@@ -26,8 +26,9 @@ import java.util.function.Consumer;
 import lombok.SneakyThrows;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link TriggerAuditCommand}.
@@ -39,6 +40,7 @@ public class TriggerAuditCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -60,7 +62,7 @@ public class TriggerAuditCommandTest extends BookieCommandTestBase {
     @Test
     public void testCommand() throws Exception {
         TriggerAuditCommand cmd = new TriggerAuditCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
 
         verify(getMockedConstruction(BookKeeperAdmin.class).constructed().get(0),
                 times(1)).triggerAudit();

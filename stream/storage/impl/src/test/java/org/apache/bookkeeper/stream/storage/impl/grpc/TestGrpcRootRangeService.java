@@ -24,10 +24,10 @@ import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createDelete
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createDeleteStreamRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetNamespaceRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetStreamRequest;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -57,7 +57,7 @@ import org.apache.bookkeeper.stream.proto.storage.GetStreamResponse;
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.storage.api.metadata.RangeStoreService;
 import org.apache.bookkeeper.stream.storage.exceptions.StorageException;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link GrpcRootRangeService}.

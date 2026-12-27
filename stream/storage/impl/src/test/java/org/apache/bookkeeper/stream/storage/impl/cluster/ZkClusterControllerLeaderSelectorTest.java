@@ -18,7 +18,8 @@
  */
 package org.apache.bookkeeper.stream.storage.impl.cluster;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -29,11 +30,10 @@ import org.apache.curator.framework.CuratorFrameworkFactory;
 import org.apache.curator.framework.state.ConnectionState;
 import org.apache.curator.retry.ExponentialBackoffRetry;
 import org.apache.distributedlog.ZooKeeperClusterTestCase;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test of {@link ZkClusterControllerLeaderSelector}.
@@ -41,27 +41,24 @@ import org.junit.rules.TestName;
 @CustomLog
 public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestCase {
 
-    @Rule
-    public final TestName runtime = new TestName();
-
     private CuratorFramework curatorClient;
     private String zkRootPath;
     private ZkClusterControllerLeaderSelector selector;
 
-    @Before
-    public void setup() throws Exception {
+    @BeforeEach
+    public void setup(TestInfo testInfo) throws Exception {
         curatorClient = CuratorFrameworkFactory.newClient(
             zkServers,
             new ExponentialBackoffRetry(200, 10, 5000));
         curatorClient.start();
 
-        zkRootPath = "/" + runtime.getMethodName();
+        zkRootPath = "/" + testInfo.getTestMethod().get().getName();
         curatorClient.create().forPath(zkRootPath);
 
         selector = new ZkClusterControllerLeaderSelector(curatorClient, zkRootPath);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != selector) {
             selector.close();
@@ -69,9 +66,9 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
         curatorClient.close();
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testStartBeforeInitialize() {
-        selector.start();
+        assertThrows(NullPointerException.class, () -> selector.start());
     }
 
     @Test
@@ -104,7 +101,7 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
 
         selector.start();
         leaderLatch.await();
-        assertTrue("Should successfully become leader", true);
+        assertTrue(true, "Should successfully become leader");
 
         log.info("Ended test");
     }
@@ -140,13 +137,13 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
 
         leaderLatch.await();
 
-        assertTrue("Should successfully become leader", true);
+        assertTrue(true, "Should successfully become leader");
 
         selector.stateChanged(curatorClient, ConnectionState.LOST);
 
         interruptedLatch.await();
 
-        assertTrue("Leader should be interrupted", true);
+        assertTrue(true, "Leader should be interrupted");
     }
 
     @Test
@@ -180,17 +177,17 @@ public class ZkClusterControllerLeaderSelectorTest extends ZooKeeperClusterTestC
 
         selector.start();
         leaderLatch.await();
-        assertTrue("Should successfully become leader", true);
+        assertTrue(true, "Should successfully become leader");
 
         selector.stateChanged(curatorClient, ConnectionState.SUSPENDED);
         suspendedLatch.await();
 
-        assertTrue("Leader should be suspended", true);
+        assertTrue(true, "Leader should be suspended");
 
         selector.stateChanged(curatorClient, ConnectionState.RECONNECTED);
         resumeLatch.await();
 
-        assertTrue("Leader should be resumed", true);
+        assertTrue(true, "Leader should be resumed");
     }
 
 }

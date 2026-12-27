@@ -17,13 +17,11 @@
  */
 package org.apache.bookkeeper.tests.integration.stream;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.tests.containers.BookieContainer;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 
 /**
@@ -31,9 +29,6 @@ import org.testcontainers.containers.Container.ExecResult;
  */
 @Slf4j
 public class BkCtlTest extends StreamClusterTestBase {
-
-    @Rule
-    public final TestName testName = new TestName();
 
     //
     // `bookies` commands
@@ -91,7 +86,7 @@ public class BkCtlTest extends StreamClusterTestBase {
 
     @Test
     public void createNamespace() throws Exception {
-        String nsName = testName.getMethodName();
+        String nsName = testName;
         ExecResult result = bkCluster.getAnyBookie().execCmd(
             BKCTL,
             STREAM_URI,
@@ -109,7 +104,7 @@ public class BkCtlTest extends StreamClusterTestBase {
 
     @Test
     public void createTable() throws Exception {
-        String tableName = testName.getMethodName();
+        String tableName = testName;
         ExecResult result = bkCluster.getAnyBookie().execCmd(
             BKCTL,
             STREAM_URI,
@@ -127,8 +122,8 @@ public class BkCtlTest extends StreamClusterTestBase {
 
     @Test
     public void putGetKey() throws Exception {
-        String key = testName.getMethodName() + "-key";
-        String value = testName.getMethodName() + "-value";
+        String key = testName + "-key";
+        String value = testName + "-value";
         ExecResult result = bkCluster.getAnyBookie().execCmd(
             BKCTL,
             STREAM_URI,
@@ -156,7 +151,7 @@ public class BkCtlTest extends StreamClusterTestBase {
 
     @Test
     public void incGetKey() throws Exception {
-        String key = testName.getMethodName() + "-key";
+        String key = testName + "-key";
         long value = System.currentTimeMillis();
         ExecResult result = bkCluster.getAnyBookie().execCmd(
             BKCTL,

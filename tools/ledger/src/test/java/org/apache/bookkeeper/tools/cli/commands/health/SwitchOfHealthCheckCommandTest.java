@@ -25,9 +25,9 @@ import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.meta.MetadataBookieDriver;
 import org.apache.bookkeeper.meta.MetadataClientDriver;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
-
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link SwitchOfHealthCheckCommand}.
@@ -41,6 +41,7 @@ public class SwitchOfHealthCheckCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -70,6 +71,6 @@ public class SwitchOfHealthCheckCommandTest extends BookieCommandTestBase {
 
     private void testCommand(String... args) {
         SwitchOfHealthCheckCommand cmd = new SwitchOfHealthCheckCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, args));
+        Assertions.assertTrue(cmd.apply(bkFlags, args));
     }
 }

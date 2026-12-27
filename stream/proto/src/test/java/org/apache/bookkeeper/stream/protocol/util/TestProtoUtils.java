@@ -27,9 +27,9 @@ import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.isStreamWrit
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.keyRangeOverlaps;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.validateNamespaceName;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.validateStreamName;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.bookkeeper.stream.proto.NamespaceConfiguration;
 import org.apache.bookkeeper.stream.proto.RangeProperties;
@@ -39,17 +39,13 @@ import org.apache.bookkeeper.stream.proto.storage.CreateNamespaceRequest;
 import org.apache.bookkeeper.stream.proto.storage.DeleteNamespaceRequest;
 import org.apache.bookkeeper.stream.proto.storage.GetNamespaceRequest;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test of {@link ProtoUtils}.
  */
 public class TestProtoUtils {
-
-    @Rule
-    public final TestName name = new TestName();
 
     @Test
     public void testValidateNamespaceName() {
@@ -192,28 +188,31 @@ public class TestProtoUtils {
     //
 
     @Test
-    public void testCreateCreateNamespaceRequest() {
+    public void testCreateCreateNamespaceRequest(TestInfo testInfo) {
+        String methodName = testInfo.getTestMethod().get().getName();
         NamespaceConfiguration nsConf = new NamespaceConfiguration();
         nsConf.setDefaultStreamConf().copyFrom(DEFAULT_STREAM_CONF);
         CreateNamespaceRequest request = createCreateNamespaceRequest(
-            name.getMethodName(),
+            methodName,
             nsConf);
-        assertEquals(name.getMethodName(), request.getName());
+        assertEquals(methodName, request.getName());
         assertEquals(nsConf, request.getNsConf());
     }
 
     @Test
-    public void testCreateDeleteNamespaceRequest() {
+    public void testCreateDeleteNamespaceRequest(TestInfo testInfo) {
+        String methodName = testInfo.getTestMethod().get().getName();
         DeleteNamespaceRequest request = createDeleteNamespaceRequest(
-            name.getMethodName());
-        assertEquals(name.getMethodName(), request.getName());
+            methodName);
+        assertEquals(methodName, request.getName());
     }
 
     @Test
-    public void testCreateGetNamespaceRequest() {
+    public void testCreateGetNamespaceRequest(TestInfo testInfo) {
+        String methodName = testInfo.getTestMethod().get().getName();
         GetNamespaceRequest request = createGetNamespaceRequest(
-            name.getMethodName());
-        assertEquals(name.getMethodName(), request.getName());
+            methodName);
+        assertEquals(methodName, request.getName());
     }
 
 }

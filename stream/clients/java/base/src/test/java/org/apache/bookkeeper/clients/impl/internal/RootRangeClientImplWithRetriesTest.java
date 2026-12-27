@@ -18,8 +18,8 @@
  */
 package org.apache.bookkeeper.clients.impl.internal;
 
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -37,8 +37,8 @@ import org.apache.bookkeeper.stream.proto.NamespaceConfiguration;
 import org.apache.bookkeeper.stream.proto.NamespaceProperties;
 import org.apache.bookkeeper.stream.proto.StreamConfiguration;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link RootRangeClientImplWithRetries}.
@@ -59,7 +59,7 @@ public class RootRangeClientImplWithRetriesTest {
     private OrderedScheduler scheduler;
     private RootRangeClientImplWithRetries clientWithRetries;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.callCounter = new AtomicInteger(NUM_RETRIES);
         this.client = mock(RootRangeClient.class);

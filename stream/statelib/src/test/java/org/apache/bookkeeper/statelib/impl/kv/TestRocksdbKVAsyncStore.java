@@ -20,8 +20,9 @@ package org.apache.bookkeeper.statelib.impl.kv;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.File;
 import java.net.URI;
@@ -34,11 +35,11 @@ import org.apache.distributedlog.DLMTestUtil;
 import org.apache.distributedlog.TestDistributedLogBase;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.api.namespace.NamespaceBuilder;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link RocksdbKVStore}.
@@ -49,7 +50,7 @@ public class TestRocksdbKVAsyncStore extends TestDistributedLogBase {
     private static URI uri;
     private static Namespace namespace;
 
-    @BeforeClass
+    @BeforeAll
     public static void setupCluster() throws Exception {
         TestDistributedLogBase.setupCluster();
         uri = DLMTestUtil.createDLMURI(zkPort, "/mvcc");
@@ -62,7 +63,7 @@ public class TestRocksdbKVAsyncStore extends TestDistributedLogBase {
             .build();
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardownCluster() throws Exception {
         if (null != namespace) {
             namespace.close();
@@ -74,7 +75,7 @@ public class TestRocksdbKVAsyncStore extends TestDistributedLogBase {
     private File tempDir;
     private RocksdbKVAsyncStore<byte[], byte[]> store;
 
-    @Before
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -97,7 +98,7 @@ public class TestRocksdbKVAsyncStore extends TestDistributedLogBase {
             .build();
     }
 
-    @After
+    @AfterEach
     @Override
     public void teardown() throws Exception {
         if (null != streamName) {
@@ -113,8 +114,8 @@ public class TestRocksdbKVAsyncStore extends TestDistributedLogBase {
         super.teardown();
     }
 
-    @Test(expected = NullPointerException.class)
-    public void testInitMissingStreamName() throws Exception {
+    @Test
+    public void testInitMissingStreamName() {
         this.streamName = "test-init-missing-stream-name";
         StateStoreSpec spec = StateStoreSpec.builder()
             .name(streamName)
@@ -122,7 +123,7 @@ public class TestRocksdbKVAsyncStore extends TestDistributedLogBase {
             .valCoder(ByteArrayCoder.of())
             .localStateStoreDir(tempDir)
             .build();
-        result(store.init(spec));
+        assertThrows(NullPointerException.class, () -> result(store.init(spec)));
     }
 
     private byte[] getKey(int i) {

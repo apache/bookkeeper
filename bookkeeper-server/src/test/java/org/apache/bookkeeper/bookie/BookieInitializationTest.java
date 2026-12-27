@@ -30,11 +30,11 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasProperty;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doReturn;
@@ -116,9 +116,11 @@ import org.apache.commons.io.FileUtils;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.data.Stat;
 import org.awaitility.Awaitility;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.LoggingEvent;
@@ -132,22 +134,22 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
 
     private static ObjectMapper om = new ObjectMapper();
 
-    @Rule
-    public final TestName runtime = new TestName();
-    @Rule
+    @RegisterExtension
     public LoggerOutput loggerOutput = new LoggerOutput();
 
     public BookieInitializationTest() {
         super(0);
     }
 
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
-        String ledgersPath = "/ledgers" + runtime.getMethodName();
+        String ledgersPath = "/ledgers" + testName;
         super.setUp(ledgersPath);
         zkUtil.createBKEnsemble(ledgersPath);
     }
 
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         super.tearDown();
@@ -311,8 +313,9 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
 
         bkServer.start();
         bkServer.join();
-        assertEquals("Failed to return ExitCode.ZK_REG_FAIL",
-                     ExitCode.ZK_REG_FAIL, bkServer.getExitCode());
+        assertEquals(ExitCode.ZK_REG_FAIL,
+                     bkServer.getExitCode(),
+                     "Failed to return ExitCode.ZK_REG_FAIL");
     }
 
     @Test
@@ -328,14 +331,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
              StateManager manager = new BookieStateManager(conf, rm)) {
             manager.registerBookie(true).get();
             assertTrue(
-                "Bookie registration node doesn't exists!",
-                rm.isBookieRegistered(bookieId));
+                rm.isBookieRegistered(bookieId),
+                "Bookie registration node doesn't exists!");
 
             // test register bookie again if the registration node is created by itself.
             manager.registerBookie(true).get();
             assertTrue(
-                "Bookie registration node doesn't exists!",
-                rm.isBookieRegistered(bookieId));
+                rm.isBookieRegistered(bookieId),
+                "Bookie registration node doesn't exists!");
         }
     }
 
@@ -362,7 +365,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             manager.registerBookie(true).get();
         }
         Stat bkRegNode1 = zkc.exists(bkRegPath, false);
-        assertNotNull("Bookie registration has been failed", bkRegNode1);
+        assertNotNull(bkRegNode1, "Bookie registration has been failed");
 
         // simulating bookie restart, on restart bookie will create new
         // zkclient and doing the registration.
@@ -389,24 +392,26 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                     Throwable t = e.getCause();
                     if (t instanceof KeeperException) {
                         KeeperException ke = (KeeperException) t;
-                        assertTrue("ErrorCode:" + ke.code()
-                                + ", Registration node exists",
-                            ke.code() != KeeperException.Code.NODEEXISTS);
+                        assertTrue(ke.code() != KeeperException.Code.NODEEXISTS,
+                                "ErrorCode:" + ke.code()
+                                + ", Registration node exists");
                     }
                     throw e;
                 }
 
                 // verify ephemeral owner of the bkReg znode
                 Stat bkRegNode2 = newZk.exists(bkRegPath, false);
-                assertNotNull("Bookie registration has been failed", bkRegNode2);
-                assertTrue("Bookie is referring to old registration znode:"
-                    + bkRegNode1 + ", New ZNode:" + bkRegNode2, bkRegNode1
-                    .getEphemeralOwner() != bkRegNode2.getEphemeralOwner());
+                assertNotNull(bkRegNode2, "Bookie registration has been failed");
+                assertTrue(bkRegNode1
+                    .getEphemeralOwner() != bkRegNode2.getEphemeralOwner(),
+                    "Bookie is referring to old registration znode:"
+                    + bkRegNode1 + ", New ZNode:" + bkRegNode2);
             }
         }
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testBookieRegistrationWithFQDNHostNameAsBookieID() throws Exception {
         final ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
             .setMetadataServiceUri(metadataServiceUri)
@@ -422,12 +427,13 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         try (RegistrationManager rm = metadataDriver.createRegistrationManager();
              StateManager manager = new BookieStateManager(conf, rm)) {
             manager.registerBookie(true).get();
-            assertTrue("Bookie registration node doesn't exists!",
-                rm.isBookieRegistered(bookieId));
+            assertTrue(rm.isBookieRegistered(bookieId),
+                "Bookie registration node doesn't exists!");
         }
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testBookieRegistrationWithShortHostNameAsBookieID() throws Exception {
         final ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
             .setMetadataServiceUri(metadataServiceUri)
@@ -443,8 +449,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         try (RegistrationManager rm = metadataDriver.createRegistrationManager();
              StateManager manager = new BookieStateManager(conf, rm)) {
             manager.registerBookie(true).get();
-            assertTrue("Bookie registration node doesn't exists!",
-                rm.isBookieRegistered(bookieId));
+            assertTrue(rm.isBookieRegistered(bookieId),
+                "Bookie registration node doesn't exists!");
         }
     }
 
@@ -469,12 +475,12 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         try (RegistrationManager rm = metadataDriver.createRegistrationManager();
              StateManager manager = new BookieStateManager(conf, rm)) {
             manager.registerBookie(true).get();
-            assertTrue("Bookie registration node doesn't exists!",
-                rm.isBookieRegistered(bookieId));
+            assertTrue(rm.isBookieRegistered(bookieId),
+                "Bookie registration node doesn't exists!");
         }
         Stat bkRegNode1 = zkc.exists(bkRegPath, false);
-        assertNotNull("Bookie registration has been failed",
-            bkRegNode1);
+        assertNotNull(bkRegNode1,
+            "Bookie registration has been failed");
 
         // simulating bookie restart, on restart bookie will create new
         // zkclient and doing the registration.
@@ -493,19 +499,19 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
 
                 if (t3 instanceof KeeperException) {
                     KeeperException ke = (KeeperException) t3;
-                    assertTrue("ErrorCode:" + ke.code()
-                            + ", Registration node doesn't exists",
-                        ke.code() == KeeperException.Code.NODEEXISTS);
+                    assertTrue(ke.code() == KeeperException.Code.NODEEXISTS,
+                            "ErrorCode:" + ke.code()
+                            + ", Registration node doesn't exists");
 
                     // verify ephemeral owner of the bkReg znode
                     Stat bkRegNode2 = zkc.exists(bkRegPath, false);
-                    assertNotNull("Bookie registration has been failed",
-                        bkRegNode2);
+                    assertNotNull(bkRegNode2,
+                        "Bookie registration has been failed");
                     assertTrue(
-                        "Bookie wrongly registered. Old registration znode:"
-                            + bkRegNode1 + ", New znode:" + bkRegNode2,
                         bkRegNode1.getEphemeralOwner() == bkRegNode2
-                            .getEphemeralOwner());
+                            .getEphemeralOwner(),
+                        "Bookie wrongly registered. Old registration znode:"
+                            + bkRegNode1 + ", New znode:" + bkRegNode2);
                     return;
                 }
                 throw ee;
@@ -513,7 +519,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testBookieRegistrationBookieServiceInfo() throws Exception {
         final ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
             .setMetadataServiceUri(metadataServiceUri)
@@ -541,19 +548,19 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 NullStatsLogger.INSTANCE,
                 rm, ledgerDirsManager, supplier)) {
             manager.registerBookie(true).get();
-            assertTrue("Bookie registration node doesn't exists!",
-                    rm.isBookieRegistered(bookieId));
+            assertTrue(rm.isBookieRegistered(bookieId),
+                    "Bookie registration node doesn't exists!");
         }
         Stat bkRegNode = zkc.exists(bkRegPath, false);
-        assertNotNull("Bookie registration has been failed", bkRegNode);
+        assertNotNull(bkRegNode, "Bookie registration has been failed");
 
         byte[] bkRegNodeData = zkc.getData(bkRegPath, null, null);
-        assertFalse("Bookie service info not written", bkRegNodeData == null || bkRegNodeData.length == 0);
+        assertFalse(bkRegNodeData == null || bkRegNodeData.length == 0, "Bookie service info not written");
 
         BookieServiceInfoFormat serializedBookieServiceInfo = new BookieServiceInfoFormat();
         serializedBookieServiceInfo.parseFrom(bkRegNodeData);
         BookieServiceInfoFormat.Endpoint serializedEndpoint = serializedBookieServiceInfo.getEndpointAt(0);
-        assertNotNull("Serialized Bookie endpoint not found", serializedEndpoint);
+        assertNotNull(serializedEndpoint, "Serialized Bookie endpoint not found");
 
         assertEquals(endpoint.getId(), serializedEndpoint.getId());
         assertEquals(endpoint.getHost(), serializedEndpoint.getHost());
@@ -593,7 +600,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 bs1.shutdown();
             }
         }
-        assertTrue("Should have thrown exception", sawException);
+        assertTrue(sawException, "Should have thrown exception");
     }
 
     /**
@@ -711,8 +718,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         } catch (BindException e) {
             // Ok
         } catch (IOException e) {
-            assertTrue("BKServer allowed duplicate Startups!",
-                    e.getMessage().contains("bind"));
+            assertTrue(e.getMessage().contains("bind"),
+                    "BKServer allowed duplicate Startups!");
         } finally {
             bs1.shutdown();
             if (bs2 != null) {
@@ -857,8 +864,9 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         try {
             b = new TestBookieImpl(conf);
             b.start();
-            assertFalse("Bookie should shutdown normally after catching IOException"
-                    + " due to corrupt entry with negative length", b.isRunning());
+            assertFalse(b.isRunning(),
+                    "Bookie should shutdown normally after catching IOException"
+                    + " due to corrupt entry with negative length");
         } finally {
             if (b != null) {
                 b.shutdown();
@@ -1138,7 +1146,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         for (int i = 0; i < numOfEntries; i++) {
             entryId = lh.addEntry("data".getBytes());
         }
-        assertTrue("EntryId of the recently added entry should be 0", entryId == (numOfEntries - 1));
+        assertTrue(entryId == (numOfEntries - 1), "EntryId of the recently added entry should be 0");
         // We want to simulate the scenario where Bookie is killed abruptly, so
         // SortedLedgerStorage's EntryMemTable and IndexInMemoryPageManager are
         // not flushed and hence when bookie is restarted it will replay the
@@ -1160,7 +1168,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // minUsableSizeForIndexFileCreation to very high value, it wouldn't. be
         // able to find any index dir when all discs are full
         server.start();
-        assertFalse("Bookie should be Shutdown", server.getBookie().isRunning());
+        assertFalse(server.getBookie().isRunning(), "Bookie should be Shutdown");
         server.shutdown();
 
         // Here we are setting MinUsableSizeForIndexFileCreation to very low
@@ -1175,7 +1183,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
 
         server.start();
         Thread.sleep((conf.getDiskCheckInterval() * 2) + 1000);
-        assertTrue("Bookie should be up and running", server.getBookie().isRunning());
+        assertTrue(server.getBookie().isRunning(), "Bookie should be up and running");
         assertTrue(server.getBookie().isReadOnly());
         server.shutdown();
         bkClient.close();
@@ -1346,7 +1354,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
     /**
      * Check bookie status should be able to persist on disk and retrieve when restart the bookie.
      */
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testPersistBookieStatus() throws Exception {
         // enable persistent bookie status
         File tmpDir = tmpDirs.createNew("bookie", "test");
@@ -1393,7 +1402,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
     /**
      * Check when we start a ReadOnlyBookie, we should ignore bookie status.
      */
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testReadOnlyBookieShouldIgnoreBookieStatus() throws Exception {
         File tmpDir = tmpDirs.createNew("bookie", "test");
         final ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -1438,7 +1448,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
      * Check that if there's multiple bookie status copies, as long as not all of them are corrupted,
      * the bookie status should be retrievable.
      */
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testRetrieveBookieStatusWhenStatusFileIsCorrupted() throws Exception {
         File[] tmpLedgerDirs = new File[3];
         String[] filePath = new String[tmpLedgerDirs.length];
@@ -1499,7 +1510,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
      * by the monitor task.
      * But it can be changed to read-only by monitor task if it was manually set to writable by Admin API.
      */
-    @Test(timeout = 1000 * 30)
+    @Test
+    @Timeout(30)
     public void testRetrieveBookieStatusAdminModifiedWhenStatusFileIsCorrupted() throws Exception {
         File[] tmpLedgerDirs = new File[3];
         String[] filePath = new String[tmpLedgerDirs.length];
@@ -1558,7 +1570,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
      * old payload: "1,READ_ONLY,1752809349613"
      * new payload: "1,READ_ONLY,1752809349613,false"
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testPersistBookieStatusCompatibility() throws Exception {
         File[] tmpLedgerDirs = new File[1];
         String[] filePath = new String[1];
@@ -1603,7 +1616,8 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
      * Check if the bookie would read the latest status if the status files are not consistent.
      * @throws Exception
      */
-    @Test(timeout = 10000)
+    @Test
+    @Timeout(10)
     public void testReadLatestBookieStatus() throws Exception {
         File[] tmpLedgerDirs = new File[3];
         String[] filePath = new String[tmpLedgerDirs.length];
@@ -1700,7 +1714,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         in.close();
         String metrics = metricsStringBuilder.toString();
         // do primitive checks if metrics string contains some stats
-        assertTrue("Metrics should contain basic counters", metrics.contains(BookKeeperServerStats.BOOKIE_ADD_ENTRY));
+        assertTrue(metrics.contains(BookKeeperServerStats.BOOKIE_ADD_ENTRY), "Metrics should contain basic counters");
 
         // Now, hit the rest endpoint for configs
         url = new URL("http://localhost:" + nextFreePort + HttpRouter.SERVER_CONFIG);
@@ -1746,10 +1760,10 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         in.close();
         String metrics = metricsStringBuilder.toString();
         // do primitive checks if metrics string contains some stats
-        assertTrue("Metrics should contain basic counters",
-                metrics.contains(ReplicationStats.NUM_FULL_OR_PARTIAL_LEDGERS_REPLICATED));
-        assertTrue("Metrics should contain basic counters from BookKeeper client",
-                metrics.contains(BookKeeperClientStats.CREATE_OP));
+        assertTrue(metrics.contains(ReplicationStats.NUM_FULL_OR_PARTIAL_LEDGERS_REPLICATED),
+                "Metrics should contain basic counters");
+        assertTrue(metrics.contains(BookKeeperClientStats.CREATE_OP),
+                "Metrics should contain basic counters from BookKeeper client");
 
         // Now, hit the rest endpoint for configs
         url = new URL("http://localhost:" + nextFreePort + HttpRouter.SERVER_CONFIG);

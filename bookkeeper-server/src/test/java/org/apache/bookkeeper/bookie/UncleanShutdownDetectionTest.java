@@ -20,27 +20,29 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Test the unclean shutdown implementation.
  */
 public class UncleanShutdownDetectionTest {
 
-    @Rule
-    public TemporaryFolder tempDir = new TemporaryFolder();
+    @TempDir
+    public Path tempDir;
 
     @Test
     public void testRegisterStartWithoutRegisterShutdownEqualsUncleanShutdown() throws IOException {
@@ -71,9 +73,9 @@ public class UncleanShutdownDetectionTest {
 
     @Test
     public void testRegisterStartWithoutRegisterShutdownEqualsUncleanShutdownMultipleDirs() throws IOException {
-        File ledgerDir1 = tempDir.newFolder("l1");
-        File ledgerDir2 = tempDir.newFolder("l2");
-        File ledgerDir3 = tempDir.newFolder("l3");
+        File ledgerDir1 = Files.createDirectory(tempDir.resolve("l1")).toFile();
+        File ledgerDir2 = Files.createDirectory(tempDir.resolve("l2")).toFile();
+        File ledgerDir3 = Files.createDirectory(tempDir.resolve("l3")).toFile();
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
                 .setLedgerDirNames(new String[] {ledgerDir1.getAbsolutePath(), ledgerDir2.getAbsolutePath(),
                         ledgerDir3.getAbsolutePath()});
@@ -89,9 +91,9 @@ public class UncleanShutdownDetectionTest {
 
     @Test
     public void testRegisterStartWithRegisterShutdownEqualsCleanShutdownMultipleDirs() throws IOException {
-        File ledgerDir1 = tempDir.newFolder("l1");
-        File ledgerDir2 = tempDir.newFolder("l2");
-        File ledgerDir3 = tempDir.newFolder("l3");
+        File ledgerDir1 = Files.createDirectory(tempDir.resolve("l1")).toFile();
+        File ledgerDir2 = Files.createDirectory(tempDir.resolve("l2")).toFile();
+        File ledgerDir3 = Files.createDirectory(tempDir.resolve("l3")).toFile();
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
                 .setLedgerDirNames(new String[] {ledgerDir1.getAbsolutePath(), ledgerDir2.getAbsolutePath(),
                         ledgerDir3.getAbsolutePath()});
@@ -108,9 +110,9 @@ public class UncleanShutdownDetectionTest {
 
     @Test
     public void testRegisterStartWithPartialRegisterShutdownEqualsUncleanShutdownMultipleDirs() throws IOException {
-        File ledgerDir1 = tempDir.newFolder("l1");
-        File ledgerDir2 = tempDir.newFolder("l2");
-        File ledgerDir3 = tempDir.newFolder("l3");
+        File ledgerDir1 = Files.createDirectory(tempDir.resolve("l1")).toFile();
+        File ledgerDir2 = Files.createDirectory(tempDir.resolve("l2")).toFile();
+        File ledgerDir3 = Files.createDirectory(tempDir.resolve("l3")).toFile();
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
                 .setLedgerDirNames(new String[] {ledgerDir1.getAbsolutePath(), ledgerDir2.getAbsolutePath(),
                         ledgerDir3.getAbsolutePath()});
@@ -128,14 +130,14 @@ public class UncleanShutdownDetectionTest {
         assertTrue(uncleanShutdownDetection.lastShutdownWasUnclean());
     }
 
-    @Test(expected = IOException.class)
+    @Test
     public void testRegisterStartFailsToCreateDirtyFilesAndThrowsIOException() throws IOException {
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
         DiskChecker diskChecker = new DiskChecker(conf.getDiskUsageThreshold(), conf.getDiskUsageWarnThreshold());
         LedgerDirsManager ledgerDirsManager = new MockLedgerDirsManager(conf, conf.getLedgerDirs(), diskChecker);
 
         UncleanShutdownDetection uncleanShutdownDetection = new UncleanShutdownDetectionImpl(ledgerDirsManager);
-        uncleanShutdownDetection.registerStartUp();
+        assertThrows(IOException.class, uncleanShutdownDetection::registerStartUp);
     }
 
     private class MockLedgerDirsManager extends LedgerDirsManager {

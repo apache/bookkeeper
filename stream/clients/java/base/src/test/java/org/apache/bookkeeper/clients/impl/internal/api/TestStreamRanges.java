@@ -18,23 +18,24 @@
 
 package org.apache.bookkeeper.clients.impl.internal.api;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.google.common.collect.Maps;
 import java.util.NavigableMap;
 import org.apache.bookkeeper.stream.proto.RangeKeyType;
 import org.apache.bookkeeper.stream.proto.RangeProperties;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link StreamRanges}.
  */
 public class TestStreamRanges {
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testInvalidRangeKeyType() {
-        StreamRanges.ofHash(RangeKeyType.RAW, Maps.newTreeMap());
+        assertThrows(IllegalArgumentException.class, () -> StreamRanges.ofHash(RangeKeyType.RAW, Maps.newTreeMap()));
     }
 
     @Test

@@ -17,12 +17,13 @@
  */
 package org.apache.distributedlog.selector;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.apache.distributedlog.DLMTestUtil;
 import org.apache.distributedlog.DLSN;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -30,7 +31,9 @@ import org.junit.Test;
  */
 public class TestLogRecordSelectors {
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testFirstRecordSelector() {
         FirstRecordSelector selectorIncludeControlRecord =
                 new FirstRecordSelector(true);
@@ -59,7 +62,9 @@ public class TestLogRecordSelectors {
         assertEquals(new DLSN(1L, 1L, 0L), selectorExcludeControlRecord.result().getDlsn());
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testLastRecordSelector() {
         LastRecordSelector selector = new LastRecordSelector();
 
@@ -70,7 +75,9 @@ public class TestLogRecordSelectors {
         assertEquals(new DLSN(1L, 9L, 0L), selector.result().getDlsn());
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testFirstDLSNNotLessThanSelector() {
         DLSN dlsn = new DLSN(5L, 5L, 0L);
 
@@ -99,7 +106,9 @@ public class TestLogRecordSelectors {
         assertEquals(dlsn, selector.result().getDlsn());
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testFirstTxIdNotLessThanSelector() {
         long txId = 5 * 10 + 5;
 

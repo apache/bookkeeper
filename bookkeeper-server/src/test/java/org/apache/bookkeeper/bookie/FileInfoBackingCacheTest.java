@@ -45,10 +45,11 @@ import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.bookie.FileInfoBackingCache.CachedFileInfo;
-import org.junit.After;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Tests for FileInfoBackingCache.
@@ -65,23 +66,24 @@ public class FileInfoBackingCacheTest {
         baseDir = File.createTempFile("foo", "bar");
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
-        Assert.assertTrue(baseDir.delete());
-        Assert.assertTrue(baseDir.mkdirs());
+        Assertions.assertTrue(baseDir.delete());
+        Assertions.assertTrue(baseDir.mkdirs());
         baseDir.deleteOnExit();
 
         executor = Executors.newCachedThreadPool(threadFactory);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (executor != null) {
             executor.shutdown();
         }
     }
 
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void basicTest() throws Exception {
         FileInfoBackingCache cache = new FileInfoBackingCache(
                 (ledgerId, createIfNotFound) -> {
@@ -90,40 +92,42 @@ public class FileInfoBackingCacheTest {
                     return f;
                 }, FileInfo.CURRENT_HEADER_VERSION);
         CachedFileInfo fi = cache.loadFileInfo(1, masterKey);
-        Assert.assertEquals(fi.getRefCount(), 1);
+        Assertions.assertEquals(fi.getRefCount(), 1);
         CachedFileInfo fi2 = cache.loadFileInfo(2, masterKey);
-        Assert.assertEquals(fi2.getRefCount(), 1);
+        Assertions.assertEquals(fi2.getRefCount(), 1);
         CachedFileInfo fi3 = cache.loadFileInfo(1, null);
-        Assert.assertEquals(fi, fi3);
-        Assert.assertEquals(fi3.getRefCount(), 2);
+        Assertions.assertEquals(fi, fi3);
+        Assertions.assertEquals(fi3.getRefCount(), 2);
 
         // check that it expires correctly
         fi.release();
         fi3.release();
 
-        Assert.assertEquals(fi.getRefCount(), FileInfoBackingCache.DEAD_REF);
+        Assertions.assertEquals(fi.getRefCount(), FileInfoBackingCache.DEAD_REF);
         CachedFileInfo fi4 = cache.loadFileInfo(1, null);
-        Assert.assertFalse(fi4 == fi);
-        Assert.assertEquals(fi.getRefCount(), FileInfoBackingCache.DEAD_REF);
-        Assert.assertEquals(fi4.getRefCount(), 1);
-        Assert.assertEquals(fi.getLf(), fi4.getLf());
+        Assertions.assertFalse(fi4 == fi);
+        Assertions.assertEquals(fi.getRefCount(), FileInfoBackingCache.DEAD_REF);
+        Assertions.assertEquals(fi4.getRefCount(), 1);
+        Assertions.assertEquals(fi.getLf(), fi4.getLf());
     }
 
-    @Test(expected = IOException.class, timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testNoKey() throws Exception {
         FileInfoBackingCache cache = new FileInfoBackingCache(
                 (ledgerId, createIfNotFound) -> {
-                    Assert.assertFalse(createIfNotFound);
+                    Assertions.assertFalse(createIfNotFound);
                     throw new Bookie.NoLedgerException(ledgerId);
                 }, FileInfo.CURRENT_HEADER_VERSION);
-        cache.loadFileInfo(1, null);
+        Assertions.assertThrows(IOException.class, () -> cache.loadFileInfo(1, null));
     }
 
     /**
      * Of course this can't prove they don't exist, but
      * try to shake them out none the less.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testForDeadlocks() throws Exception {
         int numRunners = 20;
         int maxLedgerId = 10;
@@ -145,7 +149,7 @@ public class FileInfoBackingCacheTest {
                             while (!done.get()) {
                                 if (r.nextBoolean() && fileInfos.size() < 5) { // take a reference
                                     CachedFileInfo fi = cache.loadFileInfo(r.nextInt(maxLedgerId), masterKey);
-                                    Assert.assertFalse(fi.isClosed());
+                                    Assertions.assertFalse(fi.isClosed());
                                     allFileInfos.add(fi);
                                     fileInfos.add(fi);
                                 } else { // release a reference
@@ -156,7 +160,7 @@ public class FileInfoBackingCacheTest {
                                 }
                             }
                             for (CachedFileInfo fi : fileInfos) {
-                                Assert.assertFalse(fi.isClosed());
+                                Assertions.assertFalse(fi.isClosed());
                                 fi.release();
                             }
                             return allFileInfos;
@@ -173,19 +177,20 @@ public class FileInfoBackingCacheTest {
 
         for (Future<Set<CachedFileInfo>> f : futures) {
             for (CachedFileInfo fi : f.get()) {
-                Assert.assertTrue(fi.isClosed());
-                Assert.assertEquals(FileInfoBackingCache.DEAD_REF, fi.getRefCount());
+                Assertions.assertTrue(fi.isClosed());
+                Assertions.assertEquals(FileInfoBackingCache.DEAD_REF, fi.getRefCount());
             }
         }
 
         // try to load all ledgers again.
         // They should be loaded fresh (i.e. this load should be only reference)
         for (int i = 0; i < maxLedgerId; i++) {
-            Assert.assertEquals(1, cache.loadFileInfo(i, masterKey).getRefCount());
+            Assertions.assertEquals(1, cache.loadFileInfo(i, masterKey).getRefCount());
         }
     }
 
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testRefCountRace() throws Exception {
         AtomicBoolean done = new AtomicBoolean(false);
         FileInfoBackingCache cache = new FileInfoBackingCache(
@@ -202,7 +207,7 @@ public class FileInfoBackingCacheTest {
                             Set<CachedFileInfo> allFileInfos = new HashSet<>();
                             while (!done.get()) {
                                 CachedFileInfo fi = cache.loadFileInfo(1, masterKey);
-                                Assert.assertFalse(fi.isClosed());
+                                Assertions.assertFalse(fi.isClosed());
                                 allFileInfos.add(fi);
                                 fi.release();
                             }
@@ -220,8 +225,8 @@ public class FileInfoBackingCacheTest {
 
         for (Future<Set<CachedFileInfo>> f : futures) {
             for (CachedFileInfo fi : f.get()) {
-                Assert.assertTrue(fi.isClosed());
-                Assert.assertEquals(FileInfoBackingCache.DEAD_REF, fi.getRefCount());
+                Assertions.assertTrue(fi.isClosed());
+                Assertions.assertEquals(FileInfoBackingCache.DEAD_REF, fi.getRefCount());
             }
         }
     }
@@ -230,7 +235,8 @@ public class FileInfoBackingCacheTest {
         notification.getValue().release();
     }
 
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testRaceGuavaEvictAndReleaseBeforeRetain() throws Exception {
         AtomicBoolean done = new AtomicBoolean(false);
         Random random = new SecureRandom();
@@ -261,7 +267,7 @@ public class FileInfoBackingCacheTest {
                                     Thread.sleep(random.nextInt(100));
                                 } while (!fi.tryRetain());
 
-                                Assert.assertFalse(fi.isClosed());
+                                Assertions.assertFalse(fi.isClosed());
                                 fi.release();
                             }
                             return allFileInfos;
@@ -279,8 +285,8 @@ public class FileInfoBackingCacheTest {
 
         for (Future<Set<CachedFileInfo>> f : futures) {
             for (CachedFileInfo fi : f.get()) {
-                Assert.assertTrue(fi.isClosed());
-                Assert.assertEquals(FileInfoBackingCache.DEAD_REF, fi.getRefCount());
+                Assertions.assertTrue(fi.isClosed());
+                Assertions.assertEquals(FileInfoBackingCache.DEAD_REF, fi.getRefCount());
             }
         }
 

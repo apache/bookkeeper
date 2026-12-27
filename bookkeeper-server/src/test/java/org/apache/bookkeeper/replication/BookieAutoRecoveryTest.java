@@ -19,10 +19,10 @@
  */
 package org.apache.bookkeeper.replication;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.URI;
@@ -55,7 +55,9 @@ import org.apache.zookeeper.WatchedEvent;
 import org.apache.zookeeper.Watcher;
 import org.apache.zookeeper.Watcher.Event.EventType;
 import org.apache.zookeeper.data.Stat;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -97,6 +99,7 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         setAutoRecoveryEnabled(true);
     }
 
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         LOG.info("Start setUp");
@@ -124,6 +127,7 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         LOG.info("Finished setUp");
     }
 
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         LOG.info("Start tearDown");
@@ -163,20 +167,20 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         ledgerReplicaIndex = getReplicaIndexInLedger(lh, replicaToKillAddr);
 
         CountDownLatch latch = new CountDownLatch(1);
-        assertNull("UrLedger already exists!",
-                watchUrLedgerNode(urLedgerZNode, latch));
+        assertNull(watchUrLedgerNode(urLedgerZNode, latch),
+                "UrLedger already exists!");
 
         LOG.info("Killing Bookie :" + replicaToKillAddr);
         killBookie(replicaToKillAddr);
 
         // waiting to publish urLedger znode by Auditor
-        assertTrue("Ledger should be marked as underreplicated",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Ledger should be marked as underreplicated");
         latch = new CountDownLatch(1);
         LOG.info("Watching on urLedgerPath:" + urLedgerZNode
                 + " to know the status of rereplication process");
-        assertNotNull("UrLedger doesn't exists!",
-                watchUrLedgerNode(urLedgerZNode, latch));
+        assertNotNull(watchUrLedgerNode(urLedgerZNode, latch),
+                "UrLedger doesn't exists!");
 
         // starting the replication service, so that he will be able to act as
         // target bookie
@@ -188,8 +192,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
             LOG.debug("Waiting to finish the replication of failed bookie : "
                     + replicaToKillAddr);
         }
-        assertTrue("Replication should complete",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Replication should complete");
 
         // grace period to update the urledger metadata in zookeeper
         LOG.info("Waiting to update the urledger metadata in zookeeper");
@@ -217,16 +221,16 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         for (LedgerHandle lh : listOfLedgerHandle) {
             ledgerReplicaIndex = getReplicaIndexInLedger(lh, replicaToKillAddr);
             listOfReplicaIndex.add(ledgerReplicaIndex);
-            assertNull("UrLedger already exists!",
-                    watchUrLedgerNode(getUrLedgerZNode(lh), latch));
+            assertNull(watchUrLedgerNode(getUrLedgerZNode(lh), latch),
+                    "UrLedger already exists!");
         }
 
         LOG.info("Killing Bookie :" + replicaToKillAddr);
         killBookie(replicaToKillAddr);
 
         // waiting to publish urLedger znode by Auditor
-        assertTrue("Ledgers should be marked as underreplicated",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Ledgers should be marked as underreplicated");
 
         // Again watching the urLedger znode to know the replication status
         latch = new CountDownLatch(listOfLedgerHandle.size());
@@ -234,8 +238,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
             String urLedgerZNode = getUrLedgerZNode(lh);
             LOG.info("Watching on urLedgerPath:" + urLedgerZNode
                     + " to know the status of rereplication process");
-            assertNotNull("UrLedger doesn't exists!",
-                    watchUrLedgerNode(urLedgerZNode, latch));
+            assertNotNull(watchUrLedgerNode(urLedgerZNode, latch),
+                    "UrLedger doesn't exists!");
         }
 
         // starting the replication service, so that he will be able to act as
@@ -250,8 +254,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         }
 
         // waiting to finish replication
-        assertTrue("Replication should complete",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Replication should complete");
 
         // grace period to update the urledger metadata in zookeeper
         LOG.info("Waiting to update the urledger metadata in zookeeper");
@@ -286,8 +290,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         for (int i = 0; i < listOfLedgerHandle.size(); i++) {
             final String urLedgerZNode = getUrLedgerZNode(listOfLedgerHandle
                     .get(i));
-            assertNull("UrLedger already exists!",
-                    watchUrLedgerNode(urLedgerZNode, latch));
+            assertNull(watchUrLedgerNode(urLedgerZNode, latch),
+                    "UrLedger already exists!");
             int replicaIndexInLedger = getReplicaIndexInLedger(
                     listOfLedgerHandle.get(i), replicaToKillAddr);
             listOfReplicaIndex.add(replicaIndexInLedger);
@@ -297,8 +301,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         killBookie(replicaToKillAddr);
 
         // waiting to publish urLedger znode by Auditor
-        assertTrue("Ledgers should be marked as underreplicated",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Ledgers should be marked as underreplicated");
 
         // Again watching the urLedger znode to know the replication status
         latch = new CountDownLatch(listOfLedgerHandle.size());
@@ -306,8 +310,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
             String urLedgerZNode = getUrLedgerZNode(lh);
             LOG.info("Watching on urLedgerPath:" + urLedgerZNode
                     + " to know the status of rereplication process");
-            assertNotNull("UrLedger doesn't exists!",
-                    watchUrLedgerNode(urLedgerZNode, latch));
+            assertNotNull(watchUrLedgerNode(urLedgerZNode, latch),
+                    "UrLedger doesn't exists!");
         }
 
         // starting the replication service, so that he will be able to act as
@@ -333,8 +337,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         startReplicationService();
 
         LOG.info("Waiting to finish rereplication processes");
-        assertTrue("Replication should complete after restart",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Replication should complete after restart");
 
         // grace period to update the urledger metadata in zookeeper
         LOG.info("Waiting to update the urledger metadata in zookeeper");
@@ -358,19 +362,19 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         List<LedgerHandle> listOfLedgerHandle = createLedgersAndAddEntries(2, 5);
         CountDownLatch latch = new CountDownLatch(listOfLedgerHandle.size());
         for (LedgerHandle lh : listOfLedgerHandle) {
-            assertNull("UrLedger already exists!",
-                    watchUrLedgerNode(getUrLedgerZNode(lh), latch));
+            assertNull(watchUrLedgerNode(getUrLedgerZNode(lh), latch),
+                    "UrLedger already exists!");
         }
         BookieId replicaToKillAddr = pickReplicaNotAuditor(listOfLedgerHandle.get(0));
         killBookie(replicaToKillAddr);
         // waiting to publish urLedger znode by Auditor
-        assertTrue("Ledgers should be marked as underreplicated",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Ledgers should be marked as underreplicated");
 
         latch = new CountDownLatch(listOfLedgerHandle.size());
         for (LedgerHandle lh : listOfLedgerHandle) {
-            assertNotNull("UrLedger doesn't exists!",
-                    watchUrLedgerNode(getUrLedgerZNode(lh), latch));
+            assertNotNull(watchUrLedgerNode(getUrLedgerZNode(lh), latch),
+                    "UrLedger doesn't exists!");
         }
 
         // delete ledgers
@@ -380,12 +384,12 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         startNewBookie();
 
         // waiting to delete published urledgers, since it doesn't exists
-        assertTrue("UrLedgers should be cleaned up after deletion",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "UrLedgers should be cleaned up after deletion");
 
         for (LedgerHandle lh : listOfLedgerHandle) {
-            assertNull("UrLedger still exists after rereplication",
-                    watchUrLedgerNode(getUrLedgerZNode(lh), latch));
+            assertNull(watchUrLedgerNode(getUrLedgerZNode(lh), latch),
+                    "UrLedger still exists after rereplication");
         }
         LOG.info("Finished testNoSuchLedgerExists");
     }
@@ -431,11 +435,11 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
 
         getAuditor(10, TimeUnit.SECONDS).submitAuditTask().get(); // ensure auditor runs
 
-        assertTrue("Should be marked as underreplicated", latch.await(20, TimeUnit.SECONDS));
+        assertTrue(latch.await(20, TimeUnit.SECONDS), "Should be marked as underreplicated");
         latch = new CountDownLatch(1);
         Stat s = watchUrLedgerNode(urZNode, latch); // should be marked as replicated
         if (s != null) {
-            assertTrue("Should be marked as replicated", latch.await(20, TimeUnit.SECONDS));
+            assertTrue(latch.await(20, TimeUnit.SECONDS), "Should be marked as replicated");
         }
 
         replicaToKill = lh.getLedgerMetadata().getAllEnsembles().get(0L).get(1);
@@ -445,7 +449,7 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
 
         getAuditor(10, TimeUnit.SECONDS).submitAuditTask().get(); // ensure auditor runs
 
-        assertTrue("Should be marked as underreplicated", latch.await(20, TimeUnit.SECONDS));
+        assertTrue(latch.await(20, TimeUnit.SECONDS), "Should be marked as underreplicated");
         latch = new CountDownLatch(1);
         s = watchUrLedgerNode(urZNode, latch); // should be marked as replicated
 
@@ -453,7 +457,7 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         getAuditor(10, TimeUnit.SECONDS).submitAuditTask().get(); // ensure auditor runs
 
         if (s != null) {
-            assertTrue("Should be marked as replicated", latch.await(20, TimeUnit.SECONDS));
+            assertTrue(latch.await(20, TimeUnit.SECONDS), "Should be marked as replicated");
         }
 
         // should be able to open ledger without issue
@@ -500,20 +504,20 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         ledgerReplicaIndex = getReplicaIndexInLedger(lh, replicaToKillAddr);
 
         CountDownLatch latch = new CountDownLatch(1);
-        assertNull("UrLedger already exists!",
-                watchUrLedgerNode(urLedgerZNode, latch));
+        assertNull(watchUrLedgerNode(urLedgerZNode, latch),
+                "UrLedger already exists!");
 
         LOG.info("Killing Bookie :" + replicaToKillAddr);
         killBookie(replicaToKillAddr);
 
         // waiting to publish urLedger znode by Auditor
-        assertTrue("Ledger should be marked as underreplicated",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Ledger should be marked as underreplicated");
         latch = new CountDownLatch(1);
         LOG.info("Watching on urLedgerPath:" + urLedgerZNode
                 + " to know the status of rereplication process");
-        assertNotNull("UrLedger doesn't exists!",
-                watchUrLedgerNode(urLedgerZNode, latch));
+        assertNotNull(watchUrLedgerNode(urLedgerZNode, latch),
+                "UrLedger doesn't exists!");
 
         // starting the replication service, so that he will be able to act as
         // target bookie
@@ -528,8 +532,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
             LOG.debug("Waiting to finish the replication of failed bookie : "
                     + replicaToKillAddr);
         }
-        assertTrue("Replication should complete",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Replication should complete");
 
         // grace period to update the urledger metadata in zookeeper
         LOG.info("Waiting to update the urledger metadata in zookeeper");
@@ -579,20 +583,20 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
         ledgerReplicaIndex = getReplicaIndexInLedger(lh, replicaToKillAddr);
 
         CountDownLatch latch = new CountDownLatch(1);
-        assertNull("UrLedger already exists!",
-                watchUrLedgerNode(urLedgerZNode, latch));
+        assertNull(watchUrLedgerNode(urLedgerZNode, latch),
+                "UrLedger already exists!");
 
         LOG.info("Killing Bookie :" + replicaToKillAddr);
         killBookie(replicaToKillAddr);
 
         // waiting to publish urLedger znode by Auditor
-        assertTrue("Ledger should be marked as underreplicated",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Ledger should be marked as underreplicated");
         latch = new CountDownLatch(1);
         LOG.info("Watching on urLedgerPath:" + urLedgerZNode
                 + " to know the status of rereplication process");
-        assertNotNull("UrLedger doesn't exists!",
-                watchUrLedgerNode(urLedgerZNode, latch));
+        assertNotNull(watchUrLedgerNode(urLedgerZNode, latch),
+                "UrLedger doesn't exists!");
 
         // creates new bkclient
         bkc = new BookKeeperTestClient(baseClientConf);
@@ -609,8 +613,8 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
             LOG.debug("Waiting to finish the replication of failed bookie : "
                     + replicaToKillAddr);
         }
-        assertTrue("Replication should complete",
-                latch.await(90, TimeUnit.SECONDS));
+        assertTrue(latch.await(90, TimeUnit.SECONDS),
+                "Replication should complete");
 
         // grace period to update the urledger metadata in zookeeper
         LOG.info("Waiting to update the urledger metadata in zookeeper");
@@ -663,9 +667,10 @@ public class BookieAutoRecoveryTest extends BookKeeperClusterTestCase {
 
         BookieId inetSocketAddress = openLedger.getLedgerMetadata().getAllEnsembles().get(0L)
                 .get(ledgerReplicaIndex);
-        assertEquals("Rereplication has been failed and ledgerReplicaIndex :"
-                + ledgerReplicaIndex, newBookieServer.getBookieId(),
-                inetSocketAddress);
+        assertEquals(newBookieServer.getBookieId(),
+                inetSocketAddress,
+                "Rereplication has been failed and ledgerReplicaIndex :"
+                + ledgerReplicaIndex);
         openLedger.close();
     }
 

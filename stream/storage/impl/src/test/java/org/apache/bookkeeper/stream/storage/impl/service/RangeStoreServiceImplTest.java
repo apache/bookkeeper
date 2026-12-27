@@ -22,8 +22,8 @@ import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.CONTAINER_
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.ROOT_RANGE_ID;
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.ROOT_STORAGE_CONTAINER_ID;
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.ROOT_STREAM_ID;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -70,9 +70,9 @@ import org.apache.bookkeeper.stream.storage.impl.kv.TableStoreFactory;
 import org.apache.bookkeeper.stream.storage.impl.metadata.MetaRangeStoreFactory;
 import org.apache.bookkeeper.stream.storage.impl.metadata.RootRangeStoreFactory;
 import org.apache.bookkeeper.stream.storage.impl.store.MVCCStoreFactory;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link RangeStoreServiceImpl}.
@@ -100,7 +100,7 @@ public class RangeStoreServiceImplTest {
     private StorageServerClientManager clientManager;
 
     @SuppressWarnings("unchecked")
-    @Before
+    @BeforeEach
     public void setUp() {
         this.scheduler = OrderedScheduler.newSchedulerBuilder()
             .name("test-scheduler")
@@ -129,7 +129,7 @@ public class RangeStoreServiceImplTest {
         assertEquals(SCID, this.container.getId());
     }
 
-    @After
+    @AfterEach
     public void tearDown() {
         if (null != scheduler) {
             scheduler.shutdown();

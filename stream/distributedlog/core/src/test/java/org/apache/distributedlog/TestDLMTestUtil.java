@@ -22,9 +22,8 @@ import lombok.CustomLog;
 import org.apache.bookkeeper.shims.zk.ZooKeeperServerShim;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link LocalDLMEmulator}.
@@ -38,10 +37,8 @@ public class TestDLMTestUtil {
         System.setProperty("zookeeper.4lw.commands.whitelist", "*");
     }
 
-    @Rule
-    public TestName testNames = new TestName();
-
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testRunZookeeperOnAnyPort() throws Exception {
         Pair<ZooKeeperServerShim, Integer> serverAndPort1 = null;
         Pair<ZooKeeperServerShim, Integer> serverAndPort2 = null;

@@ -20,9 +20,9 @@ package org.apache.distributedlog;
 import static org.apache.distributedlog.NonBlockingReadsTestUtil.DEFAULT_SEGMENT_SIZE;
 import static org.apache.distributedlog.NonBlockingReadsTestUtil.readNonBlocking;
 import static org.apache.distributedlog.NonBlockingReadsTestUtil.writeRecordsForNonBlockingReads;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -32,15 +32,16 @@ import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.exceptions.IdleReaderException;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Assert;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * {@link https://issues.apache.org/jira/browse/DL-12}.
  */
 @CustomLog
-@Ignore
+@Disabled
 public class TestNonBlockingReads extends TestDistributedLogBase {
 
     static {
@@ -48,7 +49,8 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
         conf.setImmediateFlushEnabled(true);
     }
 
-    @Test(timeout = 100000)
+    @Test
+    @Timeout(100)
     public void testNonBlockingRead() throws Exception {
         String name = "distrlog-non-blocking-reader";
         final DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -87,7 +89,8 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 100000)
+    @Test
+    @Timeout(100)
     public void testNonBlockingReadRecovery() throws Exception {
         String name = "distrlog-non-blocking-reader-recovery";
         final DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -124,7 +127,8 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 100000)
+    @Test
+    @Timeout(100)
     public void testNonBlockingReadIdleError() throws Exception {
         String name = "distrlog-non-blocking-reader-error";
         final DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -170,7 +174,8 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNonBlockingReadAheadStall() throws Exception {
         String name = "distrlog-non-blocking-reader-stall";
         final DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -263,7 +268,8 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
         return numRecordsWritten;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testHandleInconsistentMetadata() throws Exception {
         String name = "distrlog-inconsistent-metadata-blocking-read";
         long numRecordsWritten = createStreamWithInconsistentMetadata(name);
@@ -277,7 +283,7 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
             while (numRecordsRead < numRecordsWritten / 2) {
                 if (null != record) {
                     DLMTestUtil.verifyLogRecord(record);
-                    Assert.assertTrue(lastTxId < record.getTransactionId());
+                    Assertions.assertTrue(lastTxId < record.getTransactionId());
                     lastTxId = record.getTransactionId();
                     numRecordsRead++;
                 } else {
@@ -292,7 +298,8 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 15000)
+    @Test
+    @Timeout(15)
     public void testHandleInconsistentMetadataNonBlocking() throws Exception {
         String name = "distrlog-inconsistent-metadata-nonblocking-read";
         long numRecordsWritten = createStreamWithInconsistentMetadata(name);
@@ -306,7 +313,7 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
                 LogRecord record = reader.readNext(false);
                 if (record != null) {
                     DLMTestUtil.verifyLogRecord(record);
-                    Assert.assertTrue(lastTxId < record.getTransactionId());
+                    Assertions.assertTrue(lastTxId < record.getTransactionId());
                     lastTxId = record.getTransactionId();
                     numRecordsRead++;
                 } else {
@@ -319,7 +326,8 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 15000)
+    @Test
+    @Timeout(15)
     public void testHandleInconsistentMetadataDLSNNonBlocking() throws Exception {
         String name = "distrlog-inconsistent-metadata-nonblocking-read-dlsn";
         long numRecordsWritten = createStreamWithInconsistentMetadata(name);
@@ -333,7 +341,7 @@ public class TestNonBlockingReads extends TestDistributedLogBase {
                 LogRecord record = reader.readNext(false);
                 if (record != null) {
                     DLMTestUtil.verifyLogRecord(record);
-                    Assert.assertTrue(lastTxId < record.getTransactionId());
+                    Assertions.assertTrue(lastTxId < record.getTransactionId());
                     lastTxId = record.getTransactionId();
                     numRecordsRead++;
                 } else {

@@ -22,15 +22,18 @@ import static org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUti
 import com.github.dockerjava.api.DockerClient
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
-import org.jboss.arquillian.junit.Arquillian
+import org.jboss.arquillian.junit5.ArquillianExtension
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.MethodOrderer
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestMethodOrder
+import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-@RunWith(Arquillian.class)
+@ExtendWith(ArquillianExtension.class)
+@TestMethodOrder(MethodOrderer.MethodName.class)
 class TestCompatUpgradeDirect {
     private static final Logger LOG = LoggerFactory.getLogger(TestCompatUpgradeDirect.class)
     private static byte[] PASSWD = "foobar".getBytes()
@@ -51,7 +54,7 @@ class TestCompatUpgradeDirect {
         String currentVersion = BookKeeperClusterUtils.CURRENT_VERSION
         int numEntries = 10
 
-        Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, VERSION_4_1_x))
+        Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, VERSION_4_1_x))
         def v410CL = MavenClassLoader.forBookKeeperVersion(VERSION_4_1_x)
         def v410BK = v410CL.newBookKeeper(zookeeper)
         def currentCL = MavenClassLoader.forBookKeeperVersion(currentVersion)
@@ -70,22 +73,22 @@ class TestCompatUpgradeDirect {
             try {
                 ledger1.addEntry("foobar".getBytes())
 
-                Assert.fail("Shouldn't have been able to write")
+                Assertions.fail("Shouldn't have been able to write")
             } catch (Exception e) {
                 // correct behaviour
             }
 
-            Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
-            Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
+            Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
+            Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
 
             // check that old client can read its old ledgers on new server
             def ledger2 = v410BK.openLedger(ledger0.getId(), v410CL.digestType("CRC32"), PASSWD)
-            Assert.assertEquals(numEntries, ledger2.getLastAddConfirmed() + 1 /* counts from 0 */)
+            Assertions.assertEquals(numEntries, ledger2.getLastAddConfirmed() + 1 /* counts from 0 */)
             def entries = ledger2.readEntries(0, ledger2.getLastAddConfirmed())
             int j = 0
             while (entries.hasMoreElements()) {
                 def e = entries.nextElement()
-                Assert.assertEquals(new String(e.getEntry()), "foobar"+ j)
+                Assertions.assertEquals(new String(e.getEntry()), "foobar"+ j)
                 j++
             }
             ledger2.close()
@@ -119,7 +122,7 @@ class TestCompatUpgradeDirect {
 
             try {
                 def ledger1 = v410BK.openLedger(ledger0.getId(), v410CL.digestType("CRC32"), PASSWD)
-                Assert.fail("Shouldn't have been able to open")
+                Assertions.fail("Shouldn't have been able to open")
             } catch (Exception e) {
                 // correct behaviour
             }

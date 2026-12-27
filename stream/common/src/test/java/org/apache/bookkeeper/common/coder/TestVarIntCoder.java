@@ -19,7 +19,7 @@ package org.apache.bookkeeper.common.coder;
 
 import java.util.Arrays;
 import java.util.List;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit Tests for {@link VarIntCoder}.

@@ -21,12 +21,12 @@
 package org.apache.bookkeeper.util.collections;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import java.util.ArrayList;
@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongFunction;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test the ConcurrentLongHashMap class.
@@ -387,24 +387,24 @@ public class ConcurrentLongHashMapTest {
                         String value = "v-" + threadId + "-" + i;
                         switch (op) {
                             case 0:
-                                assertEquals("put differed at key=" + key,
-                                        reference.put(key, value), map.put(key, value));
+                                assertEquals(reference.put(key, value), map.put(key, value),
+                                        "put differed at key=" + key);
                                 break;
                             case 1:
-                                assertEquals("putIfAbsent differed at key=" + key,
-                                        reference.putIfAbsent(key, value), map.putIfAbsent(key, value));
+                                assertEquals(reference.putIfAbsent(key, value), map.putIfAbsent(key, value),
+                                        "putIfAbsent differed at key=" + key);
                                 break;
                             case 2:
-                                assertEquals("remove differed at key=" + key,
-                                        reference.remove(key), map.remove(key));
+                                assertEquals(reference.remove(key), map.remove(key),
+                                        "remove differed at key=" + key);
                                 break;
                             case 3:
-                                assertEquals("get differed at key=" + key,
-                                        reference.get(key), map.get(key));
+                                assertEquals(reference.get(key), map.get(key),
+                                        "get differed at key=" + key);
                                 break;
                             default:
-                                assertEquals("containsKey differed at key=" + key,
-                                        reference.containsKey(key), map.containsKey(key));
+                                assertEquals(reference.containsKey(key), map.containsKey(key),
+                                        "containsKey differed at key=" + key);
                                 break;
                         }
                     }
@@ -419,14 +419,14 @@ public class ConcurrentLongHashMapTest {
             executor.shutdownNow();
         }
 
-        assertEquals("final size mismatch", reference.size(), map.size());
+        assertEquals(reference.size(), map.size(), "final size mismatch");
         for (Map.Entry<Long, String> e : reference.entrySet()) {
-            assertEquals("final value mismatch at key=" + e.getKey(), e.getValue(), map.get(e.getKey()));
+            assertEquals(e.getValue(), map.get(e.getKey()), "final value mismatch at key=" + e.getKey());
         }
         AtomicLong observed = new AtomicLong();
         map.forEach((k, v) -> {
             observed.incrementAndGet();
-            assertEquals("orphan key in map: " + k, reference.get(k), v);
+            assertEquals(reference.get(k), v, "orphan key in map: " + k);
         });
         assertEquals(reference.size(), observed.get());
     }
@@ -573,9 +573,9 @@ public class ConcurrentLongHashMapTest {
                             }
                         });
                         long sz = map.size();
-                        assertTrue("size went negative: " + sz, sz >= 0);
-                        assertTrue("size > universe: " + sz,
-                                sz <= (long) writers * keysPerWriter);
+                        assertTrue(sz >= 0, "size went negative: " + sz);
+                        assertTrue(sz <= (long) writers * keysPerWriter,
+                                "size > universe: " + sz);
                     }
                 } catch (Throwable th) {
                     ex.compareAndSet(null, th);

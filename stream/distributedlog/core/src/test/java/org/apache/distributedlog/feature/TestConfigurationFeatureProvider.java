@@ -17,15 +17,16 @@
  */
 package org.apache.distributedlog.feature;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import org.apache.bookkeeper.feature.Feature;
 import org.apache.bookkeeper.feature.SettableFeature;
 import org.apache.distributedlog.common.config.ConcurrentBaseConfiguration;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -34,7 +35,9 @@ import org.junit.Test;
  */
 public class TestConfigurationFeatureProvider {
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testConfigurationFeatureProvider() throws Exception {
         String rootScope = "dl";
         ConcurrentBaseConfiguration featureConf =

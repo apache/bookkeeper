@@ -17,9 +17,10 @@
  */
 package org.apache.distributedlog.common.config;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.util.Collections;
@@ -32,7 +33,8 @@ import lombok.CustomLog;
 import org.apache.commons.configuration2.CompositeConfiguration;
 import org.apache.commons.configuration2.event.ConfigurationEvent;
 import org.jmock.lib.concurrent.DeterministicScheduler;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Notes:
@@ -50,7 +52,8 @@ public class TestConfigurationSubscription {
         Thread.sleep(1);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReloadConfiguration() throws Exception {
         PropertiesWriter writer = new PropertiesWriter();
         ConcurrentConstConfiguration conf = new ConcurrentConstConfiguration(new CompositeConfiguration());
@@ -65,7 +68,7 @@ public class TestConfigurationSubscription {
                 confHolder.set(conf);
             }
         });
-        assertEquals(null, conf.getProperty("prop1"));
+        assertNull(conf.getProperty("prop1"));
 
         // add
         writer.setProperty("prop1", "1");
@@ -78,7 +81,8 @@ public class TestConfigurationSubscription {
         assertEquals("1", conf.getProperty("prop1"));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAddReloadBasicsConfig() throws Exception {
         PropertiesWriter writer = new PropertiesWriter();
         DeterministicScheduler mockScheduler = new DeterministicScheduler();
@@ -86,7 +90,7 @@ public class TestConfigurationSubscription {
         List<File> configFiles = Collections.singletonList(writer.getFile());
         ConfigurationSubscription confSub =
                 new ConfigurationSubscription(conf, configFiles, mockScheduler, RELOAD_PERIOD, TimeUnit.MILLISECONDS);
-        assertEquals(null, conf.getProperty("prop1"));
+        assertNull(conf.getProperty("prop1"));
 
         // add
         writer.setProperty("prop1", "1");
@@ -98,7 +102,8 @@ public class TestConfigurationSubscription {
 
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testInitialConfigLoad() throws Exception {
         PropertiesWriter writer = new PropertiesWriter();
         writer.setProperty("prop1", "1");
@@ -120,7 +125,8 @@ public class TestConfigurationSubscription {
         assertEquals(true, conf.getBoolean("prop5"));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testExceptionInConfigLoad() throws Exception {
         PropertiesWriter writer = new PropertiesWriter();
         writer.setProperty("prop1", "1");

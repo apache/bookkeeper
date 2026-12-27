@@ -20,18 +20,18 @@
  */
 package org.apache.bookkeeper.statelib.impl.kv;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import lombok.CustomLog;
 import org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.CheckpointInfo;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.io.TempDir;
 
 
 
@@ -42,21 +42,28 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestRocksdbKVStoreCheckpoint {
 
-    @Rule
-    public final TestName runtime = new TestName();
-    @Rule
-    public final TemporaryFolder testDir = new TemporaryFolder();
+    @TempDir
+    File testDir;
 
     private TestStateStore store;
 
-    @Before
-    public void setUp() throws Exception {
-        store = new TestStateStore(runtime, testDir);
+    @BeforeEach
+    public void setUp(TestInfo testInfo) throws Exception {
+        File localDir = new File(testDir, "local");
+        assertTrue(localDir.mkdir());
+        File remoteDir = new File(testDir, "remote");
+        assertTrue(remoteDir.mkdir());
+        store = new TestStateStore(
+            testInfo.getTestMethod().get().getName(),
+            localDir,
+            remoteDir,
+            false,
+            false);
         store.enableCheckpoints(true);
         store.init();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != store) {
             store.close();

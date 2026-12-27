@@ -20,8 +20,8 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import org.apache.bookkeeper.conf.ServerConfiguration;
@@ -31,34 +31,32 @@ import org.apache.bookkeeper.meta.MetadataBookieDriver;
 import org.apache.bookkeeper.meta.zk.ZKMetadataBookieDriver;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Testing StateManager cases.
  */
 public class StateManagerTest extends BookKeeperClusterTestCase {
 
-    @Rule
-    public final TestName runtime = new TestName();
     final ServerConfiguration conf;
     MetadataBookieDriver driver;
 
-    public StateManagerTest(){
+    public StateManagerTest() {
         super(0);
-        String ledgersPath = "/" + "ledgers" + runtime.getMethodName();
-        baseClientConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri(ledgersPath));
-        baseConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri(ledgersPath));
         conf = TestBKConfiguration.newServerConfiguration();
         driver = new ZKMetadataBookieDriver();
-
     }
 
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
+        String ledgersPath = "/ledgers" + testName;
+        baseClientConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri(ledgersPath));
+        baseConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri(ledgersPath));
         super.setUp();
-        zkUtil.createBKEnsemble("/" + runtime.getMethodName());
+        zkUtil.createBKEnsemble("/" + testName);
         File tmpDir = tmpDirs.createNew("stateManger", "test");
         conf.setJournalDirName(tmpDir.getPath())
                 .setLedgerDirNames(new String[] { tmpDir.getPath() })
@@ -66,6 +64,7 @@ public class StateManagerTest extends BookKeeperClusterTestCase {
                 .setMetadataServiceUri(zkUtil.getMetadataServiceUri());
     }
 
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         super.tearDown();

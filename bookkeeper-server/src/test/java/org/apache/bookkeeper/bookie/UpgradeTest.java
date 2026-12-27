@@ -21,9 +21,9 @@
 
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -48,7 +48,7 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.util.IOUtils;
 import org.apache.bookkeeper.util.PortManager;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -204,7 +204,7 @@ public class UpgradeTest extends BookKeeperClusterTestCase {
             fail("Shouldn't have been able to start");
         } catch (IOException e) {
             // correct behaviour
-            assertTrue("wrong exception", e.getMessage().contains("upgrade needed"));
+            assertTrue(e.getMessage().contains("upgrade needed"), "wrong exception");
         }
 
         FileSystemUpgrade.upgrade(conf); // should work fine
@@ -229,7 +229,7 @@ public class UpgradeTest extends BookKeeperClusterTestCase {
             fail("Shouldn't have been able to start");
         } catch (IOException e) {
             // correct behaviour
-            assertTrue("wrong exception", e.getMessage().contains("upgrade needed"));
+            assertTrue(e.getMessage().contains("upgrade needed"), "wrong exception");
         }
 
         FileSystemUpgrade.upgrade(conf);
@@ -341,8 +341,8 @@ public class UpgradeTest extends BookKeeperClusterTestCase {
                 FileSystemUpgrade.main(new String[] { "-u" });
                 fail("Should have failed");
             } catch (IllegalArgumentException iae) {
-                assertTrue("Wrong exception " + iae.getMessage(),
-                           iae.getMessage().contains("without configuration"));
+                assertTrue(iae.getMessage().contains("without configuration"),
+                           "Wrong exception " + iae.getMessage());
             }
             File f = IOUtils.createTempFileAndDeleteOnExit("bookie", "tmpconf");
             try {
@@ -350,8 +350,8 @@ public class UpgradeTest extends BookKeeperClusterTestCase {
                 FileSystemUpgrade.main(new String[] { "--conf", f.getPath() });
                 fail("Should have failed");
             } catch (IllegalArgumentException iae) {
-                assertTrue("Wrong exception " + iae.getMessage(),
-                           iae.getMessage().contains("Must specify -upgrade"));
+                assertTrue(iae.getMessage().contains("Must specify -upgrade"),
+                           "Wrong exception " + iae.getMessage());
             }
         } finally {
             System.setOut(origout);

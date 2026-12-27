@@ -20,8 +20,8 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -38,9 +38,9 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.stats.StatsLogger;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link DbLedgerStorage}.
@@ -101,7 +101,7 @@ public class DbLedgerStorageWriteCacheTest {
         }
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         tmpDir = File.createTempFile("bkTest", ".dir");
         tmpDir.delete();
@@ -121,7 +121,7 @@ public class DbLedgerStorageWriteCacheTest {
         storage = (DbLedgerStorage) bookie.getLedgerStorage();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         storage.shutdown();
         tmpDir.delete();

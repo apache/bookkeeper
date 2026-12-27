@@ -23,13 +23,13 @@ package org.apache.bookkeeper.client;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.util.BookKeeperConstants.AVAILABLE_NODE;
 import static org.apache.bookkeeper.util.BookKeeperConstants.READONLY;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.net.InetAddresses;
 import java.io.File;
@@ -78,8 +78,8 @@ import org.apache.bookkeeper.util.PortManager;
 import org.apache.commons.io.FileUtils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs.Ids;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -104,16 +104,19 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
     @Test
     public void testLostBookieRecoveryDelayValue() throws Exception {
         try (BookKeeperAdmin bkAdmin = new BookKeeperAdmin(zkUtil.getZooKeeperConnectString())) {
-            assertEquals("LostBookieRecoveryDelay",
-                lostBookieRecoveryDelayInitValue, bkAdmin.getLostBookieRecoveryDelay());
+            assertEquals(lostBookieRecoveryDelayInitValue,
+                bkAdmin.getLostBookieRecoveryDelay(),
+                "LostBookieRecoveryDelay");
             int newLostBookieRecoveryDelayValue = 2400;
             bkAdmin.setLostBookieRecoveryDelay(newLostBookieRecoveryDelayValue);
-            assertEquals("LostBookieRecoveryDelay",
-                newLostBookieRecoveryDelayValue, bkAdmin.getLostBookieRecoveryDelay());
+            assertEquals(newLostBookieRecoveryDelayValue,
+                bkAdmin.getLostBookieRecoveryDelay(),
+                "LostBookieRecoveryDelay");
             newLostBookieRecoveryDelayValue = 3000;
             bkAdmin.setLostBookieRecoveryDelay(newLostBookieRecoveryDelayValue);
-            assertEquals("LostBookieRecoveryDelay",
-                newLostBookieRecoveryDelayValue, bkAdmin.getLostBookieRecoveryDelay());
+            assertEquals(newLostBookieRecoveryDelayValue,
+                bkAdmin.getLostBookieRecoveryDelay(),
+                "LostBookieRecoveryDelay");
             LOG.info("Test Done");
         }
     }
@@ -147,10 +150,10 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
         } catch (UnavailableException une) {
             // expected
         }
-        assertEquals("LostBookieRecoveryDelay", lostBookieRecoveryDelayValue, bkAdmin.getLostBookieRecoveryDelay());
+        assertEquals(lostBookieRecoveryDelayValue, bkAdmin.getLostBookieRecoveryDelay(), "LostBookieRecoveryDelay");
         urLedgerMgr.enableLedgerReplication();
         bkAdmin.triggerAudit();
-        assertEquals("LostBookieRecoveryDelay", lostBookieRecoveryDelayValue, bkAdmin.getLostBookieRecoveryDelay());
+        assertEquals(lostBookieRecoveryDelayValue, bkAdmin.getLostBookieRecoveryDelay(), "LostBookieRecoveryDelay");
         long ledgerId = 1L;
         LedgerHandle ledgerHandle = bkc.createLedgerAdv(ledgerId, numBookies, numBookies, numBookies, digestType,
                 PASSWORD.getBytes(), null);
@@ -167,18 +170,19 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
         bkAdmin.triggerAudit();
         Thread.sleep(500);
         Iterator<UnderreplicatedLedger> underreplicatedLedgerItr = urLedgerMgr.listLedgersToRereplicate(null);
-        assertTrue("There are supposed to be underreplicatedledgers", underreplicatedLedgerItr.hasNext());
+        assertTrue(underreplicatedLedgerItr.hasNext(), "There are supposed to be underreplicatedledgers");
         UnderreplicatedLedger underreplicatedLedger = underreplicatedLedgerItr.next();
-        assertEquals("Underreplicated ledgerId", ledgerId, underreplicatedLedger.getLedgerId());
-        assertTrue("Missingreplica of Underreplicated ledgerId should contain " + bookieToKill,
-                underreplicatedLedger.getReplicaList().contains(bookieToKill.getBookieId().getId()));
+        assertEquals(ledgerId, underreplicatedLedger.getLedgerId(), "Underreplicated ledgerId");
+        assertTrue(underreplicatedLedger.getReplicaList().contains(bookieToKill.getBookieId().getId()),
+                "Missingreplica of Underreplicated ledgerId should contain " + bookieToKill);
         if (storeSystemTimeAsLedgerUnderreplicatedMarkTime) {
             long ctimeOfURL = underreplicatedLedger.getCtime();
-            assertTrue("ctime of underreplicated ledger should be greater than test starttime",
-                    (ctimeOfURL > testStartSystime) && (ctimeOfURL < System.currentTimeMillis()));
+            assertTrue((ctimeOfURL > testStartSystime) && (ctimeOfURL < System.currentTimeMillis()),
+                    "ctime of underreplicated ledger should be greater than test starttime");
         } else {
-            assertEquals("ctime of underreplicated ledger should not be set", UnderreplicatedLedger.UNASSIGNED_CTIME,
-                    underreplicatedLedger.getCtime());
+            assertEquals(UnderreplicatedLedger.UNASSIGNED_CTIME,
+                    underreplicatedLedger.getCtime(),
+                    "ctime of underreplicated ledger should not be set");
         }
         bkAdmin.close();
     }
@@ -193,20 +197,20 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
             CookieValidation cookieValidation = new LegacyCookieValidation(confOfExistingBookie, rm);
             cookieValidation.checkCookies(Main.storageDirectoriesFromConf(confOfExistingBookie));
             rm.registerBookie(bookieId, false /* readOnly */, BookieServiceInfo.EMPTY);
-            Assert.assertFalse(
-                    "initBookie shouldn't have succeeded, since bookie is still running with that configuration",
-                    BookKeeperAdmin.initBookie(confOfExistingBookie));
+            Assertions.assertFalse(
+                    BookKeeperAdmin.initBookie(confOfExistingBookie),
+                    "initBookie shouldn't have succeeded, since bookie is still running with that configuration");
         }
 
-        Assert.assertFalse("initBookie shouldn't have succeeded, since previous bookie is not formatted yet completely",
-                BookKeeperAdmin.initBookie(confOfExistingBookie));
+        Assertions.assertFalse(BookKeeperAdmin.initBookie(confOfExistingBookie),
+                "initBookie shouldn't have succeeded, since previous bookie is not formatted yet completely");
 
         File[] ledgerDirs = confOfExistingBookie.getLedgerDirs();
         for (File ledgerDir : ledgerDirs) {
             FileUtils.deleteDirectory(ledgerDir);
         }
-        Assert.assertFalse("initBookie shouldn't have succeeded, since previous bookie is not formatted yet completely",
-                BookKeeperAdmin.initBookie(confOfExistingBookie));
+        Assertions.assertFalse(BookKeeperAdmin.initBookie(confOfExistingBookie),
+                "initBookie shouldn't have succeeded, since previous bookie is not formatted yet completely");
 
         File[] indexDirs = confOfExistingBookie.getIndexDirs();
         if (indexDirs != null) {
@@ -214,16 +218,16 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
                 FileUtils.deleteDirectory(indexDir);
             }
         }
-        Assert.assertFalse("initBookie shouldn't have succeeded, since cookie in ZK is not deleted yet",
-                BookKeeperAdmin.initBookie(confOfExistingBookie));
+        Assertions.assertFalse(BookKeeperAdmin.initBookie(confOfExistingBookie),
+                "initBookie shouldn't have succeeded, since cookie in ZK is not deleted yet");
         String bookieCookiePath =
             ZKMetadataDriverBase.resolveZkLedgersRootPath(confOfExistingBookie)
                 + "/" + BookKeeperConstants.COOKIE_NODE
                 + "/" + bookieId.toString();
         zkc.delete(bookieCookiePath, -1);
 
-        Assert.assertTrue("initBookie shouldn't succeeded",
-                BookKeeperAdmin.initBookie(confOfExistingBookie));
+        Assertions.assertTrue(BookKeeperAdmin.initBookie(confOfExistingBookie),
+                "initBookie shouldn't succeeded");
     }
 
     @Test
@@ -231,24 +235,25 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
         ServerConfiguration newConfig = new ServerConfiguration(baseConf);
         String ledgersRootPath = "/testledgers";
         newConfig.setMetadataServiceUri(newMetadataServiceUri(ledgersRootPath));
-        Assert.assertTrue("New cluster should be initialized successfully", BookKeeperAdmin.initNewCluster(newConfig));
+        Assertions.assertTrue(BookKeeperAdmin.initNewCluster(newConfig),
+                "New cluster should be initialized successfully");
 
-        Assert.assertTrue("Cluster rootpath should have been created successfully " + ledgersRootPath,
-                (zkc.exists(ledgersRootPath, false) != null));
+        Assertions.assertTrue((zkc.exists(ledgersRootPath, false) != null),
+                "Cluster rootpath should have been created successfully " + ledgersRootPath);
         String availableBookiesPath = ZKMetadataDriverBase.resolveZkLedgersRootPath(newConfig) + "/" + AVAILABLE_NODE;
-        Assert.assertTrue("AvailableBookiesPath should have been created successfully " + availableBookiesPath,
-                (zkc.exists(availableBookiesPath, false) != null));
+        Assertions.assertTrue((zkc.exists(availableBookiesPath, false) != null),
+                "AvailableBookiesPath should have been created successfully " + availableBookiesPath);
         String readonlyBookiesPath = availableBookiesPath + "/" + READONLY;
-        Assert.assertTrue("ReadonlyBookiesPath should have been created successfully " + readonlyBookiesPath,
-            (zkc.exists(readonlyBookiesPath, false) != null));
+        Assertions.assertTrue((zkc.exists(readonlyBookiesPath, false) != null),
+            "ReadonlyBookiesPath should have been created successfully " + readonlyBookiesPath);
         String instanceIdPath = ZKMetadataDriverBase.resolveZkLedgersRootPath(newConfig)
             + "/" + BookKeeperConstants.INSTANCEID;
-        Assert.assertTrue("InstanceId node should have been created successfully" + instanceIdPath,
-                (zkc.exists(instanceIdPath, false) != null));
+        Assertions.assertTrue((zkc.exists(instanceIdPath, false) != null),
+                "InstanceId node should have been created successfully" + instanceIdPath);
 
         String ledgersLayout = ledgersRootPath + "/" + BookKeeperConstants.LAYOUT_ZNODE;
-        Assert.assertTrue("Layout node should have been created successfully" + ledgersLayout,
-                (zkc.exists(ledgersLayout, false) != null));
+        Assertions.assertTrue((zkc.exists(ledgersLayout, false) != null),
+                "Layout node should have been created successfully" + ledgersLayout);
 
         /**
          * create znodes simulating existence of Bookies in the cluster
@@ -288,10 +293,10 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
             zkc.delete(bookiesRegPaths.get(i), -1);
         }
 
-        Assert.assertTrue("New cluster should be nuked successfully",
-                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, null, true));
-        Assert.assertTrue("Cluster rootpath should have been deleted successfully " + ledgersRootPath,
-                (zkc.exists(ledgersRootPath, false) == null));
+        Assertions.assertTrue(BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, null, true),
+                "New cluster should be nuked successfully");
+        Assertions.assertTrue((zkc.exists(ledgersRootPath, false) == null),
+                "Cluster rootpath should have been deleted successfully " + ledgersRootPath);
     }
 
     @Test
@@ -315,10 +320,10 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
             false, null);
         String readInstanceId = new String(data, UTF_8);
 
-        Assert.assertTrue("New cluster should be nuked successfully",
-                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false));
-        Assert.assertTrue("Cluster rootpath should have been deleted successfully " + ledgersRootPath,
-                (zkc.exists(ledgersRootPath, false) == null));
+        Assertions.assertTrue(BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false),
+                "New cluster should be nuked successfully");
+        Assertions.assertTrue((zkc.exists(ledgersRootPath, false) == null),
+                "Cluster rootpath should have been deleted successfully " + ledgersRootPath);
     }
 
     @Test
@@ -353,35 +358,37 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
             + "/" + AVAILABLE_NODE + "/" + READONLY + "/" + ipString + ":3181";
         zkc.create(roBookieRegPath, new byte[0], Ids.OPEN_ACL_UNSAFE, CreateMode.EPHEMERAL);
 
-        Assert.assertFalse("Cluster should'nt be nuked since instanceid is not provided and force option is not set",
-                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, null, false));
-        Assert.assertFalse("Cluster should'nt be nuked since incorrect instanceid is provided",
-                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, "incorrectinstanceid", false));
-        Assert.assertFalse("Cluster should'nt be nuked since bookies are still registered",
-                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false));
+        Assertions.assertFalse(BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, null, false),
+                "Cluster should'nt be nuked since instanceid is not provided and force option is not set");
+        Assertions.assertFalse(
+                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, "incorrectinstanceid", false),
+                "Cluster should'nt be nuked since incorrect instanceid is provided");
+        Assertions.assertFalse(BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false),
+                "Cluster should'nt be nuked since bookies are still registered");
         /*
          * delete all rw bookies registration
          */
         for (int i = 0; i < bookiesRegPaths.size(); i++) {
             zkc.delete(bookiesRegPaths.get(i), -1);
         }
-        Assert.assertFalse("Cluster should'nt be nuked since ro bookie is still registered",
-                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false));
+        Assertions.assertFalse(BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false),
+                "Cluster should'nt be nuked since ro bookie is still registered");
 
         /*
          * make sure no node is deleted
          */
-        Assert.assertTrue("Cluster rootpath should be existing " + ledgersRootPath,
-                (zkc.exists(ledgersRootPath, false) != null));
+        Assertions.assertTrue((zkc.exists(ledgersRootPath, false) != null),
+                "Cluster rootpath should be existing " + ledgersRootPath);
         String availableBookiesPath = ZKMetadataDriverBase.resolveZkLedgersRootPath(newConfig) + "/" + AVAILABLE_NODE;
-        Assert.assertTrue("AvailableBookiesPath should be existing " + availableBookiesPath,
-                (zkc.exists(availableBookiesPath, false) != null));
+        Assertions.assertTrue((zkc.exists(availableBookiesPath, false) != null),
+                "AvailableBookiesPath should be existing " + availableBookiesPath);
         String instanceIdPath = ZKMetadataDriverBase.resolveZkLedgersRootPath(newConfig)
             + "/" + BookKeeperConstants.INSTANCEID;
-        Assert.assertTrue("InstanceId node should be existing" + instanceIdPath,
-                (zkc.exists(instanceIdPath, false) != null));
+        Assertions.assertTrue((zkc.exists(instanceIdPath, false) != null),
+                "InstanceId node should be existing" + instanceIdPath);
         String ledgersLayout = ledgersRootPath + "/" + BookKeeperConstants.LAYOUT_ZNODE;
-        Assert.assertTrue("Layout node should be existing" + ledgersLayout, (zkc.exists(ledgersLayout, false) != null));
+        Assertions.assertTrue((zkc.exists(ledgersLayout, false) != null),
+                "Layout node should be existing" + ledgersLayout);
 
         /*
          * ledger should not be deleted.
@@ -395,15 +402,16 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
          */
         zkc.delete(roBookieRegPath, -1);
 
-        Assert.assertTrue("Cluster should be nuked since no bookie is registered",
-                BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false));
-        Assert.assertTrue("Cluster rootpath should have been deleted successfully " + ledgersRootPath,
-                (zkc.exists(ledgersRootPath, false) == null));
+        Assertions.assertTrue(BookKeeperAdmin.nukeExistingCluster(newConfig, ledgersRootPath, readInstanceId, false),
+                "Cluster should be nuked since no bookie is registered");
+        Assertions.assertTrue((zkc.exists(ledgersRootPath, false) == null),
+                "Cluster rootpath should have been deleted successfully " + ledgersRootPath);
     }
 
     void initiateNewClusterAndCreateLedgers(ServerConfiguration newConfig, List<String> bookiesRegPaths)
             throws Exception {
-        Assert.assertTrue("New cluster should be initialized successfully", BookKeeperAdmin.initNewCluster(newConfig));
+        Assertions.assertTrue(BookKeeperAdmin.initNewCluster(newConfig),
+                "New cluster should be initialized successfully");
 
         /**
          * create znodes simulating existence of Bookies in the cluster
@@ -479,13 +487,14 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
                 CompletableFuture<AvailabilityOfEntriesOfLedger> futureResult = bkAdmin
                     .asyncGetListOfEntriesOfLedger(addressByIndex(i), lId);
                 AvailabilityOfEntriesOfLedger availabilityOfEntriesOfLedger = futureResult.get();
-                assertEquals("Number of entries", numOfEntries,
-                        availabilityOfEntriesOfLedger.getTotalNumOfAvailableEntries());
+                assertEquals(numOfEntries,
+                        availabilityOfEntriesOfLedger.getTotalNumOfAvailableEntries(),
+                        "Number of entries");
                 for (int j = 0; j < numOfEntries; j++) {
-                    assertTrue("Entry should be available: " + j, availabilityOfEntriesOfLedger.isEntryAvailable(j));
+                    assertTrue(availabilityOfEntriesOfLedger.isEntryAvailable(j), "Entry should be available: " + j);
                 }
-                assertFalse("Entry should not be available: " + numOfEntries,
-                        availabilityOfEntriesOfLedger.isEntryAvailable(numOfEntries));
+                assertFalse(availabilityOfEntriesOfLedger.isEntryAvailable(numOfEntries),
+                        "Entry should not be available: " + numOfEntries);
             }
         }
         bkc.close();
@@ -535,8 +544,9 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
                  * bookies and hence in each bookie there will be only
                  * numOfEntries/2 entries.
                  */
-                assertEquals("Number of entries", numOfEntries / 2,
-                        availabilityOfEntriesOfLedger.getTotalNumOfAvailableEntries());
+                assertEquals(numOfEntries / 2,
+                        availabilityOfEntriesOfLedger.getTotalNumOfAvailableEntries(),
+                        "Number of entries");
             }
         }
         bkc.close();
@@ -545,16 +555,16 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
     @Test
     public void testGetBookies() throws Exception {
         String ledgersRootPath = "/ledgers";
-        Assert.assertTrue("Cluster rootpath should have been created successfully " + ledgersRootPath,
-                (zkc.exists(ledgersRootPath, false) != null));
+        Assertions.assertTrue((zkc.exists(ledgersRootPath, false) != null),
+                "Cluster rootpath should have been created successfully " + ledgersRootPath);
         String bookieCookiePath = ZKMetadataDriverBase.resolveZkLedgersRootPath(baseConf)
                 + "/" + BookKeeperConstants.COOKIE_NODE;
-        Assert.assertTrue("AvailableBookiesPath should have been created successfully " + bookieCookiePath,
-                (zkc.exists(bookieCookiePath, false) != null));
+        Assertions.assertTrue((zkc.exists(bookieCookiePath, false) != null),
+                "AvailableBookiesPath should have been created successfully " + bookieCookiePath);
 
         try (BookKeeperAdmin bkAdmin = new BookKeeperAdmin(zkUtil.getZooKeeperConnectString())) {
             Collection<BookieId> availableBookies = bkAdmin.getAvailableBookies();
-            Assert.assertEquals(availableBookies.size(), bookieCount());
+            Assertions.assertEquals(availableBookies.size(), bookieCount());
 
             for (int i = 0; i < bookieCount(); i++) {
                 availableBookies.contains(addressByIndex(i));
@@ -564,7 +574,7 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
             killBookieAndWaitForZK(1);
 
             Collection<BookieId> remainingBookies = bkAdmin.getAvailableBookies();
-            Assert.assertFalse(remainingBookies.contains(killedBookie));
+            Assertions.assertFalse(remainingBookies.contains(killedBookie));
 
             Collection<BookieId> allBookies = bkAdmin.getAllBookies();
             for (int i = 0; i < bookieCount(); i++) {
@@ -572,8 +582,8 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
                 allBookies.contains(addressByIndex(i));
             }
 
-            Assert.assertEquals(remainingBookies.size(), allBookies.size() - 1);
-            Assert.assertTrue(allBookies.contains(killedBookie.getBookieId()));
+            Assertions.assertEquals(remainingBookies.size(), allBookies.size() - 1);
+            Assertions.assertTrue(allBookies.contains(killedBookie.getBookieId()));
         }
     }
 
@@ -609,8 +619,8 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
                     callbackCalled.countDown();
                 });
         callbackCalled.await();
-        assertTrue("Exception occurred", exceptionInCallback.get());
-        assertEquals("Exception code", BKException.Code.NoSuchLedgerExistsException, exceptionCode.get());
+        assertTrue(exceptionInCallback.get(), "Exception occurred");
+        assertEquals(BKException.Code.NoSuchLedgerExistsException, exceptionCode.get(), "Exception code");
         bkAdmin.close();
         bkc.close();
     }
@@ -646,10 +656,10 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
                 .withLastEntryId(lastEntryId).withLength(65576).withClosedState();
         LedgerMetadata meta = builder.build();
 
-        assertFalse("expected areEntriesOfLedgerStoredInTheBookie to return False for bookie3",
-                BookKeeperAdmin.areEntriesOfLedgerStoredInTheBookie(ledgerId, bookie3, meta));
-        assertTrue("expected areEntriesOfLedgerStoredInTheBookie to return true for bookie2",
-                BookKeeperAdmin.areEntriesOfLedgerStoredInTheBookie(ledgerId, bookie2, meta));
+        assertFalse(BookKeeperAdmin.areEntriesOfLedgerStoredInTheBookie(ledgerId, bookie3, meta),
+                "expected areEntriesOfLedgerStoredInTheBookie to return False for bookie3");
+        assertTrue(BookKeeperAdmin.areEntriesOfLedgerStoredInTheBookie(ledgerId, bookie2, meta),
+                "expected areEntriesOfLedgerStoredInTheBookie to return true for bookie2");
     }
 
     @Test
@@ -728,7 +738,7 @@ public class BookKeeperAdminTest extends BookKeeperClusterTestCase {
                     .filter(e -> Objects.equals(e.getId(), bookieId.getId()))
                     .findFirst()
                     .get();
-            assertNotNull("Endpoint " + bookieId + " not found.", endpoint);
+            assertNotNull(endpoint, "Endpoint " + bookieId + " not found.");
 
             assertThat(endpoint.getHost(), is(host));
             assertThat(endpoint.getPort(), is(port));

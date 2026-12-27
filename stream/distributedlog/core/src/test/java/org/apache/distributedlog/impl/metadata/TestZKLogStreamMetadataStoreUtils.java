@@ -19,8 +19,9 @@ package org.apache.distributedlog.impl.metadata;
 
 import static org.apache.distributedlog.impl.metadata.ZKLogStreamMetadataStore.intToBytes;
 import static org.apache.distributedlog.impl.metadata.ZKLogStreamMetadataStore.processLogMetadatas;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.net.URI;
@@ -32,7 +33,8 @@ import org.apache.distributedlog.exceptions.UnexpectedException;
 import org.apache.distributedlog.metadata.LogMetadata;
 import org.apache.distributedlog.metadata.LogMetadataForWriter;
 import org.apache.distributedlog.util.DLUtils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * TestZKLogStreamMetadataStoreUtils.
@@ -40,7 +42,8 @@ import org.junit.Test;
 public class TestZKLogStreamMetadataStoreUtils {
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000, expected = UnexpectedException.class)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasMissingMaxTxnId() throws Exception {
         String rootPath = "/test-missing-max-txn-id";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -50,11 +53,13 @@ public class TestZKLogStreamMetadataStoreUtils {
                 new Versioned<byte[]>(null, null),
                 new Versioned<byte[]>(null, null),
                 new Versioned<byte[]>(null, null));
-        processLogMetadatas(uri, logName, logIdentifier, metadatas, false);
+        assertThrows(UnexpectedException.class,
+                () -> processLogMetadatas(uri, logName, logIdentifier, metadatas, false));
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000, expected = UnexpectedException.class)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasMissingVersion() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -65,11 +70,13 @@ public class TestZKLogStreamMetadataStoreUtils {
                 new Versioned<byte[]>(null, null),
                 new Versioned<byte[]>(DLUtils.serializeTransactionId(1L), new LongVersion(1)),
                 new Versioned<byte[]>(null, null));
-        processLogMetadatas(uri, logName, logIdentifier, metadatas, false);
+        assertThrows(UnexpectedException.class,
+                () -> processLogMetadatas(uri, logName, logIdentifier, metadatas, false));
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000, expected = UnexpectedException.class)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasWrongVersion() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -80,11 +87,13 @@ public class TestZKLogStreamMetadataStoreUtils {
                 new Versioned<byte[]>(null, null),
                 new Versioned<byte[]>(DLUtils.serializeTransactionId(1L), new LongVersion(1)),
                 new Versioned<byte[]>(intToBytes(9999), null));
-        processLogMetadatas(uri, logName, logIdentifier, metadatas, false);
+        assertThrows(UnexpectedException.class,
+                () -> processLogMetadatas(uri, logName, logIdentifier, metadatas, false));
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000, expected = UnexpectedException.class)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasMissingLockPath() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -96,11 +105,13 @@ public class TestZKLogStreamMetadataStoreUtils {
                 new Versioned<byte[]>(DLUtils.serializeTransactionId(1L), new LongVersion(1)),
                 new Versioned<byte[]>(intToBytes(LogMetadata.LAYOUT_VERSION), null),
                 new Versioned<byte[]>(null, null));
-        processLogMetadatas(uri, logName, logIdentifier, metadatas, false);
+        assertThrows(UnexpectedException.class,
+                () -> processLogMetadatas(uri, logName, logIdentifier, metadatas, false));
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000, expected = UnexpectedException.class)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasMissingReadLockPath() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -113,11 +124,13 @@ public class TestZKLogStreamMetadataStoreUtils {
                 new Versioned<byte[]>(intToBytes(LogMetadata.LAYOUT_VERSION), null),
                 new Versioned<byte[]>(new byte[0], new LongVersion(1)),
                 new Versioned<byte[]>(null, null));
-        processLogMetadatas(uri, logName, logIdentifier, metadatas, false);
+        assertThrows(UnexpectedException.class,
+                () -> processLogMetadatas(uri, logName, logIdentifier, metadatas, false));
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000, expected = UnexpectedException.class)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasMissingLogSegmentsPath() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -131,11 +144,13 @@ public class TestZKLogStreamMetadataStoreUtils {
                 new Versioned<byte[]>(new byte[0], new LongVersion(1)),
                 new Versioned<byte[]>(new byte[0], new LongVersion(1)),
                 new Versioned<byte[]>(null, null));
-        processLogMetadatas(uri, logName, logIdentifier, metadatas, false);
+        assertThrows(UnexpectedException.class,
+                () -> processLogMetadatas(uri, logName, logIdentifier, metadatas, false));
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000, expected = UnexpectedException.class)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasMissingAllocatorPath() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -150,11 +165,13 @@ public class TestZKLogStreamMetadataStoreUtils {
                 new Versioned<byte[]>(new byte[0], new LongVersion(1)),
                 new Versioned<byte[]>(DLUtils.serializeLogSegmentSequenceNumber(1L), new LongVersion(1)),
                 new Versioned<byte[]>(null, null));
-        processLogMetadatas(uri, logName, logIdentifier, metadatas, true);
+        assertThrows(UnexpectedException.class,
+                () -> processLogMetadatas(uri, logName, logIdentifier, metadatas, true));
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasNoAllocatorPath() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -181,7 +198,8 @@ public class TestZKLogStreamMetadataStoreUtils {
     }
 
     @SuppressWarnings("unchecked")
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testProcessLogMetadatasAllocatorPath() throws Exception {
         String rootPath = "/test-missing-version";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);

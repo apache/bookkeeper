@@ -21,16 +21,16 @@
 
 package org.apache.bookkeeper.conf;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import org.apache.commons.configuration2.ex.ConfigurationException;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ServerConfiguration}.
@@ -43,7 +43,7 @@ public class TestServerConfiguration {
         serverConf = new ServerConfiguration();
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         serverConf.loadConf(
             getClass().getClassLoader().getResource("bk_server.conf"));
@@ -59,12 +59,12 @@ public class TestServerConfiguration {
         assertTrue(true);
     }
 
-    @Test(expected = ConfigurationException.class)
-    public void testEphemeralPortsDisallowed() throws ConfigurationException {
+    @Test
+    public void testEphemeralPortsDisallowed() {
         ServerConfiguration conf = new ServerConfiguration();
         conf.setAllowEphemeralPorts(false);
         conf.setBookiePort(0);
-        conf.validate();
+        assertThrows(ConfigurationException.class, conf::validate);
     }
 
     @Test
@@ -86,20 +86,20 @@ public class TestServerConfiguration {
         assertArrayEquals(components, serverConf.getExtraServerComponents());
     }
 
-    @Test(expected = ConfigurationException.class)
-    public void testMismatchofJournalAndFileInfoVersionsOlderJournalVersion() throws ConfigurationException {
+    @Test
+    public void testMismatchofJournalAndFileInfoVersionsOlderJournalVersion() {
         ServerConfiguration conf = new ServerConfiguration();
         conf.setJournalFormatVersionToWrite(5);
         conf.setFileInfoFormatVersionToWrite(1);
-        conf.validate();
+        assertThrows(ConfigurationException.class, conf::validate);
     }
 
-    @Test(expected = ConfigurationException.class)
-    public void testMismatchofJournalAndFileInfoVersionsOlderFileInfoVersion() throws ConfigurationException {
+    @Test
+    public void testMismatchofJournalAndFileInfoVersionsOlderFileInfoVersion() {
         ServerConfiguration conf = new ServerConfiguration();
         conf.setJournalFormatVersionToWrite(6);
         conf.setFileInfoFormatVersionToWrite(0);
-        conf.validate();
+        assertThrows(ConfigurationException.class, conf::validate);
     }
 
     @Test
@@ -163,42 +163,42 @@ public class TestServerConfiguration {
         // Default Values
         major = conf.getMajorCompactionMaxTimeMillis();
         minor = conf.getMinorCompactionMaxTimeMillis();
-        Assert.assertEquals(-1, major);
-        Assert.assertEquals(-1, minor);
+        assertEquals(-1, major);
+        assertEquals(-1, minor);
 
         // Set values major then minor
         conf.setMajorCompactionMaxTimeMillis(500).setMinorCompactionMaxTimeMillis(250);
         major = conf.getMajorCompactionMaxTimeMillis();
         minor = conf.getMinorCompactionMaxTimeMillis();
-        Assert.assertEquals(500, major);
-        Assert.assertEquals(250, minor);
+        assertEquals(500, major);
+        assertEquals(250, minor);
 
         // Set values minor then major
         conf.setMinorCompactionMaxTimeMillis(150).setMajorCompactionMaxTimeMillis(1500);
         major = conf.getMajorCompactionMaxTimeMillis();
         minor = conf.getMinorCompactionMaxTimeMillis();
-        Assert.assertEquals(1500, major);
-        Assert.assertEquals(150, minor);
+        assertEquals(1500, major);
+        assertEquals(150, minor);
 
         // Default Values
         major = conf.getMajorCompactionInterval();
         minor = conf.getMinorCompactionInterval();
-        Assert.assertEquals(3600, minor);
-        Assert.assertEquals(86400, major);
+        assertEquals(3600, minor);
+        assertEquals(86400, major);
 
         // Set values major then minor
         conf.setMajorCompactionInterval(43200).setMinorCompactionInterval(1800);
         major = conf.getMajorCompactionInterval();
         minor = conf.getMinorCompactionInterval();
-        Assert.assertEquals(1800, minor);
-        Assert.assertEquals(43200, major);
+        assertEquals(1800, minor);
+        assertEquals(43200, major);
 
         // Set values minor then major
         conf.setMinorCompactionInterval(900).setMajorCompactionInterval(21700);
         major = conf.getMajorCompactionInterval();
         minor = conf.getMinorCompactionInterval();
-        Assert.assertEquals(900, minor);
-        Assert.assertEquals(21700, major);
+        assertEquals(900, minor);
+        assertEquals(21700, major);
 
         conf.setMinorCompactionInterval(500);
         try {
@@ -224,31 +224,31 @@ public class TestServerConfiguration {
         double majorThreshold, minorThreshold;
         majorThreshold = conf.getMajorCompactionThreshold();
         minorThreshold = conf.getMinorCompactionThreshold();
-        Assert.assertEquals(0.8, majorThreshold, 0.00001);
-        Assert.assertEquals(0.2, minorThreshold, 0.00001);
+        assertEquals(0.8, majorThreshold, 0.00001);
+        assertEquals(0.2, minorThreshold, 0.00001);
 
         // Set values major then minor
         conf.setMajorCompactionThreshold(0.7).setMinorCompactionThreshold(0.1);
         majorThreshold = conf.getMajorCompactionThreshold();
         minorThreshold = conf.getMinorCompactionThreshold();
-        Assert.assertEquals(0.7, majorThreshold, 0.00001);
-        Assert.assertEquals(0.1, minorThreshold, 0.00001);
+        assertEquals(0.7, majorThreshold, 0.00001);
+        assertEquals(0.1, minorThreshold, 0.00001);
 
         // Set values minor then major
         conf.setMinorCompactionThreshold(0.3).setMajorCompactionThreshold(0.6);
         majorThreshold = conf.getMajorCompactionThreshold();
         minorThreshold = conf.getMinorCompactionThreshold();
-        Assert.assertEquals(0.6, majorThreshold, 0.00001);
-        Assert.assertEquals(0.3, minorThreshold, 0.00001);
+        assertEquals(0.6, majorThreshold, 0.00001);
+        assertEquals(0.3, minorThreshold, 0.00001);
 
         // Default Values
         entryLocationCompactionInterval = conf.getEntryLocationCompactionInterval();
-        Assert.assertEquals(-1, entryLocationCompactionInterval);
+        assertEquals(-1, entryLocationCompactionInterval);
 
         // Set entry location compaction
         conf.setEntryLocationCompactionInterval(3600);
         entryLocationCompactionInterval = conf.getEntryLocationCompactionInterval();
-        Assert.assertEquals(3600, entryLocationCompactionInterval);
+        assertEquals(3600, entryLocationCompactionInterval);
 
         conf.setEntryLocationCompactionInterval(550);
         try {
