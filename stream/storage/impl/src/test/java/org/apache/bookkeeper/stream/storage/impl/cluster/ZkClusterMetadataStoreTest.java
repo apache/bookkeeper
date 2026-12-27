@@ -202,6 +202,6 @@ public class ZkClusterMetadataStoreTest extends ZooKeeperClusterTestCase {
         assertEquals(1, store.getNumWatchers());
 
         store.updateClusterAssignmentData(updated);
-        assertTrue("New watcher missed the updated assignment", notified.await(10, TimeUnit.SECONDS));
+        assertTrue(notified.await(10, TimeUnit.SECONDS), "New watcher missed the updated assignment");
     }
 }
