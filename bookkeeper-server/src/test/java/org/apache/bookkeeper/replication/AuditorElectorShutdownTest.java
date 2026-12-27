@@ -20,8 +20,8 @@
  */
 package org.apache.bookkeeper.replication;
 
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -35,7 +35,7 @@ import org.apache.bookkeeper.client.BookKeeper;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.meta.LedgerAuditorManager;
 import org.apache.bookkeeper.meta.LedgerManagerFactory;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests the shutdown of {@link AuditorElector} when the calling thread is
@@ -87,12 +87,12 @@ public class AuditorElectorShutdownTest {
         }
 
         try {
-            assertNull("shutdown() propagated the InterruptedException instead of handling it"
-                    + " like a timeout", propagated);
+            assertNull(propagated, "shutdown() propagated the InterruptedException instead of handling it"
+                    + " like a timeout");
             verify(ledgerAuditorManager).close();
             verify(bkc).close();
-            assertTrue("The elector's executor was not shut down", executor.isShutdown());
-            assertTrue("The interrupt flag was not restored", Thread.interrupted());
+            assertTrue(executor.isShutdown(), "The elector's executor was not shut down");
+            assertTrue(Thread.interrupted(), "The interrupt flag was not restored");
         } finally {
             // Do not leak the interrupt flag or the elector's thread to other tests.
             Thread.interrupted();
