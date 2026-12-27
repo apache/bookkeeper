@@ -18,11 +18,11 @@
 package org.apache.distributedlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -31,7 +31,8 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.concurrent.CompletableFuture;
 import org.apache.distributedlog.io.CompressionCodec.Type;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link LogRecord.Reader}.
@@ -84,7 +85,8 @@ public class TestLogRecordReader {
         return buf;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOpOfRecordSetReleasesBufferReference() throws Exception {
         ByteBuf buf = newBufferWithOneRecordSet();
         LogRecord.Reader reader = new LogRecord.Reader(new TestRecordStream(), buf, 1L);
@@ -142,37 +144,44 @@ public class TestLogRecordReader {
         return buf;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOpWithCorruptedCompressedLengthReleasesBufferReference() throws Exception {
         assertReadOpFailsWithoutLeakingReference(withCorruptedCompressedLength());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOpWithVersionMismatchReleasesBufferReference() throws Exception {
         assertReadOpFailsWithoutLeakingReference(withVersionMismatch());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOpWithCorruptedRecordLengthReleasesBufferReference() throws Exception {
         assertReadOpFailsWithoutLeakingReference(withCorruptedRecordLength());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToWithCorruptedCompressedLengthReleasesBufferReference() throws Exception {
         assertSkipToFailsWithoutLeakingReference(withCorruptedCompressedLength());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToWithVersionMismatchReleasesBufferReference() throws Exception {
         assertSkipToFailsWithoutLeakingReference(withVersionMismatch());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToWithCorruptedRecordLengthReleasesBufferReference() throws Exception {
         assertSkipToFailsWithoutLeakingReference(withCorruptedRecordLength());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOp() throws Exception {
         ByteBuf buf = newBufferWithOneRecord();
         LogRecord.Reader reader = new LogRecord.Reader(new TestRecordStream(), buf, 1L);
@@ -183,7 +192,8 @@ public class TestLogRecordReader {
         buf.release();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReadOpWithLengthExceedingRemainingBytes() throws Exception {
         ByteBuf buf = newBufferWithOneRecord();
         buf.setInt(LENGTH_OFFSET, Integer.MAX_VALUE / 2);
@@ -198,7 +208,8 @@ public class TestLogRecordReader {
         buf.release();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSkipToWithLengthExceedingRemainingBytes() throws Exception {
         ByteBuf buf = newBufferWithOneRecord();
         buf.setInt(LENGTH_OFFSET, Integer.MAX_VALUE / 2);

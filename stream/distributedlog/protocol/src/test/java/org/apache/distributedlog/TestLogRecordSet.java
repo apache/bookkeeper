@@ -175,7 +175,8 @@ public class TestLogRecordSet {
         reader.release();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNextRecordWithCorruptedRecordLengthThrowsIOException() throws Exception {
         Writer writer = LogRecordSet.newWriter(1024, Type.NONE);
         writer.writeRecord(ByteBuffer.wrap("record-0".getBytes(UTF_8)), new CompletableFuture<>());
@@ -203,7 +204,8 @@ public class TestLogRecordSet {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderWithCorruptedCompressedLengthThrowsIOException() throws Exception {
         Writer writer = LogRecordSet.newWriter(1024, Type.NONE);
         writer.writeRecord(ByteBuffer.wrap("record-0".getBytes(UTF_8)), new CompletableFuture<>());
@@ -221,7 +223,8 @@ public class TestLogRecordSet {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testReaderWithTruncatedHeaderThrowsIOException() throws Exception {
         ByteBuf buffer = Unpooled.buffer();
         buffer.writeInt(LogRecordSet.VERSION);
@@ -237,7 +240,8 @@ public class TestLogRecordSet {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNumRecordsWithTruncatedHeaderThrowsIOException() throws Exception {
         ByteBuf buffer = Unpooled.buffer();
         buffer.writeInt(LogRecordSet.VERSION);
