@@ -2470,6 +2470,43 @@ public class TestRackawareEnsemblePlacementPolicy {
     }
 
     @Test
+    public void testStabilizedPolicyReportsBookieKnownOnlyToSlave() {
+        BookieId bookie = addr1.toBookieId();
+        AtomicInteger attempts = new AtomicInteger();
+        BookieAddressResolver resolver = id -> {
+            if (bookie.equals(id) && attempts.getAndIncrement() == 0) {
+                throw new BookieAddressResolver.BookieIdNotResolvedException(id,
+                        new UnknownHostException(id.toString()));
+            }
+            return BookieSocketAddress.LEGACY_BOOKIEID_RESOLVER.resolve(id);
+        };
+
+        repp.uninitalize();
+        conf.setNetworkTopologyStabilizePeriodSeconds(60);
+        repp = new RackawareEnsemblePlacementPolicy();
+        repp.initialize(conf, Optional.empty(), timer, DISABLE_ALL, NullStatsLogger.INSTANCE, resolver);
+        repp.withDefaultRack(NetworkTopology.DEFAULT_RACK);
+        try {
+            Set<BookieId> writable = new HashSet<>();
+            writable.add(addr2.toBookieId());
+            repp.onClusterChanged(writable, Collections.emptySet());
+
+            // The parent's fallback /default-rack cannot join a two-level /region/rack topology.
+            // The slave resolves the bookie on its own attempt and records the join.
+            writable.add(bookie);
+            repp.onClusterChanged(writable, Collections.emptySet());
+            assertFalse(repp.knownBookies.containsKey(bookie));
+            assertTrue(repp.slave.knownBookies.containsKey(bookie));
+
+            writable.remove(bookie);
+            assertEquals(Collections.singleton(bookie), repp.onClusterChanged(writable, Collections.emptySet()));
+            assertTrue(repp.onClusterChanged(writable, Collections.emptySet()).isEmpty());
+        } finally {
+            timer.stop();
+        }
+    }
+
+    @Test
     public void testPlacementOnStabilizeNetworkTopology() throws Exception {
         repp.uninitalize();
         updateMyRack(NetworkTopology.DEFAULT_REGION_AND_RACK);
@@ -2491,7 +2528,7 @@ public class TestRackawareEnsemblePlacementPolicy {
         // addr4 left
         addrs.remove(addr4.toBookieId());
         Set<BookieId> deadBookies = repp.onClusterChanged(addrs, new HashSet<BookieId>());
-        assertTrue(deadBookies.isEmpty());
+        assertTrue(deadBookies.contains(addr4.toBookieId()));
 
         // we will never use addr4 even it is in the stabilized network topology
         for (int i = 0; i < 5; i++) {
