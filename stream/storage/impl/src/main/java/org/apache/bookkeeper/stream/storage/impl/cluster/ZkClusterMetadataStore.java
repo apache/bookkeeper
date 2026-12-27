@@ -168,8 +168,8 @@ public class ZkClusterMetadataStore implements ClusterMetadataStore {
             NodeCacheListener listener = assignmentDataConsumers.get(watcher);
             if (null == listener) {
                 listener = () -> watcher.accept(null);
-                assignmentDataConsumers.put(watcher, listener);
                 assignmentDataCache.getListenable().addListener(listener, executor);
+                assignmentDataConsumers.put(watcher, listener);
             }
         }
     }
@@ -186,6 +186,8 @@ public class ZkClusterMetadataStore implements ClusterMetadataStore {
                     assignmentDataCache.close();
                 } catch (IOException e) {
                     log.warn().exception(e).log("Failed to close assignment data cache when there is no watcher");
+                } finally {
+                    assignmentDataCache = null;
                 }
             }
         }
