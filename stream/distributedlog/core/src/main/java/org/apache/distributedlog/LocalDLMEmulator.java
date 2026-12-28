@@ -265,10 +265,21 @@ public class LocalDLMEmulator {
                 }
             }
         });
-        if (!latch.await(zkTimeoutSec, TimeUnit.SECONDS)) {
-            throw new IOException("Zookeeper took too long to connect");
+        try {
+            if (!latch.await(zkTimeoutSec, TimeUnit.SECONDS)) {
+                throw new IOException("Zookeeper took too long to connect");
+            }
+            return zkc;
+        } catch (IOException | InterruptedException e) {
+            // the caller never receives the client, so close it here
+            try {
+                zkc.close();
+            } catch (InterruptedException closeFailure) {
+                Thread.currentThread().interrupt();
+                e.addSuppressed(closeFailure);
+            }
+            throw e;
         }
-        return zkc;
     }
 
     public static URI createDLMURI(String path) throws Exception {
