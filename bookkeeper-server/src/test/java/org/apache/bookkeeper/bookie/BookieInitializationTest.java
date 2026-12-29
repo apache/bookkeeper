@@ -187,6 +187,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 .setAutoRecoveryDaemonEnabled(false)
                 .setZkTimeout(5000);
 
+        @Cleanup("shutdown")
         BookieServer server = new MockBookieServer(conf);
         server.start();
 
@@ -202,6 +203,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
 
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(metadataServiceUri);
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
 
         // Create multiple ledgers for adding entries to multiple journals
@@ -275,13 +277,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 assertTrue((countNumOfFiles(conf.getLedgerDirs(), "idx") - idxBefore) <= 0);
             }
 
-            server = new BookieServer(
-                    conf,
-                    TestBookieImpl.buildReadOnly(conf),
-                    NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
-                    new MockUncleanShutdownDetection());
+            if (i + 1 < numOfRestarts) {
+                server = new BookieServer(
+                        conf,
+                        TestBookieImpl.buildReadOnly(conf),
+                        NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
+                        new MockUncleanShutdownDetection());
+            }
         }
-        bkClient.close();
     }
 
     /**
@@ -1149,10 +1152,12 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setAutoRecoveryDaemonEnabled(false)
             .setZkTimeout(5000);
 
+        @Cleanup("shutdown")
         BookieServer server = new MockBookieServer(conf);
         server.start();
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(metadataServiceUri);
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
         LedgerHandle lh = bkClient.createLedger(1, 1, 1, DigestType.CRC32, "passwd".getBytes());
         long entryId = -1;
@@ -1199,8 +1204,6 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         Thread.sleep((conf.getDiskCheckInterval() * 2) + 1000);
         assertTrue(server.getBookie().isRunning(), "Bookie should be up and running");
         assertTrue(server.getBookie().isReadOnly());
-        server.shutdown();
-        bkClient.close();
     }
 
     /**
