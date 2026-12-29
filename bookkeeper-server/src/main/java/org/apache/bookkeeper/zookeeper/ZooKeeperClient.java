@@ -126,7 +126,18 @@ public class ZooKeeperClient extends ZooKeeper implements Watcher, AutoCloseable
                                     .log("Failed to create zookeeper instance");
                             throw KeeperException.create(KeeperException.Code.CONNECTIONLOSS);
                         }
-                        waitForConnection();
+                        try {
+                            waitForConnection();
+                        } catch (KeeperException | InterruptedException e) {
+                            // The next attempt can only close the handle already stored in zk.
+                            try {
+                                newZk.close();
+                            } catch (InterruptedException closeError) {
+                                Thread.currentThread().interrupt();
+                                e.addSuppressed(closeError);
+                            }
+                            throw e;
+                        }
                         zk.set(newZk);
                         log.info().attr("sessionId", Long.toHexString(newZk.getSessionId()))
                                 .attr("connectString", connectString).log("ZooKeeper session is created");
