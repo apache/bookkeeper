@@ -25,6 +25,10 @@ import io.grpc.stub.StreamObserver;
 import io.grpc.util.MutableHandlerRegistry;
 import java.lang.reflect.Method;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.apache.bookkeeper.clients.config.StorageClientSettings;
 import org.apache.bookkeeper.clients.impl.channel.StorageServerChannel;
 import org.apache.bookkeeper.clients.impl.internal.StorageServerClientManagerImpl;
@@ -47,6 +51,8 @@ import org.junit.jupiter.api.TestInfo;
  */
 public abstract class GrpcClientTestBase {
 
+    private static final int RPC_TIMEOUT_SECONDS = 5;
+
     protected static final Endpoint ENDPOINT = new Endpoint()
         .setHostname("127.0.0.1")
         .setPort(4181);
@@ -60,6 +66,30 @@ public abstract class GrpcClientTestBase {
     protected StorageClientSettings settings;
     protected final ClientResources resources = ClientResources.create();
     protected StorageServerClientManagerImpl serverManager;
+
+    protected static <T> T awaitRpc(String rpc, CompletableFuture<T> future)
+            throws InterruptedException, ExecutionException {
+        try {
+            return future.get(RPC_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            throw new AssertionError("Timed out after " + RPC_TIMEOUT_SECONDS + " seconds waiting for " + rpc, e);
+        }
+    }
+
+    // Preserve FutureUtils.result's unwrapped failures, including timeouts reported by the RPC itself.
+    protected static <T> T rpcResult(String rpc, CompletableFuture<T> future) throws Exception {
+        try {
+            return awaitRpc(rpc, future);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof Exception) {
+                throw (Exception) e.getCause();
+            }
+            throw e;
+        }
+    }
 
     @BeforeEach
     public void setUp(TestInfo testInfo) throws Exception {

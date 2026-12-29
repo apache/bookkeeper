@@ -95,7 +95,7 @@ public class TestRootRangeClientCreateNamespaceRpc extends RootRangeClientImplTe
     @Override
     protected void verifySuccess(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<NamespaceProperties> createFuture = rootRangeClient.createNamespace(colName, colConf);
-        assertEquals(colProps, createFuture.get());
+        assertEquals(colProps, awaitRpc("createNamespace", createFuture));
     }
 
 
@@ -117,7 +117,7 @@ public class TestRootRangeClientCreateNamespaceRpc extends RootRangeClientImplTe
     protected void verifyRequestFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<NamespaceProperties> createFuture = rootRangeClient.createNamespace(colName, colConf);
         try {
-            createFuture.get();
+            awaitRpc("createNamespace", createFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -140,7 +140,7 @@ public class TestRootRangeClientCreateNamespaceRpc extends RootRangeClientImplTe
     protected void verifyRpcFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<NamespaceProperties> createFuture = rootRangeClient.createNamespace(colName, colConf);
         try {
-            createFuture.get();
+            awaitRpc("createNamespace", createFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -155,7 +155,7 @@ public class TestRootRangeClientCreateNamespaceRpc extends RootRangeClientImplTe
             throws Exception {
         CompletableFuture<NamespaceProperties> createFuture = rootRangeClient.createNamespace(colName, colConf);
         try {
-            createFuture.get();
+            awaitRpc("createNamespace", createFuture);
             fail("Should fail on creating stream");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());

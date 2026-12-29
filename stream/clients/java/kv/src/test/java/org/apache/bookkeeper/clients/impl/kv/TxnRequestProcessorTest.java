@@ -111,7 +111,7 @@ public class TxnRequestProcessorTest extends GrpcClientTestBase {
             scChannel,
             scheduler,
             ClientConstants.DEFAULT_INFINIT_BACKOFF_POLICY);
-        assertEquals("test", FutureUtils.result(processor.process()));
+        assertEquals("test", rpcResult("txn", processor.process()));
         assertEquals(request, receivedRequest.get());
     }
 
@@ -173,7 +173,7 @@ public class TxnRequestProcessorTest extends GrpcClientTestBase {
             scChannel,
             scheduler,
             ClientConstants.DEFAULT_INFINIT_BACKOFF_POLICY);
-        assertEquals("test", FutureUtils.result(processor.process()));
+        assertEquals("test", rpcResult("txn", processor.process()));
 
         assertEquals(2, receivedRequests.size());
         for (TxnRequest received : receivedRequests) {

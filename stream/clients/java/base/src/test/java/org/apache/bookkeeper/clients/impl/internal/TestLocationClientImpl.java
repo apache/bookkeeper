@@ -43,7 +43,6 @@ import org.apache.bookkeeper.clients.exceptions.ClientException;
 import org.apache.bookkeeper.clients.exceptions.StorageContainerException;
 import org.apache.bookkeeper.clients.grpc.GrpcClientTestBase;
 import org.apache.bookkeeper.clients.utils.NetUtils;
-import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.common.util.IRevisioned;
 import org.apache.bookkeeper.common.util.Revisioned;
 import org.apache.bookkeeper.stream.proto.storage.GetStorageContainerEndpointRequest;
@@ -163,7 +162,7 @@ public class TestLocationClientImpl extends GrpcClientTestBase {
                 Revisioned.of(5L, IRevisioned.ANY_REVISION),
                 Revisioned.of(7L, IRevisioned.ANY_REVISION)
             ));
-        List<OneStorageContainerEndpointResponse> result = FutureUtils.result(future);
+        List<OneStorageContainerEndpointResponse> result = rpcResult("getStorageContainerEndpoint", future);
         assertEquals(4, result.size());
         assertOneStorageContainerEndpointResponse(result.get(0), StatusCode.SUCCESS, endpoints.get(1));
         assertOneStorageContainerEndpointResponse(result.get(1), StatusCode.SUCCESS, endpoints.get(3));
@@ -176,7 +175,7 @@ public class TestLocationClientImpl extends GrpcClientTestBase {
         CompletableFuture<List<OneStorageContainerEndpointResponse>> future =
             locationClient.locateStorageContainers(Lists.newArrayList());
         try {
-            future.get();
+            awaitRpc("getStorageContainerEndpoint", future);
             fail("Should fail with invalid arguments");
         } catch (ExecutionException ee) {
             Throwable cause = ee.getCause();
@@ -195,7 +194,7 @@ public class TestLocationClientImpl extends GrpcClientTestBase {
                 Revisioned.of(3L, Long.MAX_VALUE), // stale revision
                 Revisioned.of(Long.MAX_VALUE, IRevisioned.ANY_REVISION) // not found
             ));
-        List<OneStorageContainerEndpointResponse> result = FutureUtils.result(future);
+        List<OneStorageContainerEndpointResponse> result = rpcResult("getStorageContainerEndpoint", future);
         assertEquals(4, result.size());
         assertOneStorageContainerEndpointResponse(result.get(0), StatusCode.INVALID_GROUP_ID, null);
         assertOneStorageContainerEndpointResponse(result.get(1), StatusCode.SUCCESS, endpoints.get(1));
@@ -266,7 +265,7 @@ public class TestLocationClientImpl extends GrpcClientTestBase {
                 Revisioned.of(1L, IRevisioned.ANY_REVISION)
             ));
         try {
-            future.get();
+            awaitRpc("getStorageContainerEndpoint", future);
             fail("should fail with exception");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());

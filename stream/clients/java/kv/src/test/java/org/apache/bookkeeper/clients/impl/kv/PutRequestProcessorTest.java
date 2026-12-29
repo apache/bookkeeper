@@ -18,15 +18,21 @@
 package org.apache.bookkeeper.clients.impl.kv;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.grpc.Status;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.stub.StreamObserver;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.Cleanup;
 import org.apache.bookkeeper.clients.grpc.GrpcClientTestBase;
@@ -103,8 +109,40 @@ public class PutRequestProcessorTest extends GrpcClientTestBase {
             scChannel,
             scheduler,
             ClientConstants.DEFAULT_INFINIT_BACKOFF_POLICY);
-        assertEquals("test", FutureUtils.result(processor.process()));
+        assertEquals("test", awaitPut(processor.process()));
         assertEquals(request, receivedRequest.get());
+    }
+
+    @Test
+    public void testProcessTimesOutOnRepeatedNotFound() throws Exception {
+        AtomicInteger attempts = new AtomicInteger();
+        serviceRegistry.addService(new TableServiceImplBase() {
+            @Override
+            public void put(PutRequest request, StreamObserver<PutResponse> responseObserver) {
+                attempts.incrementAndGet();
+                responseObserver.onError(Status.NOT_FOUND.asRuntimeException());
+            }
+        }.bindService());
+
+        @Cleanup StorageServerChannel channel = new StorageServerChannel(
+            InProcessChannelBuilder.forName(serverName).directExecutor().build(), Optional.empty());
+        StorageContainerChannel scChannel = mock(StorageContainerChannel.class);
+        when(scChannel.getStorageContainerChannelFuture()).thenReturn(FutureUtils.value(channel));
+        @Cleanup("shutdownNow") ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor();
+        PutRequestProcessor<String> processor = PutRequestProcessor.of(
+            newRequest(), resp -> "test", scChannel, executor, ClientConstants.DEFAULT_INFINIT_BACKOFF_POLICY);
+
+        // Release an unbounded wait if the RPC timeout regresses.
+        CompletableFuture<String> result = processor.process().completeOnTimeout("guard", 15, TimeUnit.SECONDS);
+        AssertionError error = assertThrows(AssertionError.class, () -> awaitPut(result),
+            () -> "put kept retrying after " + attempts.get() + " NOT_FOUND responses");
+        assertTrue(attempts.get() > 1);
+        assertTrue(error.getMessage().contains("put"));
+        assertTrue(error.getCause() instanceof TimeoutException);
+    }
+
+    private String awaitPut(CompletableFuture<String> result) throws Exception {
+        return rpcResult("put", result);
     }
 
 }

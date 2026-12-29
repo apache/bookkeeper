@@ -103,7 +103,7 @@ public class DeleteRequestProcessorTest extends GrpcClientTestBase {
             scChannel,
             scheduler,
             ClientConstants.DEFAULT_INFINIT_BACKOFF_POLICY);
-        assertEquals("test", FutureUtils.result(processor.process()));
+        assertEquals("test", rpcResult("delete", processor.process()));
         assertEquals(request, receivedRequest.get());
     }
 
