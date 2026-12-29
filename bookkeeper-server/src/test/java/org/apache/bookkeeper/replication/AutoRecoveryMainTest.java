@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
+import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.BookieImpl;
 import org.apache.bookkeeper.meta.zk.ZKMetadataClientDriver;
 import org.apache.bookkeeper.net.BookieId;
@@ -69,14 +70,16 @@ public class AutoRecoveryMainTest extends BookKeeperClusterTestCase {
     @Test
     public void testShutdown() throws Exception {
         AutoRecoveryMain main = new AutoRecoveryMain(confByIndex(0));
-        main.start();
-        Thread.sleep(500);
-        assertTrue(main.auditorElector.isRunning(),
-                "AuditorElector should be running");
-        assertTrue(main.replicationWorker.isRunning(),
-                "Replication worker should be running");
-
-        main.shutdown();
+        try {
+            main.start();
+            Thread.sleep(500);
+            assertTrue(main.auditorElector.isRunning(),
+                    "AuditorElector should be running");
+            assertTrue(main.replicationWorker.isRunning(),
+                    "Replication worker should be running");
+        } finally {
+            main.shutdown();
+        }
         assertFalse(main.auditorElector.isRunning(),
                 "AuditorElector should not be running");
         assertFalse(main.replicationWorker.isRunning(),
@@ -90,16 +93,11 @@ public class AutoRecoveryMainTest extends BookKeeperClusterTestCase {
     @Test
     public void testAutoRecoverySessionLoss() throws Exception {
         /*
-         * initialize three AutoRecovery instances.
-         */
-        AutoRecoveryMain main1 = new AutoRecoveryMain(confByIndex(0));
-        AutoRecoveryMain main2 = new AutoRecoveryMain(confByIndex(1));
-        AutoRecoveryMain main3 = new AutoRecoveryMain(confByIndex(2));
-
-        /*
          * start main1, make sure all the components are started and main1 is
          * the current Auditor
          */
+        @Cleanup("shutdown")
+        AutoRecoveryMain main1 = new AutoRecoveryMain(confByIndex(0));
         ZKMetadataClientDriver zkMetadataClientDriver1 = startAutoRecoveryMain(main1);
         ZooKeeper zk1 = zkMetadataClientDriver1.getZk();
 
@@ -128,8 +126,12 @@ public class AutoRecoveryMainTest extends BookKeeperClusterTestCase {
         /*
          * start main2 and main3
          */
+        @Cleanup("shutdown")
+        AutoRecoveryMain main2 = new AutoRecoveryMain(confByIndex(1));
         ZKMetadataClientDriver zkMetadataClientDriver2 = startAutoRecoveryMain(main2);
         ZooKeeper zk2 = zkMetadataClientDriver2.getZk();
+        @Cleanup("shutdown")
+        AutoRecoveryMain main3 = new AutoRecoveryMain(confByIndex(2));
         ZKMetadataClientDriver zkMetadataClientDriver3 = startAutoRecoveryMain(main3);
         ZooKeeper zk3 = zkMetadataClientDriver3.getZk();
 

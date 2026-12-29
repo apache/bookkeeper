@@ -44,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
+import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.EntryLogManagerForEntryLogPerLedger.BufferedLogChannelWithDirInfo;
 import org.apache.bookkeeper.bookie.Journal.LastLogMark;
 import org.apache.bookkeeper.client.BKException;
@@ -235,6 +236,7 @@ public class LedgerStorageCheckpointTest {
         Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
+        @Cleanup("shutdown")
         BookieServer server = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, PooledByteBufAllocator.DEFAULT,
@@ -242,6 +244,7 @@ public class LedgerStorageCheckpointTest {
         server.start();
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri());
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
 
         int numOfLedgers = 2;
@@ -323,9 +326,6 @@ public class LedgerStorageCheckpointTest {
          */
         Assertions.assertTrue(curMarkAfterSecondSetOfAdds.compare(rolledLogMark) == 0,
                 "Curmark after second set of adds should be equal to rolled logmark");
-
-        server.shutdown();
-        bkClient.close();
     }
 
     /*
@@ -367,6 +367,7 @@ public class LedgerStorageCheckpointTest {
         Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
+        @Cleanup("shutdown")
         BookieServer server = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, PooledByteBufAllocator.DEFAULT,
@@ -374,6 +375,7 @@ public class LedgerStorageCheckpointTest {
         server.start();
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri());
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
         InterleavedLedgerStorage ledgerStorage = (InterleavedLedgerStorage) server.getBookie().getLedgerStorage();
 
@@ -403,8 +405,6 @@ public class LedgerStorageCheckpointTest {
                     "rolledLogMark shouldn't be zero, since checkpoint"
                             + "should have happened when entryLog is rotated");
         }
-        bkClient.close();
-        server.shutdown();
     }
 
     /*
@@ -449,6 +449,7 @@ public class LedgerStorageCheckpointTest {
         Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
+        @Cleanup("shutdown")
         BookieServer server = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, PooledByteBufAllocator.DEFAULT,
@@ -456,6 +457,7 @@ public class LedgerStorageCheckpointTest {
         server.start();
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri());
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
 
         Random rand = new Random();
@@ -483,8 +485,6 @@ public class LedgerStorageCheckpointTest {
                     "rolledLogMark shouldn't be zero, since checkpoint"
                             + "should have happened when entryLog is rotated");
         }
-        bkClient.close();
-        server.shutdown();
     }
 
     /*
@@ -515,6 +515,7 @@ public class LedgerStorageCheckpointTest {
         Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
+        @Cleanup("shutdown")
         BookieServer server = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, PooledByteBufAllocator.DEFAULT,
@@ -522,6 +523,7 @@ public class LedgerStorageCheckpointTest {
         server.start();
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri());
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
         InterleavedLedgerStorage ledgerStorage = (InterleavedLedgerStorage) server.getBookie().getLedgerStorage();
         DefaultEntryLogger entryLogger = ledgerStorage.entryLogger;
@@ -622,6 +624,7 @@ public class LedgerStorageCheckpointTest {
         Assertions.assertEquals(1, conf.getJournalDirs().length, "Number of JournalDirs");
         // we know there is only one ledgerDir
         File ledgerDir = BookieImpl.getCurrentDirectories(conf.getLedgerDirs())[0];
+        @Cleanup("shutdown")
         BookieServer server = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, PooledByteBufAllocator.DEFAULT,
@@ -629,6 +632,7 @@ public class LedgerStorageCheckpointTest {
         server.start();
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(zkUtil.getMetadataServiceUri());
+        @Cleanup
         final BookKeeper bkClient = new BookKeeper(clientConf);
 
         int numOfLedgers = 12;
@@ -706,6 +710,7 @@ public class LedgerStorageCheckpointTest {
                 NullStatsLogger.INSTANCE, PooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
         server.start();
+        @Cleanup
         BookKeeper newBKClient = new BookKeeper(clientConf);
         // since Bookie checkpointed successfully before shutdown/crash,
         // we should be able to read from entryLogs though journal is deleted
@@ -731,8 +736,5 @@ public class LedgerStorageCheckpointTest {
         Assertions.assertFalse(receivedExceptionForRead.get(),
                 "There shouldn't be any exceptions while creating readHandle and while reading"
                         + "entries using readHandle");
-
-        newBKClient.close();
-        server.shutdown();
     }
 }

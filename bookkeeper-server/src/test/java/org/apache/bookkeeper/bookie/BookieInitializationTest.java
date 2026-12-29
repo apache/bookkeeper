@@ -30,6 +30,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasProperty;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -65,6 +66,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import lombok.Cleanup;
 import org.apache.bookkeeper.bookie.BookieException.DiskPartitionDuplicationException;
 import org.apache.bookkeeper.bookie.BookieException.MetadataStoreException;
 import org.apache.bookkeeper.bookie.Journal.LastLogMark;
@@ -185,6 +187,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 .setAutoRecoveryDaemonEnabled(false)
                 .setZkTimeout(5000);
 
+        @Cleanup("shutdown")
         BookieServer server = new MockBookieServer(conf);
         server.start();
 
@@ -200,6 +203,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
 
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(metadataServiceUri);
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
 
         // Create multiple ledgers for adding entries to multiple journals
@@ -273,13 +277,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 assertTrue((countNumOfFiles(conf.getLedgerDirs(), "idx") - idxBefore) <= 0);
             }
 
-            server = new BookieServer(
-                    conf,
-                    TestBookieImpl.buildReadOnly(conf),
-                    NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
-                    new MockUncleanShutdownDetection());
+            if (i + 1 < numOfRestarts) {
+                server = new BookieServer(
+                        conf,
+                        TestBookieImpl.buildReadOnly(conf),
+                        NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
+                        new MockUncleanShutdownDetection());
+            }
         }
-        bkClient.close();
     }
 
     /**
@@ -895,6 +900,16 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
      */
     @Test
     public void testBookieServerStartupOnEphemeralPorts() throws Exception {
+        MockUncleanShutdownDetection shutdown1 = new MockUncleanShutdownDetection();
+        MockUncleanShutdownDetection shutdown2 = new MockUncleanShutdownDetection();
+        verifyBookieServerStartupOnEphemeralPorts(shutdown1, shutdown2);
+        assertAll(
+                () -> assertTrue(shutdown1.getShutdownRegistered(), "First bookie did not shut down cleanly"),
+                () -> assertTrue(shutdown2.getShutdownRegistered(), "Second bookie did not shut down cleanly"));
+    }
+
+    private void verifyBookieServerStartupOnEphemeralPorts(MockUncleanShutdownDetection shutdown1,
+                                                          MockUncleanShutdownDetection shutdown2) throws Exception {
         File tmpDir1 = tmpDirs.createNew("bookie", "test1");
         File tmpDir2 = tmpDirs.createNew("bookie", "test2");
 
@@ -905,10 +920,11 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 new String[] { tmpDir1.getPath() })
             .setMetadataServiceUri(null);
         assertEquals(0, conf1.getBookiePort());
+        @Cleanup("shutdown")
         BookieServer bs1 = new BookieServer(
                 conf1, new TestBookieImpl(conf1),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
-                new MockUncleanShutdownDetection());
+                shutdown1);
         bs1.start();
         assertFalse(0 == conf1.getBookiePort());
 
@@ -919,10 +935,11 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setLedgerDirNames(
                 new String[] { tmpDir2.getPath() })
             .setMetadataServiceUri(null);
+        @Cleanup("shutdown")
         BookieServer bs2 = new BookieServer(
                 conf2, new TestBookieImpl(conf2),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
-                new MockUncleanShutdownDetection());
+                shutdown2);
 
         bs2.start();
         assertFalse(0 == conf2.getBookiePort());
@@ -1135,10 +1152,12 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setAutoRecoveryDaemonEnabled(false)
             .setZkTimeout(5000);
 
+        @Cleanup("shutdown")
         BookieServer server = new MockBookieServer(conf);
         server.start();
         ClientConfiguration clientConf = new ClientConfiguration();
         clientConf.setMetadataServiceUri(metadataServiceUri);
+        @Cleanup
         BookKeeper bkClient = new BookKeeper(clientConf);
         LedgerHandle lh = bkClient.createLedger(1, 1, 1, DigestType.CRC32, "passwd".getBytes());
         long entryId = -1;
@@ -1185,8 +1204,6 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         Thread.sleep((conf.getDiskCheckInterval() * 2) + 1000);
         assertTrue(server.getBookie().isRunning(), "Bookie should be up and running");
         assertTrue(server.getBookie().isReadOnly());
-        server.shutdown();
-        bkClient.close();
     }
 
     /**
@@ -1365,6 +1382,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setReadOnlyModeEnabled(true)
             .setPersistBookieStatusEnabled(true)
             .setMetadataServiceUri(metadataServiceUri);
+        @Cleanup("shutdown")
         BookieServer bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
@@ -1396,7 +1414,6 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         bookieServer.start();
         bookie = bookieServer.getBookie();
         assertFalse(bookie.isReadOnly());
-        bookieServer.shutdown();
     }
 
     /**
@@ -1413,6 +1430,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setPersistBookieStatusEnabled(true)
             .setMetadataServiceUri(metadataServiceUri);
         // start new bookie
+        @Cleanup("shutdown")
         BookieServer bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
@@ -1441,7 +1459,6 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // transition to writable should fail
         bookie.getStateManager().transitionToWritableMode().get();
         assertTrue(bookie.isReadOnly());
-        bookieServer.shutdown();
     }
 
     /**
@@ -1464,13 +1481,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setPersistBookieStatusEnabled(true)
             .setMetadataServiceUri(metadataServiceUri);
         // start a new bookie
-        BookieServer bookieServer1 = new BookieServer(
+        @Cleanup("shutdown")
+        BookieServer bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
-        bookieServer1.start();
+        bookieServer.start();
         // transition in to read only and persist the status on disk
-        Bookie bookie1 = (BookieImpl) bookieServer1.getBookie();
+        Bookie bookie1 = (BookieImpl) bookieServer.getBookie();
         assertFalse(bookie1.isReadOnly());
         bookie1.getStateManager().transitionToReadOnlyMode().get();
         assertTrue(bookie1.isReadOnly());
@@ -1479,20 +1497,19 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         corruptFile(new File(ledgerDirs.get(0), BOOKIE_STATUS_FILENAME));
         corruptFile(new File(ledgerDirs.get(1), BOOKIE_STATUS_FILENAME));
         // restart the bookie should be in read only mode
-        bookieServer1.shutdown();
-        BookieServer bookieServer2 = new BookieServer(
+        bookieServer.shutdown();
+        bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
-        bookieServer2.start();
-        BookieImpl bookie2 = (BookieImpl) bookieServer2.getBookie();
+        bookieServer.start();
+        BookieImpl bookie2 = (BookieImpl) bookieServer.getBookie();
         assertTrue(bookie2.isReadOnly());
         // After a disk check, the bookie should switch to writable mode because the disk usage is fine.
         bookie2.dirsMonitor.check();
         Awaitility.await().untilAsserted(() -> {
             assertFalse(bookie2.isReadOnly());
         });
-        bookieServer2.shutdown();
     }
 
 
@@ -1526,13 +1543,14 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setPersistBookieStatusEnabled(true)
             .setMetadataServiceUri(metadataServiceUri);
         // start a new bookie
-        BookieServer bookieServer1 = new BookieServer(
+        @Cleanup("shutdown")
+        BookieServer bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
-        bookieServer1.start();
+        bookieServer.start();
         // transition in to read only and persist the status on disk
-        Bookie bookie1 = (BookieImpl) bookieServer1.getBookie();
+        Bookie bookie1 = (BookieImpl) bookieServer.getBookie();
         assertFalse(bookie1.isReadOnly());
         setBookieToReadOnly(bookie1, true);
         assertTrue(bookie1.isReadOnly());
@@ -1541,13 +1559,13 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         corruptFile(new File(ledgerDirs.get(0), BOOKIE_STATUS_FILENAME));
         corruptFile(new File(ledgerDirs.get(1), BOOKIE_STATUS_FILENAME));
         // restart the bookie should be in read only mode
-        bookieServer1.shutdown();
-        BookieServer bookieServer2 = new BookieServer(
+        bookieServer.shutdown();
+        bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
-        bookieServer2.start();
-        BookieImpl bookie2 = (BookieImpl) bookieServer2.getBookie();
+        bookieServer.start();
+        BookieImpl bookie2 = (BookieImpl) bookieServer.getBookie();
         assertTrue(bookie2.isReadOnly());
         // After a disk check, the bookie should not switch to writable mode because the state was set to read-only
         // by admin api manually.
@@ -1562,7 +1580,6 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         // The state can be changed to read-only by monitor task if it was manually set to writable by Admin API.
         bookie2.getStateManager().transitionToReadOnlyMode().get();
         assertTrue(bookie2.isReadOnly());
-        bookieServer2.shutdown();
     }
 
     /**
@@ -1584,24 +1601,25 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
                 .setPersistBookieStatusEnabled(true)
                 .setMetadataServiceUri(metadataServiceUri);
         // start a new bookie
-        BookieServer bookieServer1 = new BookieServer(
+        @Cleanup("shutdown")
+        BookieServer bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
-        bookieServer1.start();
-        Bookie bookie1 = (BookieImpl) bookieServer1.getBookie();
+        bookieServer.start();
+        Bookie bookie1 = (BookieImpl) bookieServer.getBookie();
         // restart the bookie should be in read only mode
-        bookieServer1.shutdown();
+        bookieServer.shutdown();
         // Rewrite file to the old version payload.
         List<File> ledgerDirs = ((BookieImpl) bookie1).getLedgerDirsManager().getAllLedgerDirs();
         FileUtils.writeStringToFile(new File(ledgerDirs.get(0), BOOKIE_STATUS_FILENAME),
                 "1,READ_ONLY,1752809349613");
-        BookieServer bookieServer2 = new BookieServer(
+        bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
                 new MockUncleanShutdownDetection());
-        bookieServer2.start();
-        BookieImpl bookie2 = (BookieImpl) bookieServer2.getBookie();
+        bookieServer.start();
+        BookieImpl bookie2 = (BookieImpl) bookieServer.getBookie();
         assertTrue(bookie2.isReadOnly());
         // After a disk check, the bookie should not switch to writable mode because the state was set to read-only
         // by admin api manually(the default value of previous version is true).
@@ -1609,7 +1627,6 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         Awaitility.await().untilAsserted(() -> {
             assertTrue(bookie2.isReadOnly());
         });
-        bookieServer2.shutdown();
     }
 
     /**
@@ -1632,6 +1649,7 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
             .setPersistBookieStatusEnabled(true)
             .setMetadataServiceUri(metadataServiceUri);
         // start a new bookie
+        @Cleanup("shutdown")
         BookieServer bookieServer = new BookieServer(
                 conf, new TestBookieImpl(conf),
                 NullStatsLogger.INSTANCE, UnpooledByteBufAllocator.DEFAULT,
@@ -1657,7 +1675,6 @@ public class BookieInitializationTest extends BookKeeperClusterTestCase {
         bookieServer.start();
         bookie = bookieServer.getBookie();
         assertFalse(bookie.isReadOnly());
-        bookieServer.shutdown();
     }
 
     private void corruptFile(File file) throws IOException {
