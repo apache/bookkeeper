@@ -86,17 +86,12 @@ public class ValueStream<T> implements BiConsumer<WatchResponse, Throwable>, Aut
         });
     }
 
-    @VisibleForTesting
-    public int getNumConsumers() {
-        synchronized (consumers) {
-            return consumers.size();
-        }
+    public synchronized int getNumConsumers() {
+        return consumers.size();
     }
 
-    private void notifyConsumers(Versioned<T> localValue) {
-        synchronized (consumers) {
-            consumers.values().forEach(consumer -> consumer.accept(localValue));
-        }
+    private synchronized void notifyConsumers(Versioned<T> localValue) {
+        consumers.values().forEach(consumer -> consumer.accept(localValue));
     }
 
     private synchronized boolean updateLocalValue(GetResponse response) {
@@ -191,7 +186,7 @@ public class ValueStream<T> implements BiConsumer<WatchResponse, Throwable>, Aut
     public CompletableFuture<Versioned<T>> readAndWatch(Consumer<Versioned<T>> consumer) {
         final RevisionedConsumer<T> revisionedConsumer = new RevisionedConsumer<>(consumer);
         final boolean consumerExisted;
-        synchronized (consumers) {
+        synchronized (this) {
             consumerExisted = (null != consumers.put(consumer, revisionedConsumer));
         }
         if (consumerExisted) {
@@ -201,19 +196,13 @@ public class ValueStream<T> implements BiConsumer<WatchResponse, Throwable>, Aut
         return getOrRead()
             .thenCompose(versionedVal -> {
                 long revision = ((LongVersion) versionedVal.getVersion()).getLongVersion();
-                synchronized (this) {
-                    notifyConsumers(versionedVal);
-                }
+                notifyConsumers(versionedVal);
                 return watchIfNeeded(revision).thenApply(ignored -> versionedVal);
             });
     }
 
-    public CompletableFuture<Boolean> unwatch(Consumer<Versioned<T>> consumer) {
-        boolean lastConsumer;
-        synchronized (consumers) {
-            lastConsumer = (null != consumers.remove(consumer) && consumers.isEmpty());
-        }
-        if (lastConsumer) {
+    public synchronized CompletableFuture<Boolean> unwatch(Consumer<Versioned<T>> consumer) {
+        if (null != consumers.remove(consumer) && consumers.isEmpty()) {
             return closeOrRewatch(false).thenApply(ignored -> true);
         } else {
             return FutureUtils.value(false);

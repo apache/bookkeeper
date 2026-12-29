@@ -315,11 +315,21 @@ class EtcdLedgerManager implements LedgerManager {
 
     @Override
     public void registerLedgerMetadataListener(long ledgerId, LedgerMetadataListener listener) {
-        if (listeners.containsKey(listener)) {
-            return;
+        while (!listeners.containsKey(listener)) {
+            ValueStream<LedgerMetadata> lmStream = getOrCreateLedgerMetadataStream(ledgerId);
+            synchronized (lmStream) {
+                // The last listener's unwatch may have removed this stream since the lookup.
+                if (watchers.get(ledgerId) != lmStream) {
+                    continue;
+                }
+                registerLedgerMetadataListener(ledgerId, listener, lmStream);
+                return;
+            }
         }
+    }
 
-        ValueStream<LedgerMetadata> lmStream = watchers.computeIfAbsent(
+    private ValueStream<LedgerMetadata> getOrCreateLedgerMetadataStream(long ledgerId) {
+        return watchers.computeIfAbsent(
             ledgerId, (lid) -> new ValueStream<>(
                 client,
                 watchClient,
@@ -342,6 +352,10 @@ class EtcdLedgerManager implements LedgerManager {
     },
                 ByteSequence.from(EtcdUtils.getLedgerKey(scope, ledgerId), StandardCharsets.UTF_8))
         );
+    }
+
+    private void registerLedgerMetadataListener(long ledgerId, LedgerMetadataListener listener,
+                                                ValueStream<LedgerMetadata> lmStream) {
         LedgerMetadataConsumer lmConsumer = listenerToConsumer(ledgerId, listener,
             (lid) -> {
                 if (watchers.remove(lid, lmStream)) {
@@ -376,12 +390,16 @@ class EtcdLedgerManager implements LedgerManager {
         } else {
             lmStream.unwatch(lmConsumer).thenAccept(noConsumers -> {
                 if (noConsumers) {
-                    if (watchers.remove(ledgerId, lmStream)) {
-                        log.info()
-                                .attr("ledgerId", ledgerId)
-                                .log("Closed ledger metadata watcher since there are no listeners any more");
-                        lmStream.closeAsync();
+                    synchronized (lmStream) {
+                        // A new listener may have joined while the previous watcher was closing.
+                        if (lmStream.getNumConsumers() != 0 || !watchers.remove(ledgerId, lmStream)) {
+                            return;
+                        }
                     }
+                    log.info()
+                            .attr("ledgerId", ledgerId)
+                            .log("Closed ledger metadata watcher since there are no listeners any more");
+                    lmStream.closeAsync();
                 }
             }).exceptionally(cause -> {
                 if (cause instanceof ClosedClientException) {
