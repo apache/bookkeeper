@@ -46,24 +46,23 @@ import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.tools.cli.helpers.CommandHelpers;
 import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Assert;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.Timeout;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Unit test for {@link QueryAutoRecoveryStatusCommand}.
  */
+@Timeout(30)
 public class QueryAutoRecoveryStatusCommandTest extends BookieCommandTestBase {
-
-    @Rule
-    public final Timeout globalTimeout = Timeout.seconds(30);
 
     public QueryAutoRecoveryStatusCommandTest() {
         super(3, 0);
     }
     LedgerUnderreplicationManager underreplicationManager;
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -136,7 +135,7 @@ public class QueryAutoRecoveryStatusCommandTest extends BookieCommandTestBase {
                         eq(bookieId), any(BookieAddressResolver.class))).thenReturn("");
     }
 
-    @Test()
+    @Test
     public void testQueryRecoverStatusCommand() {
         try {
             when(underreplicationManager.getReplicationWorkerIdRereplicatingLedger(1)).thenReturn("192.168.0.103");
@@ -144,10 +143,10 @@ public class QueryAutoRecoveryStatusCommandTest extends BookieCommandTestBase {
         } catch (Exception e) {
         }
         QueryAutoRecoveryStatusCommand cmd = new QueryAutoRecoveryStatusCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
     }
 
-    @Test()
+    @Test
     public void testQueryRecoverStatusCommandWithDetail() {
         try {
             when(underreplicationManager.getReplicationWorkerIdRereplicatingLedger(1)).thenReturn("192.168.0.103");
@@ -155,12 +154,12 @@ public class QueryAutoRecoveryStatusCommandTest extends BookieCommandTestBase {
         } catch (Exception e) {
         }
         QueryAutoRecoveryStatusCommand cmd = new QueryAutoRecoveryStatusCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-v" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-v" }));
     }
 
-    @Test()
+    @Test
     public void testNoLedgerIsBeingRecovered() {
         QueryAutoRecoveryStatusCommand cmd = new QueryAutoRecoveryStatusCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "-v" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "-v" }));
     }
 }

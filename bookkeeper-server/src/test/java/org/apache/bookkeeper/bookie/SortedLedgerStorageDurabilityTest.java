@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.clearInvocations;
@@ -39,6 +39,8 @@ import io.netty.buffer.UnpooledByteBufAllocator;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.bookie.CheckpointSource.Checkpoint;
@@ -49,15 +51,14 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests checkpoint durability after a recoverable failure has already drained the memtable. */
 public class SortedLedgerStorageDurabilityTest {
 
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path tempDir;
 
     @Test
     public void testEmptyCheckpointRetryForcesEntriesAfterDirectoryRecovery() throws Exception {
@@ -251,7 +252,7 @@ public class SortedLedgerStorageDurabilityTest {
             conf.setEntryLogFilePreAllocationEnabled(false);
             conf.setFlushIntervalInBytes(0);
             conf.setEntryLogSizeLimit(rotateAtCommit ? 1 : 64 * 1024 * 1024);
-            conf.setLedgerDirNames(new String[]{temporaryFolder.newFolder().getAbsolutePath()});
+            conf.setLedgerDirNames(new String[]{Files.createTempDirectory(tempDir, "ledger").toString()});
             BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(conf.getLedgerDirs()[0]));
             dirs = spy(new LedgerDirsManager(conf, conf.getLedgerDirs(),
                     new DiskChecker(conf.getDiskUsageThreshold(), conf.getDiskUsageWarnThreshold())));

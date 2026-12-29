@@ -19,8 +19,8 @@
 
 package org.apache.bookkeeper.stream.storage.impl.routing;
 
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.grpc.Channel;
 import io.grpc.stub.StreamObserver;
@@ -35,7 +35,7 @@ import org.apache.bookkeeper.stream.proto.storage.OneStorageContainerEndpointRes
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerEndpoint;
 import org.apache.bookkeeper.stream.proto.storage.StorageContainerServiceGrpc.StorageContainerServiceImplBase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit testing {@link StorageContainerProxyChannelManagerImpl}.

@@ -18,24 +18,25 @@
  */
 package org.apache.bookkeeper.tests.shaded;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test whether the bookkeeper-server-shaded jar is generated correctly.
  */
 public class BookKeeperServerShadedJarTest {
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testProtobufIsNotIncluded() throws Exception {
+    @Test
+    public void testProtobufIsNotIncluded() {
         // protobuf-java is no longer a runtime dependency after the LightProto migration
-        Class.forName("com.google.protobuf.Message");
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.google.protobuf.Message"));
     }
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testGuavaIsShaded() throws Exception {
-        Class.forName("com.google.common.cache.Cache");
+    @Test
+    public void testGuavaIsShaded() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.google.common.cache.Cache"));
     }
 
     @Test

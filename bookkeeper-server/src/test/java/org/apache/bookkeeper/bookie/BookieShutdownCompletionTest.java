@@ -18,12 +18,12 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -40,6 +40,8 @@ import io.netty.buffer.UnpooledByteBufAllocator;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,14 +55,13 @@ import org.apache.bookkeeper.discover.BookieServiceInfo;
 import org.apache.bookkeeper.proto.BookieServer;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests the synchronous close boundary around deferred and failed shutdowns. */
 public class BookieShutdownCompletionTest {
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path tempDir;
 
     private ServerConfiguration newConfiguration() throws Exception {
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -69,8 +70,8 @@ public class BookieShutdownCompletionTest {
         conf.setAllowLoopback(true);
         conf.setBookiePort(0);
         conf.setAllowEphemeralPorts(true);
-        conf.setJournalDirName(temporaryFolder.newFolder("journal").toString());
-        conf.setLedgerDirNames(new String[]{temporaryFolder.newFolder("ledger").toString()});
+        conf.setJournalDirName(Files.createDirectory(tempDir.resolve("journal")).toString());
+        conf.setLedgerDirNames(new String[]{Files.createDirectory(tempDir.resolve("ledger")).toString()});
         return conf;
     }
 
@@ -140,8 +141,8 @@ public class BookieShutdownCompletionTest {
                     closeComplete.countDown();
                 }
             });
-            assertFalse("public close returned before deferred cleanup",
-                    closeComplete.await(200, TimeUnit.MILLISECONDS));
+            assertFalse(closeComplete.await(200, TimeUnit.MILLISECONDS),
+                    "public close returned before deferred cleanup");
             releaseCleanup.countDown();
             assertTrue(closeComplete.await(10, TimeUnit.SECONDS));
             closeFuture.get(10, TimeUnit.SECONDS);
@@ -193,7 +194,7 @@ public class BookieShutdownCompletionTest {
             releaseCleanup.countDown();
             assertTrue(closeComplete.await(10, TimeUnit.SECONDS));
             closeFuture.get(10, TimeUnit.SECONDS);
-            assertTrue("shutdown must preserve caller interruption", interruptRestored.get());
+            assertTrue(interruptRestored.get(), "shutdown must preserve caller interruption");
             assertEquals(2, calls.get());
         } finally {
             releaseCleanup.countDown();
@@ -407,8 +408,8 @@ public class BookieShutdownCompletionTest {
         try {
             journal.start();
             journal.shutdown();
-            assertTrue("journal close must preserve interruption", Thread.interrupted());
-            assertEquals("journal close must complete the interrupted join", 2, joins.get());
+            assertTrue(Thread.interrupted(), "journal close must preserve interruption");
+            assertEquals(2, joins.get(), "journal close must complete the interrupted join");
             assertFalse(journal.running);
         } finally {
             Thread.interrupted();
@@ -573,8 +574,7 @@ public class BookieShutdownCompletionTest {
             releaseFlush.countDown();
             shutdown.get(10, TimeUnit.SECONDS);
             assertEquals(ExitCode.BOOKIE_EXCEPTION, server.getExitCode());
-            assertTrue("A journal I/O failure during shutdown must preserve DIRTY",
-                    marker.lastShutdownWasUnclean());
+            assertTrue(marker.lastShutdownWasUnclean(), "A journal I/O failure during shutdown must preserve DIRTY");
         } finally {
             failOpen.countDown();
             releaseFlush.countDown();

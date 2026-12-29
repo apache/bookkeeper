@@ -20,9 +20,9 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.ByteBuf;
@@ -38,9 +38,9 @@ import org.apache.bookkeeper.bookie.TestBookieImpl;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.proto.BookieProtocol;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link DbLedgerStorage}.
@@ -53,7 +53,7 @@ public class DbLedgerStorageIndexDirTest {
     private static final String LOCATION_INDEX_SUB_PATH = "locations";
     private static final String METADATA_INDEX_SUB_PATH = "ledgers";
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         tmpLedgerDir = File.createTempFile("ledgerDir", ".dir");
         tmpLedgerDir.delete();
@@ -81,7 +81,7 @@ public class DbLedgerStorageIndexDirTest {
         storage = (DbLedgerStorage) bookie.getLedgerStorage();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         storage.shutdown();
         tmpLedgerDir.delete();

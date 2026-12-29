@@ -20,12 +20,12 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -65,7 +65,7 @@ import org.apache.bookkeeper.util.ByteBufList;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.PortManager;
 import org.awaitility.Awaitility;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -178,8 +178,8 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
             FailOnFlushDbLedgerStorage.injectFailureOnNextFlush();
             writeUntilCacheFlushIsTriggered(bookie, 10L, "masterKey".getBytes(StandardCharsets.UTF_8));
 
-            assertTrue("Entry log flush failure should shut down the bookie",
-                    shutdownLatch.await(10, TimeUnit.SECONDS));
+            assertTrue(shutdownLatch.await(10, TimeUnit.SECONDS),
+                    "Entry log flush failure should shut down the bookie");
         } finally {
             FailOnFlushDbLedgerStorage.resetFailure();
             if (bookie.isRunning()) {
@@ -215,9 +215,9 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
             FailOnFlushDbLedgerStorage.injectFailureOnNextFlush();
             bookie.start();
 
-            assertTrue("Startup entry log flush failure should shut down the bookie",
-                    shutdownLatch.await(10, TimeUnit.SECONDS));
-            assertFalse("Bookie should not keep running after startup entry log flush failure", bookie.isRunning());
+            assertTrue(shutdownLatch.await(10, TimeUnit.SECONDS),
+                    "Startup entry log flush failure should shut down the bookie");
+            assertFalse(bookie.isRunning(), "Bookie should not keep running after startup entry log flush failure");
         } finally {
             FailOnFlushDbLedgerStorage.resetFailure();
             if (bookie.isRunning()) {
@@ -267,8 +267,8 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
         doAnswer(invocation -> {
             if (journalConstructionBlocked.compareAndSet(false, true)) {
                 journalConstructionEntered.countDown();
-                assertTrue("journal construction should be released",
-                        releaseJournalConstruction.await(10, TimeUnit.SECONDS));
+                assertTrue(releaseJournalConstruction.await(10, TimeUnit.SECONDS),
+                        "journal construction should be released");
                 if (failConstruction) {
                     throw expectedFailure;
                 }
@@ -304,21 +304,21 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
 
         try {
             constructorThread.start();
-            assertTrue("Journal construction should block before SyncThread is assigned",
-                    journalConstructionEntered.await(10, TimeUnit.SECONDS));
-            assertTrue("read-only registration failure should request shutdown during construction",
-                    fatalRequested.await(10, TimeUnit.SECONDS));
+            assertTrue(journalConstructionEntered.await(10, TimeUnit.SECONDS),
+                    "Journal construction should block before SyncThread is assigned");
+            assertTrue(fatalRequested.await(10, TimeUnit.SECONDS),
+                    "read-only registration failure should request shutdown during construction");
             verify(registrationManager).registerBookie(any(), eq(true), any());
             BookieImpl bookie = constructingBookie.get();
             assertNotNull(bookie);
             Field shutdownThreadStarted = BookieImpl.class.getDeclaredField("shutdownThreadStarted");
             shutdownThreadStarted.setAccessible(true);
-            assertFalse("construction must defer launching cleanup",
-                    ((AtomicBoolean) shutdownThreadStarted.get(bookie)).get());
+            assertFalse(((AtomicBoolean) shutdownThreadStarted.get(bookie)).get(),
+                    "construction must defer launching cleanup");
             Field shutdownStarted = BookieImpl.class.getDeclaredField("shutdownStarted");
             shutdownStarted.setAccessible(true);
-            assertFalse("construction must not consume the cleanup guard",
-                    ((AtomicBoolean) shutdownStarted.get(bookie)).get());
+            assertFalse(((AtomicBoolean) shutdownStarted.get(bookie)).get(),
+                    "construction must not consume the cleanup guard");
             verify(storage, never()).shutdown();
 
             if (explicitShutdownFirst) {
@@ -328,19 +328,19 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
             }
             releaseJournalConstruction.countDown();
             constructorThread.join(TimeUnit.SECONDS.toMillis(10));
-            assertFalse("constructor thread should finish", constructorThread.isAlive());
+            assertFalse(constructorThread.isAlive(), "constructor thread should finish");
             if (!explicitShutdownFirst) {
-                assertTrue("deferred cleanup must run even when the caller never starts the bookie",
-                        storageShutdown.await(10, TimeUnit.SECONDS));
+                assertTrue(storageShutdown.await(10, TimeUnit.SECONDS),
+                        "deferred cleanup must run even when the caller never starts the bookie");
             }
-            assertFalse("constructor cleanup must not call the overridable shutdown hook", shutdownHookCalled.get());
+            assertFalse(shutdownHookCalled.get(), "constructor cleanup must not call the overridable shutdown hook");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.shutdown());
-            assertTrue("explicit shutdown should still call the shutdown hook", shutdownHookCalled.get());
+            assertTrue(shutdownHookCalled.get(), "explicit shutdown should still call the shutdown hook");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
             if (explicitShutdownFirst) {
                 bookie.lock.unlock();
             }
-            assertTrue("ledger storage must be cleaned up", storageShutdown.await(10, TimeUnit.SECONDS));
+            assertTrue(storageShutdown.await(10, TimeUnit.SECONDS), "ledger storage must be cleaned up");
             verify(storage).shutdown();
             verify(storage, never()).start();
 
@@ -407,13 +407,13 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
             bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
             // A later trigger must not overwrite the first requested exit code.
             bookie.triggerBookieShutdown(ExitCode.OK);
-            assertFalse("shutdown must not run while startup is in progress",
-                    shutdownEntered.await(200, TimeUnit.MILLISECONDS));
+            assertFalse(shutdownEntered.await(200, TimeUnit.MILLISECONDS),
+                    "shutdown must not run while startup is in progress");
 
             // start() observes the deferred request and hands it off from its finally block.
             bookie.start();
-            assertTrue("deferred shutdown should run when startup completes",
-                    shutdownLatch.await(10, TimeUnit.SECONDS));
+            assertTrue(shutdownLatch.await(10, TimeUnit.SECONDS),
+                    "deferred shutdown should run when startup completes");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, shutdownExitCode.get());
         } finally {
             if (bookie.isRunning()) {
@@ -455,17 +455,14 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
             bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
             startThread.start();
 
-            assertTrue("deferred shutdown should begin after startup",
-                    shutdownEntered.await(10, TimeUnit.SECONDS));
+            assertTrue(shutdownEntered.await(10, TimeUnit.SECONDS), "deferred shutdown should begin after startup");
             startThread.join(TimeUnit.SECONDS.toMillis(5));
-            assertFalse("start() must not block on the deferred shutdown", startThread.isAlive());
-            assertFalse("bookie must not report running while shutdown is in progress", bookie.isRunning());
-            assertEquals("bookie must expose the deferred exit code",
-                    ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
+            assertFalse(startThread.isAlive(), "start() must not block on the deferred shutdown");
+            assertFalse(bookie.isRunning(), "bookie must not report running while shutdown is in progress");
+            assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode(), "bookie must expose the deferred exit code");
 
             releaseShutdown.countDown();
-            assertTrue("shutdown should complete after release",
-                    shutdownDone.await(10, TimeUnit.SECONDS));
+            assertTrue(shutdownDone.await(10, TimeUnit.SECONDS), "shutdown should complete after release");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, shutdownExitCode.get());
         } finally {
             releaseShutdown.countDown();
@@ -488,15 +485,14 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
 
         try {
             bookie.start();
-            assertTrue("bookie should be running after start", bookie.isRunning());
+            assertTrue(bookie.isRunning(), "bookie should be running after start");
 
             // Simulate a trigger that lands while startup is still winding down. The request is
             // deferred, so the state manager has not been closed yet.
             inProgress.set(true);
             bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
 
-            assertFalse("a pending shutdown request must make the bookie unavailable",
-                    bookie.isRunning());
+            assertFalse(bookie.isRunning(), "a pending shutdown request must make the bookie unavailable");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
         } finally {
             inProgress.set(false);
@@ -538,17 +534,16 @@ public class BookieImplTest extends BookKeeperClusterTestCase {
 
         try {
             startThread.start();
-            assertTrue("journal replay should start", replayStarted.await(10, TimeUnit.SECONDS));
+            assertTrue(replayStarted.await(10, TimeUnit.SECONDS), "journal replay should start");
 
             bookie.triggerBookieShutdown(ExitCode.BOOKIE_EXCEPTION);
-            assertFalse("shutdown must not enter while startup is still running",
-                    shutdownEntered.await(200, TimeUnit.MILLISECONDS));
+            assertFalse(shutdownEntered.await(200, TimeUnit.MILLISECONDS),
+                    "shutdown must not enter while startup is still running");
 
             releaseReplay.countDown();
-            assertTrue("deferred shutdown should run after startup aborts",
-                    shutdownLatch.await(10, TimeUnit.SECONDS));
+            assertTrue(shutdownLatch.await(10, TimeUnit.SECONDS), "deferred shutdown should run after startup aborts");
             startThread.join(TimeUnit.SECONDS.toMillis(10));
-            assertFalse("start thread did not finish", startThread.isAlive());
+            assertFalse(startThread.isAlive(), "start thread did not finish");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, shutdownExitCode.get());
         } finally {
             releaseReplay.countDown();

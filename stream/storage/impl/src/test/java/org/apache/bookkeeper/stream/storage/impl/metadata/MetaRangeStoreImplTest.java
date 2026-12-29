@@ -18,8 +18,8 @@
 package org.apache.bookkeeper.stream.storage.impl.metadata;
 
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -42,7 +42,7 @@ import org.apache.bookkeeper.stream.proto.storage.StatusCode;
 import org.apache.bookkeeper.stream.storage.impl.metadata.stream.MetaRangeImpl;
 import org.apache.bookkeeper.stream.storage.impl.sc.StorageContainerPlacementPolicyImpl;
 import org.apache.bookkeeper.stream.storage.impl.store.MVCCAsyncStoreTestBase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link MetaRangeStoreImplTest}.
@@ -57,7 +57,7 @@ public class MetaRangeStoreImplTest extends MVCCAsyncStoreTestBase {
     protected void doSetup() throws Exception {
         this.streamProps = new StreamProperties()
             .setStorageContainerId(1234L)
-            .setStreamName(name.getMethodName() + "_stream")
+            .setStreamName(testName + "_stream")
             .setStreamId(System.currentTimeMillis());
         this.streamProps.setStreamConf().copyFrom(DEFAULT_STREAM_CONF);
         this.clientManager = mock(StorageServerClientManager.class);
@@ -129,7 +129,7 @@ public class MetaRangeStoreImplTest extends MVCCAsyncStoreTestBase {
             LifecycleState.CREATED,
             metaRange.unsafeGetLifecycleState());
         assertEquals(
-            name.getMethodName() + "_stream",
+            testName + "_stream",
             metaRange.getName());
         long cTime = metaRange.unsafeGetCreationTime();
         assertEquals(streamProps, metaRange.unsafeGetStreamProperties());

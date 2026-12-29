@@ -21,12 +21,12 @@
 package org.apache.bookkeeper.bookie;
 
 import static org.awaitility.Awaitility.await;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -50,6 +50,7 @@ import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
@@ -63,21 +64,20 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Tests that sorted storage stops writing and completing checkpoints after a fatal entry log failure.
  */
 public class SortedLedgerStorageFatalTest {
 
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path tempDir;
 
     @Test
     public void testFatalShutdownPersistsHealthyMemtableEntriesWithoutJournalData() throws Exception {
-        File ledgerDir = temporaryFolder.newFolder("ledger");
+        File ledgerDir = Files.createDirectory(tempDir.resolve("ledger")).toFile();
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
         conf.setMetadataServiceUri(null);
         conf.setAdvertisedAddress("127.0.0.1");
@@ -90,7 +90,7 @@ public class SortedLedgerStorageFatalTest {
         conf.setJournalFlushWhenQueueEmpty(true);
         conf.setFlushInterval((int) TimeUnit.HOURS.toMillis(1));
         conf.setGcWaitTime(TimeUnit.HOURS.toMillis(1));
-        conf.setJournalDirName(temporaryFolder.newFolder("journal").getPath());
+        conf.setJournalDirName(Files.createDirectory(tempDir.resolve("journal")).toString());
         conf.setLedgerDirNames(new String[] {ledgerDir.getPath()});
 
         File lastMark = new File(BookieImpl.getCurrentDirectory(ledgerDir), "lastMark");
@@ -363,7 +363,7 @@ public class SortedLedgerStorageFatalTest {
 
     private void runConcurrentCheckpoint(boolean failRotation) throws Exception {
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
-        File ledgerDir = temporaryFolder.newFolder();
+        File ledgerDir = Files.createTempDirectory(tempDir, "ledger").toFile();
         conf.setLedgerDirNames(new String[] { ledgerDir.toString() });
         conf.setEntryLogFilePreAllocationEnabled(false);
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
@@ -433,7 +433,7 @@ public class SortedLedgerStorageFatalTest {
             doAnswer(invocation -> {
                 checkpointPreparing.countDown();
                 CountDownLatch commitFinished = failRotation ? fatalNotified : asyncFinished;
-                assertTrue("async commit must finish", commitFinished.await(10, TimeUnit.SECONDS));
+                assertTrue(commitFinished.await(10, TimeUnit.SECONDS), "async commit must finish");
                 return invocation.callRealMethod();
             }).when(logger).prepareSortedLedgerStorageCheckpoint(anyLong());
             sorted.setMasterKey(9L, new byte[0]);
@@ -441,7 +441,7 @@ public class SortedLedgerStorageFatalTest {
             sorted.memTable.snapshot();
             sorted.onSizeLimitReached(Checkpoint.MAX);
             asyncCompletion = sorted.getScheduler().submit(asyncFinished::countDown);
-            assertTrue("async flush must reach commit", commitEntered.await(10, TimeUnit.SECONDS));
+            assertTrue(commitEntered.await(10, TimeUnit.SECONDS), "async flush must reach commit");
 
             checkpoint = sync.getExecutor().submit(() -> {
                 checkpointThread.set(Thread.currentThread());
@@ -454,19 +454,19 @@ public class SortedLedgerStorageFatalTest {
                         && checkpointThread.get().getState() == Thread.State.BLOCKED));
             finishCommit.countDown();
             CountDownLatch commitFinished = failRotation ? fatalNotified : asyncFinished;
-            assertTrue("async commit must finish", commitFinished.await(10, TimeUnit.SECONDS));
+            assertTrue(commitFinished.await(10, TimeUnit.SECONDS), "async commit must finish");
             // A shutdown handler may wait for other threads; checkpoints must reject without
             // waiting for that handler to return and release the storage monitor.
             checkpoint.get(5, TimeUnit.SECONDS);
 
             if (failRotation) {
-                assertEquals("fatal notification must still await the test's release",
-                        1, finishFatalNotification.getCount());
-                assertEquals("checkpoint must return while the shutdown callback is blocked",
-                        1, fatalNotificationFinished.getCount());
-                assertFalse("async flush must still await the shutdown callback", asyncCompletion.isDone());
+                assertEquals(1, finishFatalNotification.getCount(),
+                        "fatal notification must still await the test's release");
+                assertEquals(1, fatalNotificationFinished.getCount(),
+                        "checkpoint must return while the shutdown callback is blocked");
+                assertFalse(asyncCompletion.isDone(), "async flush must still await the shutdown callback");
                 verify(shutdownHandler).shutdown(ExitCode.BOOKIE_EXCEPTION);
-                assertEquals("concurrent checkpoint must not cross the failed active log", 0, source.completed.get());
+                assertEquals(0, source.completed.get(), "concurrent checkpoint must not cross the failed active log");
                 verify(listener).fatalError();
                 EntryLogWriteException failure = assertThrows(EntryLogWriteException.class, sorted::flush);
                 assertRejected(sorted, failure);
@@ -510,7 +510,7 @@ public class SortedLedgerStorageFatalTest {
 
     private void runQueuedCheckpoints(boolean failRotation) throws Exception {
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
-        File ledgerDir = temporaryFolder.newFolder();
+        File ledgerDir = Files.createTempDirectory(tempDir, "ledger").toFile();
         conf.setLedgerDirNames(new String[] { ledgerDir.toString() });
         conf.setEntryLogFilePreAllocationEnabled(false);
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
@@ -551,12 +551,12 @@ public class SortedLedgerStorageFatalTest {
 
             if (failRotation) {
                 verify(listener, times(2)).fatalError();
-                assertEquals("queued checkpoint must not advance the journal mark", 0, source.completed.get());
+                assertEquals(0, source.completed.get(), "queued checkpoint must not advance the journal mark");
                 EntryLogWriteException failure = assertThrows(EntryLogWriteException.class, sorted::flush);
                 assertRejected(sorted, failure);
             } else {
                 verify(listener, never()).fatalError();
-                assertTrue("healthy rotation should complete both queued checkpoints", source.completed.get() >= 2);
+                assertTrue(source.completed.get() >= 2, "healthy rotation should complete both queued checkpoints");
                 addEntry(sorted, 2);
                 sorted.flush();
             }

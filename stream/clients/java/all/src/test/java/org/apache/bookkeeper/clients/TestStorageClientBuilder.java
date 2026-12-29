@@ -18,40 +18,44 @@
 
 package org.apache.bookkeeper.clients;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 
 import org.apache.bookkeeper.clients.config.StorageClientSettings;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link StorageClientBuilder}.
  */
 public class TestStorageClientBuilder {
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testBuildClientNullSettings() {
-        StorageClientBuilder.newBuilder()
-            .withSettings(null)
-            .withNamespace("namespace")
-            .build();
+        assertThrows(NullPointerException.class, () ->
+            StorageClientBuilder.newBuilder()
+                .withSettings(null)
+                .withNamespace("namespace")
+                .build());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testBuildClientNullNamespaceName() {
-        StorageClientBuilder.newBuilder()
-            .withSettings(mock(StorageClientSettings.class))
-            .withNamespace(null)
-            .build();
+        assertThrows(IllegalArgumentException.class, () ->
+            StorageClientBuilder.newBuilder()
+                .withSettings(mock(StorageClientSettings.class))
+                .withNamespace(null)
+                .build());
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testBuildClientInvalidNamespaceName() {
-        StorageClientBuilder.newBuilder()
-            .withSettings(StorageClientSettings.newBuilder()
-                .serviceUri("bk://localhost:4181")
-                .build())
-            .withNamespace("invalid namespace")
-            .build();
+        assertThrows(IllegalArgumentException.class, () ->
+            StorageClientBuilder.newBuilder()
+                .withSettings(StorageClientSettings.newBuilder()
+                    .serviceUri("bk://localhost:4181")
+                    .build())
+                .withNamespace("invalid namespace")
+                .build());
     }
 
 }

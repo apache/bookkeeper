@@ -18,8 +18,8 @@
 package org.apache.distributedlog.acl;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
@@ -31,9 +31,10 @@ import org.apache.distributedlog.thrift.AccessControlEntry;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -45,14 +46,14 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
 
     private ZooKeeperClient zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(createURI("/"))
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
     }
@@ -61,7 +62,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
         return URI.create("distributedlog://127.0.0.1:" + zkPort + path);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateZKAccessControl() throws Exception {
         AccessControlEntry ace = new AccessControlEntry();
         ace.setDenyWrite(true);
@@ -80,7 +82,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDeleteZKAccessControl() throws Exception {
         String zkPath = "/delete-zk-access-control";
 
@@ -103,7 +106,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
         Utils.ioResult(ZKAccessControl.delete(zkc, zkPath));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testEmptyZKAccessControl() throws Exception {
         String zkPath = "/empty-access-control";
 
@@ -116,7 +120,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
         assertTrue(ZKAccessControl.DEFAULT_ACCESS_CONTROL_ENTRY == readZKAC.getAccessControlEntry());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCorruptedZKAccessControl() throws Exception {
         String zkPath = "/corrupted-zk-access-control";
 
@@ -129,7 +134,8 @@ public class TestZKAccessControl extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUpdateZKAccessControl() throws Exception {
         String zkPath = "/update-zk-access-control";
 

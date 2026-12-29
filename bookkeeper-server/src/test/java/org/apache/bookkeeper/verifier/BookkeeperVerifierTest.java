@@ -22,7 +22,8 @@
 package org.apache.bookkeeper.verifier;
 
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test for BookKeeperVerifier.
@@ -35,7 +36,8 @@ public class BookkeeperVerifierTest extends BookKeeperClusterTestCase {
     /**
      * Simple test to verify that the verifier works against a local cluster.
      */
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testBasic() throws Exception {
         DirectBookkeeperDriver driver = new DirectBookkeeperDriver(bkc);
         BookkeeperVerifier verifier = new BookkeeperVerifier(

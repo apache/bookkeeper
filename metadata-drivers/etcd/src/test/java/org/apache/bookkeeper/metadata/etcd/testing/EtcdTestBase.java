@@ -25,32 +25,29 @@ import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.rules.Timeout;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * A test base that setup etcd cluster for testing.
  */
 @Slf4j
+@Timeout(120)
 public abstract class EtcdTestBase {
-
-    @Rule
-    public Timeout globalTimeout = Timeout.seconds(120);
 
     protected static EtcdContainer etcdContainer;
 
-    @BeforeClass
+    @BeforeAll
     public static void setupCluster() throws Exception {
         etcdContainer = new EtcdContainer(RandomStringUtils.randomAlphabetic(8));
         etcdContainer.start();
         log.info("Successfully started etcd at {}", etcdContainer.getClientEndpoint());
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardownCluster() throws Exception {
         if (null != etcdContainer) {
             etcdContainer.stop();
@@ -79,13 +76,13 @@ public abstract class EtcdTestBase {
         };
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         etcdClient = newEtcdClient();
         log.info("Successfully build etcd client to endpoint {}", etcdContainer.getClientEndpoint());
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != etcdClient) {
             etcdClient.close();

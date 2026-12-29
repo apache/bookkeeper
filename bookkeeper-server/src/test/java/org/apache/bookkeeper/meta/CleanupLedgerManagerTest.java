@@ -28,9 +28,9 @@ import java.util.concurrent.CompletableFuture;
 import org.apache.bookkeeper.client.api.LedgerMetadata;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link CleanupLedgerManager}.
@@ -40,7 +40,7 @@ public class CleanupLedgerManagerTest {
     protected LedgerManager ledgerManager = null;
     protected CleanupLedgerManager cleanupLedgerManager = null;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         ledgerManager = mock(LedgerManager.class);
         CompletableFuture<Versioned<LedgerMetadata>> future = new CompletableFuture<>();
@@ -58,24 +58,24 @@ public class CleanupLedgerManagerTest {
     @Test
     public void testCreateLedgerMetadataException() throws Exception {
         cleanupLedgerManager.createLedgerMetadata(anyLong(), any(LedgerMetadata.class));
-        Assert.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
+        Assertions.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
     }
 
     @Test
     public void testReadLedgerMetadataException() throws Exception {
         cleanupLedgerManager.readLedgerMetadata(anyLong());
-        Assert.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
+        Assertions.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
     }
 
     @Test
     public void testWriteLedgerMetadataException() throws Exception {
         cleanupLedgerManager.writeLedgerMetadata(anyLong(), any(LedgerMetadata.class), any(Version.class));
-        Assert.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
+        Assertions.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
     }
 
     @Test
     public void testRemoveLedgerMetadataException() throws Exception {
         cleanupLedgerManager.removeLedgerMetadata(anyLong(), any(Version.class));
-        Assert.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
+        Assertions.assertEquals(0, cleanupLedgerManager.getCurrentFuturePromiseSize());
     }
 }

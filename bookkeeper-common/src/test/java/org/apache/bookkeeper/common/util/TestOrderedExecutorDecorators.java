@@ -21,8 +21,10 @@
 
 package org.apache.bookkeeper.common.util;
 
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItem;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.answerVoid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -30,6 +32,7 @@ import static org.mockito.Mockito.spy;
 
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import lombok.CustomLog;
@@ -38,9 +41,9 @@ import org.apache.logging.log4j.ThreadContext;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.LoggerContext;
 import org.apache.logging.log4j.core.appender.NullAppender;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test that decorators applied by OrderedExecutor/Scheduler are correctly applied.
@@ -56,7 +59,7 @@ public class TestOrderedExecutorDecorators {
         return String.format("[%s:%s] %s", MDC_KEY, mdc, message);
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         ThreadContext.clearMap();
         LoggerContext lc = (LoggerContext) org.apache.logging.log4j.LogManager.getContext(false);
@@ -73,13 +76,36 @@ public class TestOrderedExecutorDecorators {
                 })).when(mockAppender).append(any());
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         LoggerContext lc = (LoggerContext) org.apache.logging.log4j.LogManager.getContext(false);
         lc.getRootLogger().removeAppender(lc.getConfiguration().getAppender(mockAppender.getName()));
         lc.updateLoggers();
         capturedEvents.clear();
         ThreadContext.clearMap();
+    }
+
+    @Test
+    public void testDecoratedThreadsAreThreadBound() throws Exception {
+        for (OrderedExecutor executor : new OrderedExecutor[] {
+                OrderedExecutor.newBuilder().name("traced").numThreads(2).traceTaskExecution(true).build(),
+                OrderedExecutor.newBuilder().name("mdc").numThreads(2).preserveMdcForTaskExecution(true).build()}) {
+            try {
+                ThreadBoundExecutor thread = (ThreadBoundExecutor) executor.chooseThread(10);
+                assertFalse(thread.isCurrentThread());
+
+                // From the thread itself, executeOrRun runs the task before returning
+                CompletableFuture<Boolean> ranInline = new CompletableFuture<>();
+                thread.execute(() -> {
+                    boolean[] ran = new boolean[1];
+                    thread.executeOrRun(() -> ran[0] = thread.isCurrentThread());
+                    ranInline.complete(ran[0]);
+                });
+                assertTrue(ranInline.get(10, TimeUnit.SECONDS));
+            } finally {
+                executor.shutdown();
+            }
+        }
     }
 
     @Test

@@ -23,8 +23,9 @@ import static org.mockito.Mockito.when;
 
 import org.apache.bookkeeper.discover.RegistrationManager;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link InstanceIdCommand}.
@@ -35,6 +36,7 @@ public class InstanceIdCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -47,6 +49,6 @@ public class InstanceIdCommandTest extends BookieCommandTestBase {
     @Test
     public void testCommand() {
         InstanceIdCommand cmd = new InstanceIdCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] {}));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] {}));
     }
 }

@@ -31,8 +31,8 @@ import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.bookie.Bookie;
 import org.apache.bookkeeper.stats.OpStatsLogger;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link GetBookieInfoProcessorV3}.
@@ -48,7 +48,7 @@ public class GetBookieInfoProcessorV3Test {
     private OpStatsLogger channelWriteStats;
     private OpStatsLogger getBookieInfoRequestStats;
 
-    @Before
+    @BeforeEach
     public void setup() {
         getBookieInfoStats = mock(OpStatsLogger.class);
         channelWriteStats = mock(OpStatsLogger.class);

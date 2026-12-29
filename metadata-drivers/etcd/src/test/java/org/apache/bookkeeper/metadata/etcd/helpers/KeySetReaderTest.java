@@ -18,10 +18,10 @@
 
 package org.apache.bookkeeper.metadata.etcd.helpers;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.options.PutOption;
@@ -41,7 +41,7 @@ import org.apache.bookkeeper.versioning.Version.Occurred;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.compress.utils.Sets;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Integration test {@link KeySetReader}.
@@ -65,8 +65,8 @@ public class KeySetReaderTest extends EtcdTestBase {
             // key not exists
             Versioned<Set<String>> versionedKeys = FutureUtils.result(ksReader.read());
             assertTrue(
-                "VersionedKeys : " + versionedKeys,
-                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L);
+                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L,
+                "VersionedKeys : " + versionedKeys);
             assertEquals(0, versionedKeys.getValue().size());
             assertFalse(ksReader.isWatcherSet());
 
@@ -110,8 +110,8 @@ public class KeySetReaderTest extends EtcdTestBase {
             // key not exists
             Versioned<Set<String>> versionedKeys = FutureUtils.result(ksReader.readAndWatch(keyConsumer));
             assertTrue(
-                "VersionedKeys : " + versionedKeys,
-                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L);
+                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L,
+                "VersionedKeys : " + versionedKeys);
             assertEquals(0, versionedKeys.getValue().size());
             assertTrue(ksReader.isWatcherSet());
 
@@ -172,8 +172,8 @@ public class KeySetReaderTest extends EtcdTestBase {
             // key not exists
             Versioned<Set<String>> versionedKeys = FutureUtils.result(ksReader.readAndWatch(keyConsumer));
             assertTrue(
-                "VersionedKeys : " + versionedKeys,
-                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L);
+                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L,
+                "VersionedKeys : " + versionedKeys);
             assertEquals(0, versionedKeys.getValue().size());
             assertTrue(ksReader.isWatcherSet());
 
@@ -232,8 +232,8 @@ public class KeySetReaderTest extends EtcdTestBase {
             // key not exists
             Versioned<Set<String>> versionedKeys = FutureUtils.result(ksReader.read());
             assertTrue(
-                "VersionedKeys : " + versionedKeys,
-                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L);
+                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L,
+                "VersionedKeys : " + versionedKeys);
             assertEquals(0, versionedKeys.getValue().size());
             assertFalse(ksReader.isWatcherSet());
 
@@ -284,8 +284,8 @@ public class KeySetReaderTest extends EtcdTestBase {
             // key not exists
             Versioned<Set<String>> versionedKeys = FutureUtils.result(ksReader.readAndWatch(keyConsumer));
             assertTrue(
-                "VersionedKeys : " + versionedKeys,
-                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L);
+                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L,
+                "VersionedKeys : " + versionedKeys);
             assertEquals(0, versionedKeys.getValue().size());
             assertTrue(ksReader.isWatcherSet());
 
@@ -360,8 +360,8 @@ public class KeySetReaderTest extends EtcdTestBase {
             // key not exists
             Versioned<Set<String>> versionedKeys = FutureUtils.result(ksReader.readAndWatch(keyConsumer));
             assertTrue(
-                "VersionedKeys : " + versionedKeys,
-                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L);
+                ((LongVersion) versionedKeys.getVersion()).getLongVersion() > 0L,
+                "VersionedKeys : " + versionedKeys);
             assertEquals(0, versionedKeys.getValue().size());
             assertTrue(ksReader.isWatcherSet());
 

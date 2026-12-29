@@ -19,7 +19,7 @@ package org.apache.bookkeeper.tests.integration;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.github.dockerjava.api.DockerClient;
 import com.google.common.base.Stopwatch;
@@ -42,20 +42,20 @@ import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils;
-import org.jboss.arquillian.junit.Arquillian;
+import org.jboss.arquillian.junit5.ArquillianExtension;
 import org.jboss.arquillian.test.api.ArquillianResource;
-import org.junit.Assert;
-import org.junit.FixMethodOrder;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.MethodSorters;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Smoke tests for ledger apis.
  */
 @Slf4j
-@RunWith(Arquillian.class)
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
+@ExtendWith(ArquillianExtension.class)
+@TestMethodOrder(MethodOrderer.MethodName.class)
 public class TestSmoke {
     static final byte[] PASSWD = "foobar".getBytes();
 
@@ -70,12 +70,12 @@ public class TestSmoke {
         if (BookKeeperClusterUtils.metadataFormatIfNeeded(docker, currentVersion)) {
             BookKeeperClusterUtils.formatAllBookies(docker, currentVersion);
         }
-        Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion));
+        Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion));
     }
 
     @Test
     public void tear999_Teardown() {
-        Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker));
+        Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker));
     }
 
     @Test

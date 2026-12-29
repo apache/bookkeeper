@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -32,37 +32,24 @@ import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.bookie.LedgerDirsManager.NoWritableLedgerDirException;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.stats.NullStatsLogger;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Tests recoverable directory shortages before entry-log rotation changes the active file. */
-@RunWith(Parameterized.class)
 public class EntryLogManagerRotationRetryTest {
     private static final long LEDGER_ID = 9;
 
-    @Parameterized.Parameters(name = "entryLogPerLedger={0}")
-    public static Collection<Object[]> modes() {
-        return Arrays.asList(new Object[][] {{false}, {true}});
-    }
-
-    private final boolean entryLogPerLedger;
-
-    public EntryLogManagerRotationRetryTest(boolean entryLogPerLedger) {
-        this.entryLogPerLedger = entryLogPerLedger;
-    }
-
-    @Test
-    public void testUnwritableDirectoryDoesNotModifyActiveLogBeforeRecovery() throws Exception {
-        Fixture fixture = new Fixture();
+    @ParameterizedTest(name = "entryLogPerLedger={0}")
+    @ValueSource(booleans = {false, true})
+    public void testUnwritableDirectoryDoesNotModifyActiveLogBeforeRecovery(boolean entryLogPerLedger)
+            throws Exception {
+        Fixture fixture = new Fixture(entryLogPerLedger);
         NoWritableLedgerDirException unavailable = new NoWritableLedgerDirException("temporarily full");
         doThrow(unavailable).when(fixture.dirs).getWritableLedgerDirsForNewLog();
 
@@ -88,9 +75,11 @@ public class EntryLogManagerRotationRetryTest {
         assertTrue(fixture.manager.getRotatedLogChannels().isEmpty());
     }
 
-    @Test
-    public void testAllocatorFailureRemainsFatalAndRetainsActiveLog() throws Exception {
-        Fixture fixture = new Fixture();
+    @ParameterizedTest(name = "entryLogPerLedger={0}")
+    @ValueSource(booleans = {false, true})
+    public void testAllocatorFailureRemainsFatalAndRetainsActiveLog(boolean entryLogPerLedger)
+            throws Exception {
+        Fixture fixture = new Fixture(entryLogPerLedger);
         IOException failure = new IOException("failed to create a replacement file");
         when(fixture.allocator.createNewLog(fixture.directory)).thenThrow(failure);
 
@@ -103,9 +92,11 @@ public class EntryLogManagerRotationRetryTest {
         verify(fixture.active).appendLedgersMap();
     }
 
-    @Test
-    public void testLedgerMapFailureRemainsFatalAndDoesNotAllocateReplacement() throws Exception {
-        Fixture fixture = new Fixture();
+    @ParameterizedTest(name = "entryLogPerLedger={0}")
+    @ValueSource(booleans = {false, true})
+    public void testLedgerMapFailureRemainsFatalAndDoesNotAllocateReplacement(boolean entryLogPerLedger)
+            throws Exception {
+        Fixture fixture = new Fixture(entryLogPerLedger);
         IOException failure = new IOException("failed to write the ledger map");
         doThrow(failure).when(fixture.active).appendLedgersMap();
 
@@ -118,7 +109,7 @@ public class EntryLogManagerRotationRetryTest {
         verify(fixture.allocator, never()).createNewLog(any(File.class));
     }
 
-    private final class Fixture {
+    private static final class Fixture {
         private final File directory = new File("unused");
         private final LedgerDirsManager dirs = mock(LedgerDirsManager.class);
         private final EntryLoggerAllocator allocator = mock(EntryLoggerAllocator.class);
@@ -126,7 +117,7 @@ public class EntryLogManagerRotationRetryTest {
         private final BufferedLogChannel replacement = mock(BufferedLogChannel.class);
         private final EntryLogManagerBase manager;
 
-        private Fixture() throws IOException {
+        private Fixture(boolean entryLogPerLedger) throws IOException {
             ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
             DefaultEntryLogger.RecentEntryLogsStatus status = new DefaultEntryLogger.RecentEntryLogsStatus(1);
             manager = entryLogPerLedger

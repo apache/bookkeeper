@@ -28,9 +28,9 @@ import org.apache.bookkeeper.meta.LedgerUnderreplicationManager;
 import org.apache.bookkeeper.replication.ReplicationException;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.zookeeper.KeeperException;
-import org.junit.Assert;
-import org.junit.Test;
-
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link ToggleCommand}.
@@ -45,6 +45,7 @@ public class AutoRecoveryCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -100,6 +101,6 @@ public class AutoRecoveryCommandTest extends BookieCommandTestBase {
 
     private void testCommand(String... args) {
         ToggleCommand cmd = new ToggleCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, args));
+        Assertions.assertTrue(cmd.apply(bkFlags, args));
     }
 }

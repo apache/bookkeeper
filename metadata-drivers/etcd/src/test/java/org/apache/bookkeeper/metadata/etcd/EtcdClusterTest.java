@@ -29,11 +29,11 @@ import static org.apache.bookkeeper.metadata.etcd.EtcdUtils.getScopeEndKey;
 import static org.apache.bookkeeper.metadata.etcd.EtcdUtils.getUnderreplicationPath;
 import static org.apache.bookkeeper.metadata.etcd.EtcdUtils.getWritableBookiesPath;
 import static org.apache.bookkeeper.metadata.etcd.EtcdUtils.msResult;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.etcd.jetcd.ByteSequence;
 import io.etcd.jetcd.Client;
@@ -47,9 +47,9 @@ import org.apache.bookkeeper.meta.LedgerLayout;
 import org.apache.bookkeeper.metadata.etcd.testing.EtcdTestBase;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test cluster related operation on Etcd based registration manager.
@@ -60,7 +60,7 @@ public class EtcdClusterTest extends EtcdTestBase {
     private String scope;
     private RegistrationManager regMgr;
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -70,7 +70,7 @@ public class EtcdClusterTest extends EtcdTestBase {
         );
     }
 
-    @After
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         this.regMgr.close();

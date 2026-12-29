@@ -18,7 +18,7 @@
  */
 package org.apache.bookkeeper.common.testing;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Sets;
 import com.google.common.collect.Sets.SetView;
@@ -37,12 +37,12 @@ public final class MoreAsserts {
     public static <T> void assertSetEquals(Set<T> expected, Set<T> actual) {
         SetView<T> diff = Sets.difference(expected, actual);
         assertTrue(
-            "Expected set contains items not exist at actual set : " + diff.immutableCopy(),
-            diff.isEmpty());
+            diff.isEmpty(),
+            "Expected set contains items not exist at actual set : " + diff.immutableCopy());
         diff = Sets.difference(actual, expected);
         assertTrue(
-            "Actual set contains items not exist at expected set : " + diff.immutableCopy(),
-            diff.isEmpty());
+            diff.isEmpty(),
+            "Actual set contains items not exist at expected set : " + diff.immutableCopy());
     }
 
     public static <T> void assertUtil(Predicate<T> predicate, Supplier<T> supplier) throws InterruptedException {

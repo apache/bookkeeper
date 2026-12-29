@@ -18,9 +18,10 @@
  */
 package org.apache.bookkeeper.conf;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 
@@ -30,8 +31,8 @@ import org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory;
 import org.apache.bookkeeper.meta.LedgerManagerFactory;
 import org.apache.bookkeeper.meta.LongHierarchicalLedgerManagerFactory;
 import org.apache.commons.configuration2.ex.ConfigurationException;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link AbstractConfiguration}.
@@ -51,7 +52,7 @@ public class AbstractConfigurationTest {
 
     private AbstractConfiguration conf;
 
-    @Before
+    @BeforeEach
     @SuppressWarnings("deprecation")
     public void setup() {
         this.conf = new ClientConfiguration();
@@ -74,17 +75,17 @@ public class AbstractConfigurationTest {
         String serviceUri = "etcd://128.0.0.1/key/prefix";
         conf.setMetadataServiceUri(serviceUri);
         assertEquals(
-            "Service URI should be changed to " + serviceUri,
             serviceUri,
-            conf.getMetadataServiceUri());
+            conf.getMetadataServiceUri(),
+            "Service URI should be changed to " + serviceUri);
     }
 
     @SuppressWarnings({ "unchecked" })
-    @Test(expected = ConfigurationException.class)
-    public void testUnsupportedLedgerManagerFactory() throws Exception {
+    @Test
+    public void testUnsupportedLedgerManagerFactory() {
         LedgerManagerFactory mockFactory = mock(LedgerManagerFactory.class, CALLS_REAL_METHODS);
         conf.setLedgerManagerFactoryClass(mockFactory.getClass());
-        conf.getMetadataServiceUri();
+        assertThrows(ConfigurationException.class, conf::getMetadataServiceUri);
     }
 
     @SuppressWarnings({ "deprecation", "unchecked" })
@@ -125,12 +126,12 @@ public class AbstractConfigurationTest {
     }
 
     @SuppressWarnings({ "unchecked" })
-    @Test(expected = IllegalArgumentException.class)
-    public void testUnknownZkLedgerManagerFactory() throws Exception {
+    @Test
+    public void testUnknownZkLedgerManagerFactory() {
         AbstractZkLedgerManagerFactory mockZkFactory =
             mock(AbstractZkLedgerManagerFactory.class, CALLS_REAL_METHODS);
         conf.setLedgerManagerFactoryClass(mockZkFactory.getClass());
-        conf.getMetadataServiceUri();
+        assertThrows(IllegalArgumentException.class, conf::getMetadataServiceUri);
     }
 
     @Test

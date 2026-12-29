@@ -17,9 +17,9 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -28,7 +28,8 @@ import org.apache.bookkeeper.common.concurrent.FutureEventListener;
 import org.apache.distributedlog.LogSegmentMetadata.LogSegmentMetadataVersion;
 import org.apache.distributedlog.api.AsyncLogReader;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases related to sequence ids.
@@ -36,25 +37,29 @@ import org.junit.Test;
 @CustomLog
 public class TestSequenceID extends TestDistributedLogBase {
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCompleteV4LogSegmentAsV4() throws Exception {
         completeSingleInprogressSegment(LogSegmentMetadataVersion.VERSION_V4_ENVELOPED_ENTRIES.value,
                                         LogSegmentMetadataVersion.VERSION_V4_ENVELOPED_ENTRIES.value);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCompleteV4LogSegmentAsV5() throws Exception {
         completeSingleInprogressSegment(LogSegmentMetadataVersion.VERSION_V4_ENVELOPED_ENTRIES.value,
                                         LogSegmentMetadataVersion.VERSION_V5_SEQUENCE_ID.value);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCompleteV5LogSegmentAsV4() throws Exception {
         completeSingleInprogressSegment(LogSegmentMetadataVersion.VERSION_V5_SEQUENCE_ID.value,
                                         LogSegmentMetadataVersion.VERSION_V4_ENVELOPED_ENTRIES.value);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCompleteV5LogSegmentAsV5() throws Exception {
         completeSingleInprogressSegment(LogSegmentMetadataVersion.VERSION_V5_SEQUENCE_ID.value,
                                         LogSegmentMetadataVersion.VERSION_V5_SEQUENCE_ID.value);
@@ -104,7 +109,8 @@ public class TestSequenceID extends TestDistributedLogBase {
         dlm2.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSequenceID() throws Exception {
         DistributedLogConfiguration confLocalv4 = new DistributedLogConfiguration();
         confLocalv4.addConfiguration(conf);

@@ -18,14 +18,17 @@
  */
 package com.scurrilous.circe.checksum;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.CompositeByteBuf;
 import io.netty.buffer.DuplicatedByteBuf;
 import java.util.Random;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 @Slf4j
 public class Java9IntHashTest {
@@ -69,7 +72,7 @@ public class Java9IntHashTest {
         int checksumRes2 = Crc32cIntChecksum.resumeChecksum(b1CheckSum, b2);
 
         // Verify: the results of both ways to calculate the checksum are same.
-        Assert.assertEquals(checksumRes1, checksumRes2);
+        assertEquals(checksumRes1, checksumRes2);
 
         // cleanup.
         bTotal.release();
@@ -94,12 +97,57 @@ public class Java9IntHashTest {
         int checksumRes2 = Crc32cIntChecksum.resumeChecksum(b1CheckSum, b2);
 
         // Verify: the results of both ways to calculate the checksum are same.
-        Assert.assertEquals(checksumRes1, checksumRes2);
+        assertEquals(checksumRes1, checksumRes2);
 
         // cleanup.
         bTotal.release();
         b1.release();
         b2.release();
+    }
+
+    /**
+     * The three ways {@link Java9IntHash#resume(int, ByteBuf, int, int)} can reach the data, checked
+     * against {@link Java8IntHash} as an independent implementation of the same algorithm.
+     *
+     * <p>The direct path is the one worth pinning: it is the only caller of the JDK's
+     * {@code updateDirectByteBuffer}, whose {@code (int, long, int, int)int} shape has to be matched
+     * exactly by the method handle invocation. Getting that wrong is not a compile error — it fails
+     * at runtime with a {@code WrongMethodTypeException} — and none of the other cases would catch
+     * it, since they take the {@code updateBytes} path instead.
+     */
+    @Test
+    public void matchesJava8ImplementationOnEveryBufferKind() {
+        assumeTrue(Java9IntHash.HAS_JAVA9_CRC32C,
+                "java.util.zip.CRC32C is not reachable, so Java9IntHash is not in use");
+
+        byte[] data = new byte[8192];
+        new Random(42).nextBytes(data);
+
+        ByteBuf direct = ByteBufAllocator.DEFAULT.directBuffer(data.length);
+        ByteBuf heap = ByteBufAllocator.DEFAULT.heapBuffer(data.length);
+        try {
+            direct.writeBytes(data);
+            heap.writeBytes(data);
+            assertTrue(direct.hasMemoryAddress(),
+                    "expected a buffer with a memory address to cover the direct path");
+
+            Java9IntHash java9 = new Java9IntHash();
+            Java8IntHash java8 = new Java8IntHash();
+
+            assertEquals(java8.calculate(direct), java9.calculate(direct));
+            assertEquals(java8.calculate(heap), java9.calculate(heap));
+            assertEquals(java8.calculate(new NoArrayNoMemoryAddrByteBuff(heap)),
+                    java9.calculate(new NoArrayNoMemoryAddrByteBuff(heap)));
+
+            // Resuming has to agree too: it is the incremental form the ledger write path uses.
+            int half = data.length / 2;
+            int java9Resumed = java9.resume(java9.calculate(direct.slice(0, half)),
+                    direct.slice(half, data.length - half));
+            assertEquals(java8.calculate(direct), java9Resumed);
+        } finally {
+            direct.release();
+            heap.release();
+        }
     }
 
     public static class NoArrayNoMemoryAddrByteBuff extends DuplicatedByteBuf {

@@ -18,26 +18,24 @@
 
 package org.apache.bookkeeper.tests.integration;
 
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import lombok.extern.slf4j.Slf4j;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.Timeout;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Base for testing bookie shell scripts.
  */
 @Slf4j
+@Timeout(300)
 public abstract class BookieShellTestBase {
-    @Rule
-    public Timeout testTimeout = Timeout.seconds(300);
 
     String currentVersion = System.getProperty("currentVersion");
     String bkScript;
 
-    @Before
+    @BeforeEach
     public void setup() {
         bkScript = "/opt/bookkeeper/" + currentVersion + "/bin/bookkeeper";
     }

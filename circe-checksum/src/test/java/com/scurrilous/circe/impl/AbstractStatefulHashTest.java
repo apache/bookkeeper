@@ -15,8 +15,9 @@
  ******************************************************************************/
 package com.scurrilous.circe.impl;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
@@ -29,7 +30,7 @@ import static org.mockito.Mockito.when;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 @SuppressWarnings("javadoc")
@@ -61,25 +62,25 @@ public class AbstractStatefulHashTest {
             .updateUnchecked(eq(input), eq(5), eq(10));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testUpdateByteArrayIntNegInt() {
         final byte[] input = new byte[42];
 
-        hash.update(input, 1, -1);
+        assertThrows(IllegalArgumentException.class, () -> hash.update(input, 1, -1));
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     public void testUpdateByteArrayNegIntInt() {
         final byte[] input = new byte[42];
 
-        hash.update(input, -1, 10);
+        assertThrows(IndexOutOfBoundsException.class, () -> hash.update(input, -1, 10));
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     public void testUpdateByteArrayIntIntOverflow() {
         final byte[] input = new byte[42];
 
-        hash.update(input, 40, 3);
+        assertThrows(IndexOutOfBoundsException.class, () -> hash.update(input, 40, 3));
     }
 
     @Test
@@ -134,22 +135,22 @@ public class AbstractStatefulHashTest {
         assertArrayEquals(new byte[] { (byte) 0x90, 0x78, 0x56, 0x34, 0x12 }, output);
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     public void testGetBytesByteArrayNegInt() {
         final byte[] output = new byte[5];
 
         when(hash.length()).thenReturn(output.length);
 
-        hash.getBytes(output, -1, output.length);
+        assertThrows(IndexOutOfBoundsException.class, () -> hash.getBytes(output, -1, output.length));
 
         verify(hash, atLeast(0)).length();
     }
 
-    @Test(expected = IndexOutOfBoundsException.class)
+    @Test
     public void testGetBytesByteArrayIntOverflow() {
         final byte[] output = new byte[5];
 
-        hash.getBytes(output, 0, output.length + 1);
+        assertThrows(IndexOutOfBoundsException.class, () -> hash.getBytes(output, 0, output.length + 1));
     }
 
     @Test

@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,9 +37,8 @@ import org.apache.distributedlog.exceptions.LogNotFoundException;
 import org.apache.distributedlog.exceptions.OwnershipAcquireFailedException;
 import org.apache.distributedlog.logsegment.LogSegmentFilter;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test {@link BKLogReadHandler}.
@@ -47,8 +46,6 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestBKLogReadHandler extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     private void prepareLogSegmentsNonPartitioned(String name,
                                                   int numSegments, int numEntriesPerSegment) throws Exception {
@@ -66,9 +63,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         dlm.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetFirstDLSNWithOpenLedger() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
 
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.loadConf(conf);
@@ -98,9 +96,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         Utils.close(out);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetFirstDLSNNoLogSegments() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         BKDistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler = dlm.createReadHandler();
         CompletableFuture<LogRecordWithDLSN> futureRecord = readHandler.asyncGetFirstLogRecord();
@@ -111,9 +110,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetFirstDLSNWithLogSegments() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         BKDistributedLogManager dlm = createNewDLM(conf, dlName);
         DLMTestUtil.generateCompletedLogSegments(dlm, conf, 3, 3);
         BKLogReadHandler readHandler = dlm.createReadHandler();
@@ -126,9 +126,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetFirstDLSNAfterCleanTruncation() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         prepareLogSegmentsNonPartitioned(dlName, 3, 10);
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler =
@@ -142,9 +143,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(new DLSN(2, 0, 0), record.getDlsn());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetFirstDLSNAfterPartialTruncation() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         prepareLogSegmentsNonPartitioned(dlName, 3, 10);
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler =
@@ -160,9 +162,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(new DLSN(2, 0, 0), record.getDlsn());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountEmptyLedger() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler = ((BKDistributedLogManager) dlm).createReadHandler();
         CompletableFuture<Long> count = null;
@@ -174,9 +177,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountTotalCount() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         prepareLogSegmentsNonPartitioned(dlName, 11, 3);
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler = ((BKDistributedLogManager) dlm).createReadHandler();
@@ -185,9 +189,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(33, Utils.ioResult(count).longValue());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountAtLedgerBoundary() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         prepareLogSegmentsNonPartitioned(dlName, 11, 3);
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler = ((BKDistributedLogManager) dlm).createReadHandler();
@@ -198,9 +203,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(27, Utils.ioResult(count).longValue());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountPastEnd() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         prepareLogSegmentsNonPartitioned(dlName, 11, 3);
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler = ((BKDistributedLogManager) dlm).createReadHandler();
@@ -209,9 +215,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(0, Utils.ioResult(count).longValue());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountLastRecord() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         prepareLogSegmentsNonPartitioned(dlName, 11, 3);
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler = ((BKDistributedLogManager) dlm).createReadHandler();
@@ -220,9 +227,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(1, Utils.ioResult(count).longValue());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountInteriorRecords() throws Exception {
-        String dlName = runtime.getMethodName();
+        String dlName = testName;
         prepareLogSegmentsNonPartitioned(dlName, 5, 10);
         DistributedLogManager dlm = createNewDLM(conf, dlName);
         BKLogReadHandler readHandler = ((BKDistributedLogManager) dlm).createReadHandler();
@@ -233,9 +241,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(35, Utils.ioResult(count).longValue());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountWithControlRecords() throws Exception {
-        DistributedLogManager dlm = createNewDLM(conf, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(conf, testName);
         long txid = 1;
         txid += DLMTestUtil.generateLogSegmentNonPartitioned(dlm, 5, 5, txid);
         txid += DLMTestUtil.generateLogSegmentNonPartitioned(dlm, 0, 10, txid);
@@ -245,9 +254,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(15, Utils.ioResult(count).longValue());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountWithAllControlRecords() throws Exception {
-        DistributedLogManager dlm = createNewDLM(conf, runtime.getMethodName());
+        DistributedLogManager dlm = createNewDLM(conf, testName);
         long txid = 1;
         txid += DLMTestUtil.generateLogSegmentNonPartitioned(dlm, 5, 0, txid);
         txid += DLMTestUtil.generateLogSegmentNonPartitioned(dlm, 10, 0, txid);
@@ -257,9 +267,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         assertEquals(0, Utils.ioResult(count).longValue());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountWithSingleInProgressLedger() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
 
         AsyncLogWriter out = bkdlm.startAsyncLogSegmentNonPartitioned();
@@ -287,9 +298,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         Utils.close(out);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogRecordCountWithCompletedAndInprogressLedgers() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
 
         long txid = 1;
@@ -317,9 +329,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         Utils.close(out);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockStreamWithMissingLog() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = (BKDistributedLogManager) createNewDLM(conf, streamName);
         BKLogReadHandler readHandler = bkdlm.createReadHandler();
         try {
@@ -337,9 +350,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockStreamDifferentSubscribers() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0, 5, 1);
         BKLogReadHandler readHandler = bkdlm.createReadHandler();
@@ -363,9 +377,10 @@ public class TestBKLogReadHandler extends TestDistributedLogBase {
         bkdlm20.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockStreamSameSubscriber() throws Exception {
-        String streamName = runtime.getMethodName();
+        String streamName = testName;
         BKDistributedLogManager bkdlm = createNewDLM(conf, streamName);
         DLMTestUtil.generateLogSegmentNonPartitioned(bkdlm, 0, 5, 1);
         BKLogReadHandler readHandler = bkdlm.createReadHandler();

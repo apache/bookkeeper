@@ -17,24 +17,20 @@
  */
 package org.apache.bookkeeper.common.util;
 
-import static org.hamcrest.CoreMatchers.equalTo;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.ExpectedException;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test Case for {@link VarInt}.
  */
 public class TestVarInt {
-    @Rule
-    public final ExpectedException thrown = ExpectedException.none();
 
     // Long values to check for boundary cases.
     private static final long[] LONG_VALUES = {
@@ -186,51 +182,47 @@ public class TestVarInt {
         assertEquals(LONG_VALUES.length, LONG_ENCODED.length);
         for (int i = 0; i < LONG_VALUES.length; ++i) {
             byte[] encoded = encodeLong(LONG_VALUES[i]);
-            assertThat(encoded, equalTo(LONG_ENCODED[i]));
+            assertArrayEquals(LONG_ENCODED[i], encoded);
             assertEquals(LONG_ENCODED[i].length, VarInt.getLength(LONG_VALUES[i]));
         }
 
         assertEquals(INT_VALUES.length, INT_ENCODED.length);
         for (int i = 0; i < INT_VALUES.length; ++i) {
             byte[] encoded = encodeInt(INT_VALUES[i]);
-            assertThat(encoded, equalTo(INT_ENCODED[i]));
+            assertArrayEquals(INT_ENCODED[i], encoded);
             assertEquals(INT_ENCODED[i].length, VarInt.getLength(INT_VALUES[i]));
         }
     }
 
     @Test
-    public void decodeThrowsExceptionForOverflow() throws IOException {
+    public void decodeThrowsExceptionForOverflow() {
         final byte[] tooLargeNumber =
             {(byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff,
                 (byte) 0xff, (byte) 0xff, (byte) 0xff, (byte) 0xff, 0x02};
 
-        thrown.expect(IOException.class);
-        decodeLong(tooLargeNumber);
+        assertThrows(IOException.class, () -> decodeLong(tooLargeNumber));
     }
 
     @Test
     public void decodeThrowsExceptionForIntOverflow() throws IOException {
         byte[] encoded = encodeLong(1L << 32);
 
-        thrown.expect(IOException.class);
-        decodeInt(encoded);
+        assertThrows(IOException.class, () -> decodeInt(encoded));
     }
 
     @Test
     public void decodeThrowsExceptionForIntUnderflow() throws IOException {
         byte[] encoded = encodeLong(-1);
 
-        thrown.expect(IOException.class);
-        decodeInt(encoded);
+        assertThrows(IOException.class, () -> decodeInt(encoded));
     }
 
     @Test
-    public void decodeThrowsExceptionForNonterminated() throws IOException {
+    public void decodeThrowsExceptionForNonterminated() {
         final byte[] nonTerminatedNumber =
             {(byte) 0xff, (byte) 0xff};
 
-        thrown.expect(IOException.class);
-        decodeLong(nonTerminatedNumber);
+        assertThrows(IOException.class, () -> decodeLong(nonTerminatedNumber));
     }
 
     @Test
@@ -258,11 +250,10 @@ public class TestVarInt {
     }
 
     @Test
-    public void endOfFileThrowsException() throws Exception {
+    public void endOfFileThrowsException() {
         ByteArrayInputStream inStream =
             new ByteArrayInputStream(new byte[0]);
-        thrown.expect(EOFException.class);
-        VarInt.decodeInt(inStream);
+        assertThrows(EOFException.class, () -> VarInt.decodeInt(inStream));
     }
 
     @Test
@@ -271,7 +262,6 @@ public class TestVarInt {
         byte[] s = new byte[1];
         s[0] = e[0];
         ByteArrayInputStream inStream = new ByteArrayInputStream(s);
-        thrown.expect(IOException.class);
-        VarInt.decodeInt(inStream);
+        assertThrows(IOException.class, () -> VarInt.decodeInt(inStream));
     }
 }

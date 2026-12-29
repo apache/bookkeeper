@@ -22,11 +22,12 @@ import static org.apache.distributedlog.metadata.LogMetadata.ALLOCATION_PATH;
 import static org.apache.distributedlog.metadata.LogMetadata.LOCK_PATH;
 import static org.apache.distributedlog.metadata.LogMetadata.LOGSEGMENTS_PATH;
 import static org.apache.distributedlog.metadata.LogMetadata.MAX_TXID_PATH;
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.net.URI;
 import org.apache.distributedlog.DLMTestUtil;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -36,7 +37,8 @@ import org.junit.Test;
  */
 public class TestLogMetadata {
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetPaths() throws Exception {
         String rootPath = "/test-get-paths";
         URI uri = DLMTestUtil.createDLMURI(2181, rootPath);
@@ -46,22 +48,18 @@ public class TestLogMetadata {
         String logSegmentName = "test-segment";
 
         LogMetadata logMetadata = new LogMetadata(uri, logName, logIdentifier);
-        assertEquals("wrong log name", logName, logMetadata.getLogName());
-        assertEquals("wrong root path", logRootPath, logMetadata.getLogRootPath());
-        assertEquals("wrong log segments path",
-                logRootPath + LOGSEGMENTS_PATH,
-                logMetadata.getLogSegmentsPath());
-        assertEquals("wrong log segment path",
-                logRootPath + LOGSEGMENTS_PATH + "/" + logSegmentName,
-                logMetadata.getLogSegmentPath(logSegmentName));
-        assertEquals("wrong lock path",
-                logRootPath + LOCK_PATH, logMetadata.getLockPath());
-        assertEquals("wrong max tx id path",
-                logRootPath + MAX_TXID_PATH, logMetadata.getMaxTxIdPath());
-        assertEquals("wrong allocation path",
-                logRootPath + ALLOCATION_PATH, logMetadata.getAllocationPath());
-        assertEquals("wrong qualified name",
-                logName + ":" + logIdentifier, logMetadata.getFullyQualifiedName());
+        assertEquals(logName, logMetadata.getLogName(), "wrong log name");
+        assertEquals(logRootPath, logMetadata.getLogRootPath(), "wrong root path");
+        assertEquals(logRootPath + LOGSEGMENTS_PATH,
+                logMetadata.getLogSegmentsPath(),
+                "wrong log segments path");
+        assertEquals(logRootPath + LOGSEGMENTS_PATH + "/" + logSegmentName,
+                logMetadata.getLogSegmentPath(logSegmentName),
+                "wrong log segment path");
+        assertEquals(logRootPath + LOCK_PATH, logMetadata.getLockPath(), "wrong lock path");
+        assertEquals(logRootPath + MAX_TXID_PATH, logMetadata.getMaxTxIdPath(), "wrong max tx id path");
+        assertEquals(logRootPath + ALLOCATION_PATH, logMetadata.getAllocationPath(), "wrong allocation path");
+        assertEquals(logName + ":" + logIdentifier, logMetadata.getFullyQualifiedName(), "wrong qualified name");
     }
 
 

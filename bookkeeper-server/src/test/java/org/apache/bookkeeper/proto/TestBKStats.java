@@ -20,10 +20,10 @@
  */
 package org.apache.bookkeeper.proto;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.bookkeeper.proto.BKStats.OpStats;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests that Statistics updation in Bookie Server.
@@ -39,7 +39,7 @@ public class TestBKStats {
             throws Exception {
         OpStats opStat = new OpStats();
         opStat.updateLatency(-10);
-        assertEquals("Should not update any latency metrics", 0,
-                opStat.numSuccessOps);
+        assertEquals(0, opStat.numSuccessOps,
+                "Should not update any latency metrics");
     }
 }

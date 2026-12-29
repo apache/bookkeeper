@@ -18,11 +18,11 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,6 +42,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -65,18 +67,17 @@ import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.stats.StatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests cache admission around terminal entry-log failures, including across directories. */
 public class DbLedgerStorageFatalAdmissionTest {
     private static final long MB = 1024 * 1024;
 
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path temporaryFolder;
 
     private final List<EntryLogger> entryLoggers = new ArrayList<>();
     private DbLedgerStorage storage;
@@ -86,10 +87,10 @@ public class DbLedgerStorageFatalAdmissionTest {
     private final EntryLogWriteException failure = new EntryLogWriteException("injected", new IOException("injected"));
     private boolean flushFailed;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
-        File firstDirectory = temporaryFolder.newFolder("first");
-        File secondDirectory = temporaryFolder.newFolder("second");
+        File firstDirectory = Files.createDirectory(temporaryFolder.resolve("first")).toFile();
+        File secondDirectory = Files.createDirectory(temporaryFolder.resolve("second")).toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(firstDirectory));
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(secondDirectory));
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -124,7 +125,7 @@ public class DbLedgerStorageFatalAdmissionTest {
         executor = Executors.newSingleThreadExecutor();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (executor != null) {
             executor.shutdownNow();
@@ -203,8 +204,8 @@ public class DbLedgerStorageFatalAdmissionTest {
                     && System.nanoTime() < deadline) {
                 Thread.yield();
             }
-            assertEquals("Writer did not wait for the cache rotation lock",
-                    Thread.State.WAITING, writerThread.get().getState());
+            assertEquals(Thread.State.WAITING, writerThread.get().getState(),
+                    "Writer did not wait for the cache rotation lock");
             failEntryLogFlush();
         } finally {
             rotationLock.unlockWrite(stamp);
@@ -272,7 +273,7 @@ public class DbLedgerStorageFatalAdmissionTest {
 
         assertShutdownReportsFlushFailure();
 
-        assertTrue("The accepted healthy entry must have a persisted index", healthyLocation.get() > 0);
+        assertTrue(healthyLocation.get() > 0, "The accepted healthy entry must have a persisted index");
         verify(entryLoggers.get(1)).addEntry(eq(1L), any(ByteBuf.class));
         // The failed directory must not attempt to rewrite its poisoned entry log.
         verify(entryLoggers.get(0)).addEntry(eq(0L), any(ByteBuf.class));
@@ -317,7 +318,7 @@ public class DbLedgerStorageFatalAdmissionTest {
         }).when(entryLoggers.get(1)).close();
         assertShutdownReportsFlushFailure();
 
-        assertTrue("A global rejection must not prevent the local shutdown drain", healthyLocation.get() > 0);
+        assertTrue(healthyLocation.get() > 0, "A global rejection must not prevent the local shutdown drain");
         verify(entryLoggers.get(1)).addEntry(eq(1L), any(ByteBuf.class));
     }
 

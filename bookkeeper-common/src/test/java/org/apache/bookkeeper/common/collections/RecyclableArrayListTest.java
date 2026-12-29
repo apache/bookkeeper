@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.common.collections;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.bookkeeper.common.collections.RecyclableArrayList.Recycler;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link RecyclableArrayList}.

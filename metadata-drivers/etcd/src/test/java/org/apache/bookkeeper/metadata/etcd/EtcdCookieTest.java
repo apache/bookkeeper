@@ -19,10 +19,10 @@
 package org.apache.bookkeeper.metadata.etcd;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.bookie.BookieException.CookieNotFoundException;
@@ -35,11 +35,10 @@ import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Version.Occurred;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Test Etcd based cookie management.
@@ -47,12 +46,9 @@ import org.junit.rules.TestName;
 @Slf4j
 public class EtcdCookieTest extends EtcdTestBase {
 
-    @Rule
-    public final TestName runtime = new TestName();
-
     private RegistrationManager regMgr;
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         log.info("setup");
@@ -65,7 +61,7 @@ public class EtcdCookieTest extends EtcdTestBase {
         log.info("done setup");
     }
 
-    @After
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         log.info("tear down");
@@ -79,8 +75,8 @@ public class EtcdCookieTest extends EtcdTestBase {
     }
 
     @Test
-    public void readWriteRemoveCookie() throws Exception {
-        BookieId bookieId = BookieId.parse(runtime.getMethodName() + ":3181");
+    public void readWriteRemoveCookie(TestInfo testInfo) throws Exception {
+        BookieId bookieId = BookieId.parse(testInfo.getTestMethod().orElseThrow().getName() + ":3181");
 
         log.info("read non-existing cookie");
         // read the cookie doesn't exist

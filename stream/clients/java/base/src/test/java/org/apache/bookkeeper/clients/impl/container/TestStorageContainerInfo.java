@@ -18,11 +18,11 @@
 
 package org.apache.bookkeeper.clients.impl.container;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.google.common.collect.Lists;
 import org.apache.bookkeeper.stream.proto.common.Endpoint;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link StorageContainerInfo}.
@@ -41,10 +41,10 @@ public class TestStorageContainerInfo {
             revision,
             endpoint,
             Lists.newArrayList(endpoint));
-        assertEquals("Group ID mismatch", groupId, sc.getGroupId());
-        assertEquals("Revision mismatch", revision, sc.getRevision());
-        assertEquals("Write Endpoint mismatch", endpoint, sc.getWriteEndpoint());
-        assertEquals("Read Endpoint mismatch", Lists.newArrayList(endpoint), sc.getReadEndpoints());
+        assertEquals(groupId, sc.getGroupId(), "Group ID mismatch");
+        assertEquals(revision, sc.getRevision(), "Revision mismatch");
+        assertEquals(endpoint, sc.getWriteEndpoint(), "Write Endpoint mismatch");
+        assertEquals(Lists.newArrayList(endpoint), sc.getReadEndpoints(), "Read Endpoint mismatch");
     }
 
 }

@@ -19,14 +19,18 @@
 package org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.dlog;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.google.common.collect.Lists;
 import com.google.common.io.ByteStreams;
+import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
@@ -35,17 +39,19 @@ import java.util.Collections;
 import java.util.List;
 import org.apache.bookkeeper.statelib.impl.rocksdb.checkpoint.fs.FSCheckpointManager;
 import org.apache.distributedlog.DLMTestUtil;
+import org.apache.distributedlog.DLSN;
 import org.apache.distributedlog.DistributedLogConfiguration;
 import org.apache.distributedlog.TestDistributedLogBase;
+import org.apache.distributedlog.api.DistributedLogManager;
+import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.api.namespace.Namespace;
 import org.apache.distributedlog.api.namespace.NamespaceBuilder;
-import org.junit.After;
-import org.junit.AfterClass;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.apache.distributedlog.exceptions.LogEmptyException;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link FSCheckpointManager}.
@@ -54,26 +60,24 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
 
     private static final byte[] TEST_BYTES = "dlog-checkpoint-manager".getBytes(UTF_8);
 
-    @Rule
-    public final TestName runtime = new TestName();
 
     private URI uri;
     private Namespace namespace;
     private DLCheckpointStore store;
 
-    @BeforeClass
+    @BeforeAll
     public static void setupDL() throws Exception {
         setupCluster();
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardownDL() throws Exception {
         teardownCluster();
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
-        this.uri = DLMTestUtil.createDLMURI(zkPort, "/" + runtime.getMethodName());
+        this.uri = DLMTestUtil.createDLMURI(zkPort, "/" + testName);
         ensureURICreated(this.uri);
         this.namespace = NamespaceBuilder.newBuilder()
             .conf(new DistributedLogConfiguration())
@@ -82,7 +86,7 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         this.store = new DLCheckpointStore(namespace);
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != store) {
             store.close();
@@ -92,13 +96,13 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
     @Test
     public void testListFilesEmpty() throws Exception {
         // create a dummy log stream to ensure "dir" exists
-        namespace.createLog(runtime.getMethodName());
-        assertTrue(store.listFiles(runtime.getMethodName()).isEmpty());
+        namespace.createLog(testName);
+        assertTrue(store.listFiles(testName).isEmpty());
     }
 
     @Test
     public void testListFilesNotFound() throws Exception {
-        assertTrue(store.listFiles(runtime.getMethodName()).isEmpty());
+        assertTrue(store.listFiles(testName).isEmpty());
     }
 
     @Test
@@ -106,13 +110,13 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         int numFiles = 3;
         List<String> expectedFiles = Lists.newArrayListWithExpectedSize(3);
 
-        namespace.createLog(runtime.getMethodName());
+        namespace.createLog(testName);
         for (int i = 0; i < numFiles; ++i) {
-            String filename = runtime.getMethodName() + "-" + i;
+            String filename = testName + "-" + i;
             expectedFiles.add(filename);
-            namespace.createLog(runtime.getMethodName() + "/" + filename);
+            namespace.createLog(testName + "/" + filename);
         }
-        List<String> files = store.listFiles(runtime.getMethodName());
+        List<String> files = store.listFiles(testName);
         Collections.sort(files);
 
         assertEquals(expectedFiles, files);
@@ -120,9 +124,9 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
 
     @Test
     public void testFileExists() throws Exception {
-        namespace.createLog(runtime.getMethodName() + "/test");
-        assertTrue(store.fileExists(runtime.getMethodName() + "/test"));
-        assertFalse(store.fileExists(runtime.getMethodName() + "/test2"));
+        namespace.createLog(testName + "/test");
+        assertTrue(store.fileExists(testName + "/test"));
+        assertFalse(store.fileExists(testName + "/test2"));
     }
 
     @Test
@@ -130,8 +134,8 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         namespace.createLog("src");
         namespace.createLog("dest");
 
-        String srcFilePath = "src/" + runtime.getMethodName();
-        String destFilePath = "dest/" + runtime.getMethodName();
+        String srcFilePath = "src/" + testName;
+        String destFilePath = "dest/" + testName;
         OutputStream os = store.openOutputStream(srcFilePath);
         os.write(TEST_BYTES);
         os.flush();
@@ -156,8 +160,8 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         namespace.createLog("src");
         assertFalse(store.fileExists("dest"));
 
-        String srcFilePath = "src/" + runtime.getMethodName();
-        String destFilePath = "dest/" + runtime.getMethodName();
+        String srcFilePath = "src/" + testName;
+        String destFilePath = "dest/" + testName;
 
         assertFalse(store.fileExists(srcFilePath));
 
@@ -186,8 +190,8 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         namespace.createLog("src");
         assertFalse(store.fileExists("dest"));
 
-        String srcFilePath = "src/" + runtime.getMethodName();
-        String destFilePath = "dest/" + runtime.getMethodName();
+        String srcFilePath = "src/" + testName;
+        String destFilePath = "dest/" + testName;
         namespace.createLog(destFilePath);
         assertTrue(store.fileExists(destFilePath));
 
@@ -216,20 +220,20 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         int numFiles = 3;
         List<String> expectedFiles = Lists.newArrayListWithExpectedSize(3);
 
-        namespace.createLog(runtime.getMethodName());
+        namespace.createLog(testName);
         for (int i = 0; i < numFiles; ++i) {
-            String filename = runtime.getMethodName() + "-" + i;
+            String filename = testName + "-" + i;
             expectedFiles.add(filename);
-            namespace.createLog(runtime.getMethodName() + "/" + filename);
+            namespace.createLog(testName + "/" + filename);
         }
-        List<String> files = store.listFiles(runtime.getMethodName());
+        List<String> files = store.listFiles(testName);
         Collections.sort(files);
 
         assertEquals(expectedFiles, files);
 
-        store.delete(runtime.getMethodName());
+        store.delete(testName);
 
-        assertFalse(store.fileExists(runtime.getMethodName()));
+        assertFalse(store.fileExists(testName));
     }
 
     @Test
@@ -237,20 +241,38 @@ public class DLCheckpointStoreTest extends TestDistributedLogBase {
         int numFiles = 3;
         List<String> expectedFiles = Lists.newArrayListWithExpectedSize(3);
 
-        namespace.createLog(runtime.getMethodName());
+        namespace.createLog(testName);
         for (int i = 0; i < numFiles; ++i) {
-            String filename = runtime.getMethodName() + "-" + i;
+            String filename = testName + "-" + i;
             expectedFiles.add(filename);
-            namespace.createLog(runtime.getMethodName() + "/" + filename);
+            namespace.createLog(testName + "/" + filename);
         }
-        List<String> files = store.listFiles(runtime.getMethodName());
+        List<String> files = store.listFiles(testName);
         Collections.sort(files);
 
         assertEquals(expectedFiles, files);
 
-        store.delete(runtime.getMethodName());
+        store.delete(testName);
 
-        assertFalse(store.fileExists(runtime.getMethodName()));
+        assertFalse(store.fileExists(testName));
     }
 
+    @Test
+    public void testOpenInputStreamEmptyLog() throws Exception {
+        Namespace emptyNamespace = mock(Namespace.class);
+        DistributedLogManager dlm = mock(DistributedLogManager.class);
+        LogReader reader = mock(LogReader.class);
+        when(emptyNamespace.openLog("empty-log")).thenReturn(dlm);
+        when(dlm.openLogReader(DLSN.InitialDLSN)).thenReturn(reader);
+        when(dlm.getLastTxId()).thenThrow(new LogEmptyException("Log empty-log has no records"));
+
+        try {
+            new DLCheckpointStore(emptyNamespace).openInputStream("empty-log");
+            fail("Should fail to open an empty log");
+        } catch (FileNotFoundException e) {
+            assertTrue(e.getCause() instanceof LogEmptyException);
+        }
+        verify(reader).close();
+        verify(dlm).close();
+    }
 }

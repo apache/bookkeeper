@@ -20,11 +20,11 @@
  */
 package org.apache.bookkeeper.common.collections;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import java.util.ArrayList;
@@ -32,7 +32,8 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test the growable batched array blocking queue.
@@ -290,7 +291,8 @@ public class GrowableBatchedArrayBlockingQueueTest {
         assertEquals(3, queue.poll(1, TimeUnit.HOURS).intValue());
     }
 
-    @Test(timeout = 10_000)
+    @Test
+    @Timeout(10)
     public void zeroInitialCapacityIsNormalized() throws Exception {
         GrowableBatchedArrayBlockingQueue<Integer> queue = new GrowableBatchedArrayBlockingQueue<>(0);
 
@@ -355,7 +357,8 @@ public class GrowableBatchedArrayBlockingQueueTest {
         }
     }
 
-    @Test(timeout = 10_000)
+    @Test
+    @Timeout(10)
     public void takeAllWithEmptyArrayDoesNotBlock() throws Exception {
         GrowableBatchedArrayBlockingQueue<Integer> queue = new GrowableBatchedArrayBlockingQueue<>();
 

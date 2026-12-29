@@ -24,11 +24,11 @@ import static org.apache.bookkeeper.client.BookKeeperClientStats.ADD_OP;
 import static org.apache.bookkeeper.client.BookKeeperClientStats.ADD_OP_UR;
 import static org.apache.bookkeeper.client.BookKeeperClientStats.CLIENT_SCOPE;
 import static org.apache.bookkeeper.client.BookKeeperClientStats.READ_OP_DM;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import io.netty.buffer.AbstractByteBufAllocator;
@@ -79,35 +79,36 @@ import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.BookKeeperConstants;
 import org.apache.commons.lang3.tuple.Pair;
 import org.awaitility.Awaitility;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Testing ledger write entry cases.
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@MethodSource("data")
 public class BookieWriteLedgerTest extends
     BookKeeperClusterTestCase implements AddCallback {
 
     private static final Logger LOG = LoggerFactory
             .getLogger(BookieWriteLedgerTest.class);
 
-    @Parameterized.Parameters
     public static Collection<Object[]> data() {
         return Arrays.asList(new Object[][] {
             { true, true }, { true, false }, { false, true }, { false, false }
         });
     }
 
-    @Parameterized.Parameter(0)
+    @Parameter(0)
     public boolean useV2;
 
-    @Parameterized.Parameter(1)
+    @Parameter(1)
     public boolean writeJournal;
 
     byte[] ledgerPassword = "aaa".getBytes();
@@ -133,7 +134,7 @@ public class BookieWriteLedgerTest extends
     }
 
     @Override
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         baseConf.setJournalWriteData(writeJournal);
         baseClientConf.setUseV2WireProtocol(useV2);
@@ -220,10 +221,10 @@ public class BookieWriteLedgerTest extends
             lh.addEntry(entry.array());
         }
         assertTrue(
-                "Stats should have captured a new writes",
                 bkc.getTestStatsProvider().getOpStatsLogger(
                         CLIENT_SCOPE + "." + ADD_OP)
-                        .getSuccessCount() > 0);
+                        .getSuccessCount() > 0,
+                "Stats should have captured a new writes");
 
         CountDownLatch sleepLatch1 = new CountDownLatch(1);
         CountDownLatch sleepLatch2 = new CountDownLatch(1);
@@ -265,10 +266,10 @@ public class BookieWriteLedgerTest extends
         }
 
         assertTrue(
-                "Stats should have captured a new UnderReplication during write",
                 bkc.getTestStatsProvider().getCounter(
                         CLIENT_SCOPE + "." + ADD_OP_UR)
-                        .get() > 0);
+                        .get() > 0,
+                "Stats should have captured a new UnderReplication during write");
 
         sleepLatch1.countDown();
         sleepLatch2.countDown();
@@ -294,10 +295,10 @@ public class BookieWriteLedgerTest extends
 
         readEntries(lh, entries1);
         assertTrue(
-                "Stats should have captured DigestMismatch on Read",
                 bkc.getTestStatsProvider().getCounter(
                         CLIENT_SCOPE + "." + READ_OP_DM)
-                        .get() > 0);
+                        .get() > 0,
+                "Stats should have captured DigestMismatch on Read");
         lh.close();
     }
     /**
@@ -342,10 +343,10 @@ public class BookieWriteLedgerTest extends
         // Sleep to receive delayed error on the write directed to the sleeping bookie
         Thread.sleep(baseClientConf.getAddEntryTimeout() * 1000 * 2);
         assertTrue(
-                "Stats should have captured a new UnderReplication during write",
                 bkc.getTestStatsProvider().getCounter(
                         CLIENT_SCOPE + "." + ADD_OP_UR)
-                        .get() > 0);
+                        .get() > 0,
+                "Stats should have captured a new UnderReplication during write");
 
         i = numEntriesToWrite;
         numEntriesToWrite = numEntriesToWrite + 10;
@@ -365,8 +366,8 @@ public class BookieWriteLedgerTest extends
         BookieId bookie2 = lh.getCurrentEnsemble().get(0);
 
         assertFalse(
-                "Delayed write error must have forced ensemble change",
-                        bookie1.equals(bookie2));
+                bookie1.equals(bookie2),
+                "Delayed write error must have forced ensemble change");
         lh.close();
     }
     /**
@@ -618,8 +619,8 @@ public class BookieWriteLedgerTest extends
             // and the customMetadata written and read should match
             lh = bkc.openLedger(ledgerId, digestType, ledgerPassword);
             Map<String, byte[]> outputCustomMetadataMap = lh.getCustomMetadata();
-            assertTrue("Can't retrieve proper Custom Data",
-                       areByteArrayValMapsEqual(inputCustomMetadataMap, outputCustomMetadataMap));
+            assertTrue(areByteArrayValMapsEqual(inputCustomMetadataMap, outputCustomMetadataMap),
+                       "Can't retrieve proper Custom Data");
             lh.close();
             bkc.deleteLedger(ledgerId);
         }
@@ -697,7 +698,7 @@ public class BookieWriteLedgerTest extends
             }
         }, latch);
         latch.await();
-        assertTrue("Returned code is expected to be OK", returnedRC[0] == BKException.Code.OK);
+        assertTrue(returnedRC[0] == BKException.Code.OK, "Returned code is expected to be OK");
 
         // here addEntry is called with incorrect offset and length
         entry = ByteBuffer.allocate(4);
@@ -800,10 +801,10 @@ public class BookieWriteLedgerTest extends
                         bkc.deleteLedger(handle.getId());
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
-                        Assert.fail("Test interrupted");
+                        Assertions.fail("Test interrupted");
                     } catch (Exception ex) {
                         LOG.info("Readback failed with exception", ex);
-                        Assert.fail("Readback failed " + ex.getMessage());
+                        Assertions.fail("Readback failed " + ex.getMessage());
                     }
                 });
     }
@@ -823,8 +824,8 @@ public class BookieWriteLedgerTest extends
     @Test
     public void testLedgerCreateAdvWithLedgerIdInLoop2() throws Exception {
 
-        assertTrue("Here we are expecting Bookies are configured to use SortedLedgerStorage",
-                baseConf.getSortedLedgerStorageEnabled());
+        assertTrue(baseConf.getSortedLedgerStorageEnabled(),
+                "Here we are expecting Bookies are configured to use SortedLedgerStorage");
 
         long ledgerId;
         int ledgerCount = 10;
@@ -1395,7 +1396,7 @@ public class BookieWriteLedgerTest extends
         for (AbstractByteBufAllocator alloc: allocs) {
             final ByteBuf data = alloc.buffer(10);
             data.writeBytes(("fragment0" + entryId).getBytes());
-            assertEquals("ref count on ByteBuf should be 1", 1, data.refCnt());
+            assertEquals(1, data.refCnt(), "ref count on ByteBuf should be 1");
 
             CompletableFuture<Integer> cf = new CompletableFuture<>();
             lh.asyncAddEntry(entryId, data, (rc, handle, eId, qwcLatency, ctx) -> {
@@ -1404,7 +1405,7 @@ public class BookieWriteLedgerTest extends
             }, cf);
 
             int rc = cf.get();
-            assertEquals("rc code is OK", BKException.Code.OK, rc);
+            assertEquals(BKException.Code.OK, rc, "rc code is OK");
 
             for (int i = 0; i < 10; i++) {
                 if (data.refCnt() == 0) {
@@ -1412,11 +1413,12 @@ public class BookieWriteLedgerTest extends
                 }
                 TimeUnit.MILLISECONDS.sleep(250); // recycler runs asynchronously
             }
-            assertEquals("writing entry with id " + entryId + ", ref count on ByteBuf should be 0 ",
-                    0, data.refCnt());
+            assertEquals(0,
+                    data.refCnt(),
+                    "writing entry with id " + entryId + ", ref count on ByteBuf should be 0 ");
 
             org.apache.bookkeeper.client.api.LedgerEntry e = lh.read(entryId, entryId).getEntry(entryId);
-            assertEquals("entry data is correct", "fragment0" + entryId, new String(e.getEntryBytes()));
+            assertEquals("fragment0" + entryId, new String(e.getEntryBytes()), "entry data is correct");
             entryId++;
         }
 
@@ -1438,7 +1440,7 @@ public class BookieWriteLedgerTest extends
         for (AbstractByteBufAllocator alloc: allocs) {
             final ByteBuf data = alloc.buffer(10);
             data.writeBytes(("fragment0" + entryId).getBytes());
-            assertEquals("ref count on ByteBuf should be 1", 1, data.refCnt());
+            assertEquals(1, data.refCnt(), "ref count on ByteBuf should be 1");
 
             CompletableFuture<Integer> cf = new CompletableFuture<>();
             lh.asyncAddEntry(data, (rc, handle, eId, ctx) -> {
@@ -1447,7 +1449,7 @@ public class BookieWriteLedgerTest extends
             }, cf);
 
             int rc = cf.get();
-            assertEquals("rc code is OK", BKException.Code.OK, rc);
+            assertEquals(BKException.Code.OK, rc, "rc code is OK");
 
             for (int i = 0; i < 10; i++) {
                 if (data.refCnt() == 0) {
@@ -1455,11 +1457,12 @@ public class BookieWriteLedgerTest extends
                 }
                 TimeUnit.MILLISECONDS.sleep(250); // recycler runs asynchronously
             }
-            assertEquals("writing entry with id " + entryId + ", ref count on ByteBuf should be 0 ",
-                    0, data.refCnt());
+            assertEquals(0,
+                    data.refCnt(),
+                    "writing entry with id " + entryId + ", ref count on ByteBuf should be 0 ");
 
             org.apache.bookkeeper.client.api.LedgerEntry e = lh.read(entryId, entryId).getEntry(entryId);
-            assertEquals("entry data is correct", "fragment0" + entryId, new String(e.getEntryBytes()));
+            assertEquals("fragment0" + entryId, new String(e.getEntryBytes()), "entry data is correct");
             entryId++;
         }
 
@@ -1551,21 +1554,23 @@ public class BookieWriteLedgerTest extends
                 LOG.debug("Original entry: " + origEntry);
                 LOG.debug("Retrieved entry: " + retrEntry);
             }
-            assertTrue("Checking entry " + index + " for equality", origEntry
-                    .equals(retrEntry));
+            assertTrue(origEntry
+                    .equals(retrEntry),
+                    "Checking entry " + index + " for equality");
         }
     }
 
     private void readEntries(ReadHandle reader, List<ByteBuf> entries) throws Exception {
-        assertEquals("Not enough entries in ledger " + reader.getId(),
-                     reader.getLastAddConfirmed(), entries.size() - 1);
+        assertEquals(reader.getLastAddConfirmed(),
+                     entries.size() - 1,
+                     "Not enough entries in ledger " + reader.getId());
         try (LedgerEntries readEntries = reader.read(0, reader.getLastAddConfirmed())) {
             int i = 0;
             for (org.apache.bookkeeper.client.api.LedgerEntry e : readEntries) {
                 int entryId = i++;
                 ByteBuf origEntry = entries.get(entryId);
                 ByteBuf readEntry = e.getEntryBuffer();
-                assertEquals("Unexpected contents in " + reader.getId() + ":" + entryId, origEntry, readEntry);
+                assertEquals(origEntry, readEntry, "Unexpected contents in " + reader.getId() + ":" + entryId);
             }
         }
     }
@@ -1582,12 +1587,14 @@ public class BookieWriteLedgerTest extends
                 LOG.debug("Length of receivedData: {}", receivedData.length);
             }
             assertEquals(
+                    originalData.length,
+                    receivedData.length,
                     String.format("LedgerID: %d EntryID: %d OriginalDataLength: %d ReceivedDataLength: %d", lh.getId(),
-                            (index - 1), originalData.length, receivedData.length),
-                    originalData.length, receivedData.length);
-            Assert.assertArrayEquals(
-                    String.format("Checking LedgerID: %d EntryID: %d  for equality", lh.getId(), (index - 1)),
-                    originalData, receivedData);
+                            (index - 1), originalData.length, receivedData.length));
+            Assertions.assertArrayEquals(
+                    originalData,
+                    receivedData,
+                    String.format("Checking LedgerID: %d EntryID: %d  for equality", lh.getId(), (index - 1)));
         }
     }
 

@@ -40,8 +40,8 @@ import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.test.TmpDirs;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.commons.io.FileUtils;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test for class {@link DbLedgerStorage#readLedgerIndexEntries}.
@@ -130,12 +130,12 @@ public class DbReadLedgerIndexEntriesTest {
                     entrys.add(eId);
                 });
                 for (long entryId = TEST_ENTRY_MIN_ID; entryId <= TEST_ENTRY_MAX_ID; entryId++) {
-                    Assert.assertTrue(entrys.contains(entryId));
+                    Assertions.assertTrue(entrys.contains(entryId));
                 }
             }
         } catch (Exception e) {
             System.err.printf("ERROR: initializing dbLedgerStorage %s", e.getMessage());
-            Assert.fail("fail to read this ledger(" + ledgerId + ") index entries");
+            Assertions.fail("fail to read this ledger(" + ledgerId + ") index entries");
         }
 
         List<String> toDeleted = Lists.newArrayList(conf.getLedgerDirNames());

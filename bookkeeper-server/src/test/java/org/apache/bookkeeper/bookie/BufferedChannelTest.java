@@ -21,7 +21,7 @@
 
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
@@ -46,8 +46,8 @@ import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
 import java.nio.file.Files;
 import java.util.Random;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for BufferedChannel.
@@ -100,35 +100,35 @@ public class BufferedChannelTest {
 
         try {
             logChannel.write(Unpooled.wrappedBuffer(new byte[16]));
-            Assert.fail("Expected the internal flush to fail");
+            Assertions.fail("Expected the internal flush to fail");
         } catch (IOException expected) {
             // Expected.
         }
 
-        Assert.assertEquals(0, logChannel.position());
-        Assert.assertEquals(8, fileChannel.position());
+        Assertions.assertEquals(0, logChannel.position());
+        Assertions.assertEquals(8, fileChannel.position());
 
         try {
             logChannel.write(Unpooled.wrappedBuffer(new byte[1]));
-            Assert.fail("Expected writes after a partial flush failure to fail");
+            Assertions.fail("Expected writes after a partial flush failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
         try {
             logChannel.flush();
-            Assert.fail("Expected flush after a partial flush failure to fail");
+            Assertions.fail("Expected flush after a partial flush failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
         try {
             logChannel.forceWrite(false);
-            Assert.fail("Expected forceWrite after a partial flush failure to fail");
+            Assertions.fail("Expected forceWrite after a partial flush failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
 
-        Assert.assertEquals(0, logChannel.position());
-        Assert.assertEquals(8, fileChannel.position());
+        Assertions.assertEquals(0, logChannel.position());
+        Assertions.assertEquals(8, fileChannel.position());
 
         logChannel.close();
     }
@@ -148,7 +148,7 @@ public class BufferedChannelTest {
             logChannel.write(Unpooled.wrappedBuffer(new byte[12]));
             assertThrows(IOException.class, () -> logChannel.flush());
             IOException second = assertThrows(IOException.class, () -> logChannel.flush());
-            Assert.assertTrue(second.getMessage().contains("failed state"));
+            Assertions.assertTrue(second.getMessage().contains("failed state"));
         } finally {
             logChannel.close();
         }
@@ -170,17 +170,17 @@ public class BufferedChannelTest {
         ByteBuf second = Unpooled.buffer(1).writeByte(34);
         try (BufferedChannel channel = new BufferedChannel(UnpooledByteBufAllocator.DEFAULT, fileChannel, 16)) {
             channel.write(first);
-            Assert.assertSame(failure, assertThrows(IOException.class, channel::flush));
-            Assert.assertEquals(0L, channel.getFileChannelPosition());
-            Assert.assertEquals(1L, channel.position());
-            Assert.assertEquals(1, channel.getNumOfBytesInWriteBuffer());
+            Assertions.assertSame(failure, assertThrows(IOException.class, channel::flush));
+            Assertions.assertEquals(0L, channel.getFileChannelPosition());
+            Assertions.assertEquals(1L, channel.position());
+            Assertions.assertEquals(1, channel.getNumOfBytesInWriteBuffer());
 
-            Assert.assertSame(failure, assertThrows(IOException.class, () -> channel.write(second)).getCause());
-            Assert.assertSame(failure,
+            Assertions.assertSame(failure, assertThrows(IOException.class, () -> channel.write(second)).getCause());
+            Assertions.assertSame(failure,
                     assertThrows(IOException.class, () -> channel.write(first, second)).getCause());
-            Assert.assertSame(failure, assertThrows(IOException.class, channel::flush).getCause());
-            Assert.assertSame(failure, assertThrows(IOException.class, () -> channel.forceWrite(false)).getCause());
-            Assert.assertSame(failure,
+            Assertions.assertSame(failure, assertThrows(IOException.class, channel::flush).getCause());
+            Assertions.assertSame(failure, assertThrows(IOException.class, () -> channel.forceWrite(false)).getCause());
+            Assertions.assertSame(failure,
                     assertThrows(IOException.class, () -> channel.flushAndForceWrite(false)).getCause());
             verify(fileChannel, times(1)).write(any(ByteBuffer.class));
             verify(fileChannel, never()).force(anyBoolean());
@@ -206,7 +206,7 @@ public class BufferedChannelTest {
             logChannel.write(Unpooled.wrappedBuffer(new byte[12]));
             assertThrows(IOException.class, () -> logChannel.flushAndForceWrite(false));
             IOException second = assertThrows(IOException.class, () -> logChannel.flushAndForceWrite(false));
-            Assert.assertTrue(second.getMessage().contains("failed state"));
+            Assertions.assertTrue(second.getMessage().contains("failed state"));
         } finally {
             logChannel.close();
         }
@@ -242,29 +242,29 @@ public class BufferedChannelTest {
 
         try {
             logChannel.write(Unpooled.wrappedBuffer(new byte[8]), Unpooled.wrappedBuffer(new byte[8]));
-            Assert.fail("Expected the internal flush to fail");
+            Assertions.fail("Expected the internal flush to fail");
         } catch (IOException expected) {
             // Expected.
         }
 
-        Assert.assertEquals(0, logChannel.position());
-        Assert.assertEquals(8, fileChannel.position());
+        Assertions.assertEquals(0, logChannel.position());
+        Assertions.assertEquals(8, fileChannel.position());
 
         try {
             logChannel.write(Unpooled.wrappedBuffer(new byte[1]), Unpooled.wrappedBuffer(new byte[1]));
-            Assert.fail("Expected writes after a partial flush failure to fail");
+            Assertions.fail("Expected writes after a partial flush failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
         try {
             logChannel.flush();
-            Assert.fail("Expected flush after a partial flush failure to fail");
+            Assertions.fail("Expected flush after a partial flush failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
 
-        Assert.assertEquals(0, logChannel.position());
-        Assert.assertEquals(8, fileChannel.position());
+        Assertions.assertEquals(0, logChannel.position());
+        Assertions.assertEquals(8, fileChannel.position());
 
         logChannel.close();
     }
@@ -282,7 +282,7 @@ public class BufferedChannelTest {
 
         try {
             logChannel.write(Unpooled.wrappedBuffer(new byte[16]));
-            Assert.fail("Expected the internal flush to fail");
+            Assertions.fail("Expected the internal flush to fail");
         } catch (IOException expected) {
             // Expected.
         }
@@ -290,17 +290,17 @@ public class BufferedChannelTest {
         logChannel.registerWrittenEntry(1234L, 99L);
         try {
             logChannel.appendLedgersMap();
-            Assert.fail("Expected appendLedgersMap after a partial flush failure to fail");
+            Assertions.fail("Expected appendLedgersMap after a partial flush failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
 
         ByteBuffer mapInfo = ByteBuffer.allocate(Long.BYTES + Integer.BYTES);
-        Assert.assertEquals(mapInfo.capacity(),
+        Assertions.assertEquals(mapInfo.capacity(),
                 fileChannel.read(mapInfo, DefaultEntryLogger.LEDGERS_MAP_OFFSET_POSITION));
         mapInfo.flip();
-        Assert.assertEquals(0L, mapInfo.getLong());
-        Assert.assertEquals(0, mapInfo.getInt());
+        Assertions.assertEquals(0L, mapInfo.getLong());
+        Assertions.assertEquals(0, mapInfo.getInt());
 
         logChannel.close();
     }
@@ -320,18 +320,18 @@ public class BufferedChannelTest {
 
         try {
             logChannel.forceWrite(false);
-            Assert.fail("Expected forceWrite failure");
+            Assertions.fail("Expected forceWrite failure");
         } catch (IOException expected) {
             // Expected.
         }
         try {
             logChannel.write(Unpooled.wrappedBuffer(new byte[] { 2 }));
-            Assert.fail("Expected writes after forceWrite failure to fail");
+            Assertions.fail("Expected writes after forceWrite failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
 
-        Assert.assertEquals(1, logChannel.position());
+        Assertions.assertEquals(1, logChannel.position());
 
         logChannel.close();
     }
@@ -356,12 +356,12 @@ public class BufferedChannelTest {
         logChannel.appendLedgersMap();
 
         ByteBuffer mapInfo = ByteBuffer.allocate(Long.BYTES + Integer.BYTES);
-        Assert.assertEquals(mapInfo.capacity(),
+        Assertions.assertEquals(mapInfo.capacity(),
                 fileChannel.read(mapInfo, DefaultEntryLogger.LEDGERS_MAP_OFFSET_POSITION));
         mapInfo.flip();
-        Assert.assertEquals(actualMapOffset, mapInfo.getLong());
-        Assert.assertEquals(1, mapInfo.getInt());
-        Assert.assertTrue(fileChannel.shortPositionedWriteDone);
+        Assertions.assertEquals(actualMapOffset, mapInfo.getLong());
+        Assertions.assertEquals(1, mapInfo.getInt());
+        Assertions.assertTrue(fileChannel.shortPositionedWriteDone);
 
         logChannel.close();
     }
@@ -385,25 +385,25 @@ public class BufferedChannelTest {
 
         try {
             logChannel.appendLedgersMap();
-            Assert.fail("Expected header write failure");
+            Assertions.fail("Expected header write failure");
         } catch (IOException expected) {
             // Expected.
         }
         try {
             logChannel.write(Unpooled.wrappedBuffer(new byte[] { 2 }));
-            Assert.fail("Expected writes after header write failure to fail");
+            Assertions.fail("Expected writes after header write failure to fail");
         } catch (IOException expected) {
             // Expected.
         }
 
         ByteBuffer mapInfo = ByteBuffer.allocate(Long.BYTES + Integer.BYTES);
-        Assert.assertEquals(mapInfo.capacity(),
+        Assertions.assertEquals(mapInfo.capacity(),
                 fileChannel.read(mapInfo, DefaultEntryLogger.LEDGERS_MAP_OFFSET_POSITION));
         mapInfo.flip();
-        Assert.assertEquals(0L, mapInfo.getLong());
-        Assert.assertEquals(0, mapInfo.getInt());
+        Assertions.assertEquals(0L, mapInfo.getLong());
+        Assertions.assertEquals(0, mapInfo.getInt());
 
-        Assert.assertEquals(mapOffset + DefaultEntryLogger.LEDGERS_MAP_HEADER_SIZE
+        Assertions.assertEquals(mapOffset + DefaultEntryLogger.LEDGERS_MAP_HEADER_SIZE
                 + DefaultEntryLogger.LEDGERS_MAP_ENTRY_SIZE, logChannel.position());
 
         logChannel.close();
@@ -459,7 +459,8 @@ public class BufferedChannelTest {
         }
 
         if (unpersistedBytesBound > 0) {
-            Assert.assertEquals("Unpersisted bytes", expectedNumOfUnpersistedBytes, logChannel.getUnpersistedBytes());
+            Assertions.assertEquals(expectedNumOfUnpersistedBytes, logChannel.getUnpersistedBytes(),
+                    "Unpersisted bytes");
         }
         logChannel.close();
         fileChannel.close();
@@ -492,12 +493,12 @@ public class BufferedChannelTest {
             logChannel.write(lenBuf, payload);
         }
 
-        Assert.assertEquals(expected.readableBytes(), logChannel.position());
+        Assertions.assertEquals(expected.readableBytes(), logChannel.position());
 
         logChannel.flush();
 
         byte[] fileBytes = Files.readAllBytes(newLogFile.toPath());
-        Assert.assertArrayEquals(ByteBufUtil.getBytes(expected), fileBytes);
+        Assertions.assertArrayEquals(ByteBufUtil.getBytes(expected), fileBytes);
 
         logChannel.close();
         fileChannel.close();

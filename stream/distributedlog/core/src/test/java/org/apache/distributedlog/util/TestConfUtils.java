@@ -17,11 +17,12 @@
  */
 package org.apache.distributedlog.util;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.commons.configuration2.CompositeConfiguration;
 import org.apache.commons.configuration2.Configuration;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -29,7 +30,9 @@ import org.junit.Test;
  */
 public class TestConfUtils {
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testLoadConfiguration() {
         Configuration conf1 = new CompositeConfiguration();
         conf1.setProperty("key1", "value1");

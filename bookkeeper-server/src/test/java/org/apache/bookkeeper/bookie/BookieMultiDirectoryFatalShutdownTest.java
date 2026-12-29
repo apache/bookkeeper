@@ -18,9 +18,9 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
@@ -35,6 +35,8 @@ import io.netty.buffer.UnpooledByteBufAllocator;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -48,19 +50,19 @@ import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.proto.BookieServer;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Exercises DB shutdown failures with journal data writes disabled. */
 public class BookieMultiDirectoryFatalShutdownTest {
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path tempDir;
 
     @Test
     public void testHealthyDirectoryRetainsAcknowledgedEntriesWithoutJournalData() throws Exception {
         ServerConfiguration conf = newConfiguration(
-                temporaryFolder.newFolder("first").getPath(), temporaryFolder.newFolder("second").getPath());
+                Files.createDirectory(tempDir.resolve("first")).toString(),
+                Files.createDirectory(tempDir.resolve("second")).toString());
         TestBookieImpl bookie = new TestBookieImpl(conf);
         try {
             bookie.start();
@@ -111,7 +113,7 @@ public class BookieMultiDirectoryFatalShutdownTest {
 
     @Test
     public void testFailedShutdownDrainLeavesUncleanMarker() throws Exception {
-        ServerConfiguration conf = newConfiguration(temporaryFolder.newFolder("ledger").getPath());
+        ServerConfiguration conf = newConfiguration(Files.createDirectory(tempDir.resolve("ledger")).toString());
         conf.setBookiePort(0);
         conf.setAllowEphemeralPorts(true);
         TestBookieImpl bookie = new TestBookieImpl(conf);
@@ -158,7 +160,7 @@ public class BookieMultiDirectoryFatalShutdownTest {
         conf.setEntryLogPerLedgerEnabled(false);
         conf.setEntryLogFilePreAllocationEnabled(false);
         conf.setFlushInterval((int) TimeUnit.HOURS.toMillis(1));
-        conf.setJournalDirName(temporaryFolder.newFolder("journal").getPath());
+        conf.setJournalDirName(Files.createDirectory(tempDir.resolve("journal")).toString());
         conf.setLedgerDirNames(ledgerDirs);
         return conf;
     }
@@ -169,7 +171,7 @@ public class BookieMultiDirectoryFatalShutdownTest {
         AtomicInteger result = new AtomicInteger(-1);
         bookie.addEntry(entry, false, (rc, ledger, id, address, context) -> result.set(rc),
                 null, new byte[] {1});
-        assertEquals("A journal-data-disabled write must already be acknowledged", 0, result.get());
+        assertEquals(0, result.get(), "A journal-data-disabled write must already be acknowledged");
         assertEquals(0, entry.refCnt());
     }
 }

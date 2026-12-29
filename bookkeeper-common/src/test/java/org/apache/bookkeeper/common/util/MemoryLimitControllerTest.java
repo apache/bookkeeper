@@ -18,17 +18,17 @@
  */
 package org.apache.bookkeeper.common.util;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for {@link MemoryLimitController}.
@@ -37,12 +37,12 @@ public class MemoryLimitControllerTest {
 
     private ExecutorService executor;
 
-    @Before
+    @BeforeEach
     public void setup() {
         executor = Executors.newCachedThreadPool();
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         executor.shutdownNow();
     }

@@ -17,11 +17,13 @@
  */
 package org.apache.distributedlog.net;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
 import org.apache.bookkeeper.net.DNSToSwitchMapping;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 /**
@@ -59,24 +61,28 @@ public class TestNetUtils {
         }
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testGetDNSResolverWithOverrides() throws Exception {
         DNSToSwitchMapping dnsResolver =
                 NetUtils.getDNSResolver(DNSResolverForRacks.class, "");
-        assertEquals("Should succeed to load " + DNSResolverForRacks.class,
-                dnsResolver.getClass(), DNSResolverForRacks.class);
+        assertEquals(dnsResolver.getClass(), DNSResolverForRacks.class,
+                "Should succeed to load " + DNSResolverForRacks.class);
     }
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testGetDNSResolverWithDefaultConstructor() throws Exception {
         DNSToSwitchMapping dnsResolver =
                 NetUtils.getDNSResolver(DNSResolverWithDefaultConstructor.class, "");
-        assertEquals("Should succeed to load " + DNSResolverWithDefaultConstructor.class,
-                dnsResolver.getClass(), DNSResolverWithDefaultConstructor.class);
+        assertEquals(dnsResolver.getClass(), DNSResolverWithDefaultConstructor.class,
+                "Should succeed to load " + DNSResolverWithDefaultConstructor.class);
     }
 
-    @Test(timeout = 20000, expected = RuntimeException.class)
-    public void testGetDNSResolverWithUnknownConstructor() throws Exception {
-        NetUtils.getDNSResolver(DNSResolverWithUnknownConstructor.class, "");
+    @Test
+    @Timeout(20)
+    public void testGetDNSResolverWithUnknownConstructor() {
+        assertThrows(RuntimeException.class,
+                () -> NetUtils.getDNSResolver(DNSResolverWithUnknownConstructor.class, ""));
     }
 }

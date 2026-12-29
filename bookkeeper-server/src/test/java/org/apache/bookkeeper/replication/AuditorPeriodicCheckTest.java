@@ -21,11 +21,16 @@
 package org.apache.bookkeeper.replication;
 
 import static org.apache.bookkeeper.replication.ReplicationStats.AUDITOR_SCOPE;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 
 import io.netty.buffer.ByteBuf;
 import java.io.File;
@@ -40,6 +45,7 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +65,8 @@ import org.apache.bookkeeper.client.BookKeeper.DigestType;
 import org.apache.bookkeeper.client.BookKeeperAdmin;
 import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.conf.ServerConfiguration;
+import org.apache.bookkeeper.discover.ZKRegistrationClient;
+import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.meta.LedgerManagerFactory;
 import org.apache.bookkeeper.meta.LedgerUnderreplicationManager;
 import org.apache.bookkeeper.meta.MetadataBookieDriver;
@@ -73,10 +81,12 @@ import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.test.TestStatsProvider.TestOpStatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider.TestStatsLogger;
+import org.apache.zookeeper.AsyncCallback.VoidCallback;
+import org.apache.zookeeper.ZooKeeper;
 import org.awaitility.Awaitility;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -98,7 +108,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         baseConf.setPageLimit(1); // to make it easy to push ledger out of cache
     }
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -124,7 +134,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
             NullStatsLogger.INSTANCE);
     }
 
-    @After
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         if (null != driver) {
@@ -182,7 +192,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
             }
             Thread.sleep(CHECK_INTERVAL * 1000);
         }
-        assertEquals("Ledger should be under replicated", ledgerId, underReplicatedLedger);
+        assertEquals(ledgerId, underReplicatedLedger, "Ledger should be under replicated");
         underReplicationManager.close();
     }
 
@@ -231,7 +241,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
             }
             Thread.sleep(CHECK_INTERVAL * 1000);
         }
-        assertEquals("Ledger should be under replicated", ledgerToCorrupt, underReplicatedLedger);
+        assertEquals(ledgerToCorrupt, underReplicatedLedger, "Ledger should be under replicated");
         underReplicationManager.close();
     }
 
@@ -288,7 +298,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         startAndAddBookie(conf, deadBookie);
 
         Thread.sleep(CHECK_INTERVAL * 2000);
-        assertEquals("Nothing should have tried to read", 0, numReads.get());
+        assertEquals(0, numReads.get(), "Nothing should have tried to read");
         underReplicationManager.enableLedgerReplication();
         Thread.sleep(CHECK_INTERVAL * 2000); // give it time to run
 
@@ -312,11 +322,11 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
 
         // ensure that nothing is marked as underreplicated
         underReplicatedLedger = underReplicationManager.pollLedgerToRereplicate();
-        assertEquals("There should be no underreplicated ledgers", -1, underReplicatedLedger);
+        assertEquals(-1, underReplicatedLedger, "There should be no underreplicated ledgers");
 
         LOG.info("{} of {} ledgers underreplicated", numUnderreplicated, numUnderreplicated);
-        assertTrue("All should be underreplicated",
-                numUnderreplicated <= numLedgers && numUnderreplicated > 0);
+        assertTrue(numUnderreplicated <= numLedgers && numUnderreplicated > 0,
+                "All should be underreplicated");
     }
 
     /**
@@ -363,7 +373,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
                 bkc.deleteLedger(id);
             }
             t.join();
-            assertFalse("Shouldn't have thrown exception", exceptionCaught.get());
+            assertFalse(exceptionCaught.get(), "Shouldn't have thrown exception");
         }
     }
 
@@ -402,7 +412,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
 
         try {
             ((AuditorCheckAllLedgersTask) auditor.auditorCheckAllLedgersTask).checkAllLedgers();
-            assertEquals("NUM_LEDGERS_CHECKED", numberLedgers, (long) numLedgersChecked.get());
+            assertEquals(numberLedgers, (long) numLedgersChecked.get(), "NUM_LEDGERS_CHECKED");
         } catch (Exception e) {
             LOG.error("Caught exception while checking all ledgers ", e);
             fail();
@@ -449,7 +459,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         final TestAuditor auditor = new TestAuditor(BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false,
                 statsLogger, null);
         CountDownLatch latch = auditor.getLatch();
-        assertEquals("CHECK_ALL_LEDGERS_TIME SuccessCount", 0, checkAllLedgersStatsLogger.getSuccessCount());
+        assertEquals(0, checkAllLedgersStatsLogger.getSuccessCount(), "CHECK_ALL_LEDGERS_TIME SuccessCount");
         long curTimeBeforeStart = System.currentTimeMillis();
         long checkAllLedgersCTime = -1;
         long initialDelayInMsecs = -1;
@@ -480,26 +490,26 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
          * since auditorPeriodicCheckInterval are higher values (in the order of
          * 100s of seconds), its ok bufferTimeInMsecs to be ` 10 secs.
          */
-        assertTrue("checkAllLedgers should have executed with initialDelay " + initialDelayInMsecs,
-                latch.await(initialDelayInMsecs + bufferTimeInMsecs, TimeUnit.MILLISECONDS));
+        assertTrue(latch.await(initialDelayInMsecs + bufferTimeInMsecs, TimeUnit.MILLISECONDS),
+                "checkAllLedgers should have executed with initialDelay " + initialDelayInMsecs);
         for (int i = 0; i < 10; i++) {
             Thread.sleep(100);
             if (checkAllLedgersStatsLogger.getSuccessCount() >= 1) {
                 break;
             }
         }
-        assertEquals("CHECK_ALL_LEDGERS_TIME SuccessCount", 1, checkAllLedgersStatsLogger.getSuccessCount());
+        assertEquals(1, checkAllLedgersStatsLogger.getSuccessCount(), "CHECK_ALL_LEDGERS_TIME SuccessCount");
         long currentCheckAllLedgersCTime = urm.getCheckAllLedgersCTime();
         assertTrue(
+                currentCheckAllLedgersCTime > nextExpectedCheckAllLedgersExecutionTime,
                 "currentCheckAllLedgersCTime: " + currentCheckAllLedgersCTime
                         + " should be greater than nextExpectedCheckAllLedgersExecutionTime: "
-                        + nextExpectedCheckAllLedgersExecutionTime,
-                currentCheckAllLedgersCTime > nextExpectedCheckAllLedgersExecutionTime);
+                        + nextExpectedCheckAllLedgersExecutionTime);
         assertTrue(
+                currentCheckAllLedgersCTime < (nextExpectedCheckAllLedgersExecutionTime + bufferTimeInMsecs),
                 "currentCheckAllLedgersCTime: " + currentCheckAllLedgersCTime
                         + " should be lesser than nextExpectedCheckAllLedgersExecutionTime+bufferTimeInMsecs: "
-                        + (nextExpectedCheckAllLedgersExecutionTime + bufferTimeInMsecs),
-                currentCheckAllLedgersCTime < (nextExpectedCheckAllLedgersExecutionTime + bufferTimeInMsecs));
+                        + (nextExpectedCheckAllLedgersExecutionTime + bufferTimeInMsecs));
         auditor.close();
     }
 
@@ -543,7 +553,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         final TestAuditor auditor = new TestAuditor(BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false,
                 statsLogger, null);
         CountDownLatch latch = auditor.getLatch();
-        assertEquals("PLACEMENT_POLICY_CHECK_TIME SuccessCount", 0, placementPolicyCheckStatsLogger.getSuccessCount());
+        assertEquals(0, placementPolicyCheckStatsLogger.getSuccessCount(), "PLACEMENT_POLICY_CHECK_TIME SuccessCount");
         long curTimeBeforeStart = System.currentTimeMillis();
         long placementPolicyCheckCTime = -1;
         long initialDelayInMsecs = -1;
@@ -574,26 +584,26 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
          * since auditorPeriodicPlacementPolicyCheckInterval are higher values (in the
          * order of 100s of seconds), its ok bufferTimeInMsecs to be ` 20 secs.
          */
-        assertTrue("placementPolicyCheck should have executed with initialDelay " + initialDelayInMsecs,
-                latch.await(initialDelayInMsecs + bufferTimeInMsecs, TimeUnit.MILLISECONDS));
+        assertTrue(latch.await(initialDelayInMsecs + bufferTimeInMsecs, TimeUnit.MILLISECONDS),
+                "placementPolicyCheck should have executed with initialDelay " + initialDelayInMsecs);
         for (int i = 0; i < 20; i++) {
             Thread.sleep(100);
             if (placementPolicyCheckStatsLogger.getSuccessCount() >= 1) {
                 break;
             }
         }
-        assertEquals("PLACEMENT_POLICY_CHECK_TIME SuccessCount", 1, placementPolicyCheckStatsLogger.getSuccessCount());
+        assertEquals(1, placementPolicyCheckStatsLogger.getSuccessCount(), "PLACEMENT_POLICY_CHECK_TIME SuccessCount");
         long currentPlacementPolicyCheckCTime = urm.getPlacementPolicyCheckCTime();
         assertTrue(
+                currentPlacementPolicyCheckCTime > nextExpectedPlacementPolicyCheckExecutionTime,
                 "currentPlacementPolicyCheckCTime: " + currentPlacementPolicyCheckCTime
                         + " should be greater than nextExpectedPlacementPolicyCheckExecutionTime: "
-                        + nextExpectedPlacementPolicyCheckExecutionTime,
-                currentPlacementPolicyCheckCTime > nextExpectedPlacementPolicyCheckExecutionTime);
+                        + nextExpectedPlacementPolicyCheckExecutionTime);
         assertTrue(
+                currentPlacementPolicyCheckCTime < (nextExpectedPlacementPolicyCheckExecutionTime + bufferTimeInMsecs),
                 "currentPlacementPolicyCheckCTime: " + currentPlacementPolicyCheckCTime
                         + " should be lesser than nextExpectedPlacementPolicyCheckExecutionTime+bufferTimeInMsecs: "
-                        + (nextExpectedPlacementPolicyCheckExecutionTime + bufferTimeInMsecs),
-                currentPlacementPolicyCheckCTime < (nextExpectedPlacementPolicyCheckExecutionTime + bufferTimeInMsecs));
+                        + (nextExpectedPlacementPolicyCheckExecutionTime + bufferTimeInMsecs));
         auditor.close();
     }
 
@@ -647,7 +657,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         final TestAuditor auditor = new TestAuditor(BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false,
                 statsLogger, null);
         CountDownLatch latch = auditor.getLatch();
-        assertEquals("REPLICAS_CHECK_TIME SuccessCount", 0, replicasCheckStatsLogger.getSuccessCount());
+        assertEquals(0, replicasCheckStatsLogger.getSuccessCount(), "REPLICAS_CHECK_TIME SuccessCount");
         long curTimeBeforeStart = System.currentTimeMillis();
         long replicasCheckCTime = -1;
         long initialDelayInMsecs = -1;
@@ -678,26 +688,26 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
          * since auditorPeriodicReplicasCheckInterval are higher values (in the
          * order of 100s of seconds), its ok bufferTimeInMsecs to be ` 20 secs.
          */
-        assertTrue("replicasCheck should have executed with initialDelay " + initialDelayInMsecs,
-                latch.await(initialDelayInMsecs + bufferTimeInMsecs, TimeUnit.MILLISECONDS));
+        assertTrue(latch.await(initialDelayInMsecs + bufferTimeInMsecs, TimeUnit.MILLISECONDS),
+                "replicasCheck should have executed with initialDelay " + initialDelayInMsecs);
         for (int i = 0; i < 20; i++) {
             Thread.sleep(100);
             if (replicasCheckStatsLogger.getSuccessCount() >= 1) {
                 break;
             }
         }
-        assertEquals("REPLICAS_CHECK_TIME SuccessCount", 1, replicasCheckStatsLogger.getSuccessCount());
+        assertEquals(1, replicasCheckStatsLogger.getSuccessCount(), "REPLICAS_CHECK_TIME SuccessCount");
         long currentReplicasCheckCTime = urm.getReplicasCheckCTime();
         assertTrue(
+                currentReplicasCheckCTime > nextExpectedReplicasCheckExecutionTime,
                 "currentReplicasCheckCTime: " + currentReplicasCheckCTime
                         + " should be greater than nextExpectedReplicasCheckExecutionTime: "
-                        + nextExpectedReplicasCheckExecutionTime,
-                currentReplicasCheckCTime > nextExpectedReplicasCheckExecutionTime);
+                        + nextExpectedReplicasCheckExecutionTime);
         assertTrue(
+                currentReplicasCheckCTime < (nextExpectedReplicasCheckExecutionTime + bufferTimeInMsecs),
                 "currentReplicasCheckCTime: " + currentReplicasCheckCTime
                         + " should be lesser than nextExpectedReplicasCheckExecutionTime+bufferTimeInMsecs: "
-                        + (nextExpectedReplicasCheckExecutionTime + bufferTimeInMsecs),
-                currentReplicasCheckCTime < (nextExpectedReplicasCheckExecutionTime + bufferTimeInMsecs));
+                        + (nextExpectedReplicasCheckExecutionTime + bufferTimeInMsecs));
         auditor.close();
     }
 
@@ -751,7 +761,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         Awaitility.await().untilAsserted(() -> assertEquals(1, (long) numBookieAuditsDelayed.get()));
         final Future<?> auditTask = auditor.auditTask;
         assertTrue(auditTask != null && !auditTask.isDone());
-        assertEquals("NUM_SKIPPING_CHECK_TASK_TIMES", 0, (long) numSkippingCheckTaskTimes.get());
+        assertEquals(0, (long) numSkippingCheckTaskTimes.get(), "NUM_SKIPPING_CHECK_TASK_TIMES");
 
         canRun.set(true);
 
@@ -759,10 +769,10 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         assertTrue(auditor.auditTask.equals(auditTask)
                 && auditor.auditTask != null && !auditor.auditTask.isDone());
         // wrong num is numLedgers, right num is 0
-        assertEquals("UNDER_REPLICATED_LEDGERS_TOTAL_SIZE",
-                0,
-                underReplicatedLedgerTotalSizeStatsLogger.getSuccessCount());
-        assertTrue("NUM_SKIPPING_CHECK_TASK_TIMES", numSkippingCheckTaskTimes.get() > 0);
+        assertEquals(0,
+                underReplicatedLedgerTotalSizeStatsLogger.getSuccessCount(),
+                "UNDER_REPLICATED_LEDGERS_TOTAL_SIZE");
+        assertTrue(numSkippingCheckTaskTimes.get() > 0, "NUM_SKIPPING_CHECK_TASK_TIMES");
 
         auditor.close();
     }
@@ -817,8 +827,8 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         Awaitility.await().untilAsserted(() -> assertEquals(1, (long) numBookieAuditsDelayed.get()));
         final Future<?> auditTask = auditor.auditTask;
         assertTrue(auditTask != null && !auditTask.isDone());
-        assertEquals("PLACEMENT_POLICY_CHECK_TIME", 0, placementPolicyCheckTime.getSuccessCount());
-        assertEquals("NUM_SKIPPING_CHECK_TASK_TIMES", 0, (long) numSkippingCheckTaskTimes.get());
+        assertEquals(0, placementPolicyCheckTime.getSuccessCount(), "PLACEMENT_POLICY_CHECK_TIME");
+        assertEquals(0, (long) numSkippingCheckTaskTimes.get(), "NUM_SKIPPING_CHECK_TASK_TIMES");
 
         canRun.set(true);
 
@@ -826,8 +836,8 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         assertTrue(auditor.auditTask.equals(auditTask)
                 && auditor.auditTask != null && !auditor.auditTask.isDone());
         // wrong successCount is > 0, right successCount is = 0
-        assertEquals("PLACEMENT_POLICY_CHECK_TIME", 0, placementPolicyCheckTime.getSuccessCount());
-        assertTrue("NUM_SKIPPING_CHECK_TASK_TIMES", numSkippingCheckTaskTimes.get() > 0);
+        assertEquals(0, placementPolicyCheckTime.getSuccessCount(), "PLACEMENT_POLICY_CHECK_TIME");
+        assertTrue(numSkippingCheckTaskTimes.get() > 0, "NUM_SKIPPING_CHECK_TASK_TIMES");
 
         auditor.close();
     }
@@ -883,8 +893,8 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         Awaitility.await().untilAsserted(() -> assertEquals(1, (long) numBookieAuditsDelayed.get()));
         final Future<?> auditTask = auditor.auditTask;
         assertTrue(auditTask != null && !auditTask.isDone());
-        assertEquals("REPLICAS_CHECK_TIME", 0, replicasCheckTime.getSuccessCount());
-        assertEquals("NUM_SKIPPING_CHECK_TASK_TIMES", 0, (long) numSkippingCheckTaskTimes.get());
+        assertEquals(0, replicasCheckTime.getSuccessCount(), "REPLICAS_CHECK_TIME");
+        assertEquals(0, (long) numSkippingCheckTaskTimes.get(), "NUM_SKIPPING_CHECK_TASK_TIMES");
 
         canRun.set(true);
 
@@ -892,10 +902,168 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         assertTrue(auditor.auditTask.equals(auditTask)
                 && auditor.auditTask != null && !auditor.auditTask.isDone());
         // wrong successCount is > 0, right successCount is = 0
-        assertEquals("REPLICAS_CHECK_TIME", 0, replicasCheckTime.getSuccessCount());
-        assertTrue("NUM_SKIPPING_CHECK_TASK_TIMES", numSkippingCheckTaskTimes.get() > 0);
+        assertEquals(0, replicasCheckTime.getSuccessCount(), "REPLICAS_CHECK_TIME");
+        assertTrue(numSkippingCheckTaskTimes.get() > 0, "NUM_SKIPPING_CHECK_TASK_TIMES");
 
         auditor.close();
+    }
+
+    /**
+     * Test that shutting down an auditor doesn't wait for the audit it delayed
+     * for a lost bookie.
+     */
+    @Test
+    public void testShutdownWithDelayedBookieAudit() throws Exception {
+        for (AuditorElector e : auditorElectors.values()) {
+            e.shutdown();
+        }
+        LedgerUnderreplicationManager urm = driver.getLedgerManagerFactory().newLedgerUnderreplicationManager();
+        urm.setLostBookieRecoveryDelay(Integer.MAX_VALUE);
+
+        ServerConfiguration servConf = new ServerConfiguration(confByIndex(0));
+        Auditor auditor = new Auditor(BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false,
+                NullStatsLogger.INSTANCE);
+        auditor.start();
+        killBookie(addressByIndex(1));
+        Awaitility.await().until(() -> auditor.getAuditTask() != null);
+
+        assertShutsDownPromptly(auditor);
+    }
+
+    /**
+     * Test that shutting down an auditor doesn't wait for an audit that waits
+     * for the ledger replication to be enabled.
+     */
+    @Test
+    public void testShutdownWithAuditWaitingForReplication() throws Exception {
+        for (AuditorElector e : auditorElectors.values()) {
+            e.shutdown();
+        }
+        LedgerUnderreplicationManager urm = driver.getLedgerManagerFactory().newLedgerUnderreplicationManager();
+        urm.disableLedgerReplication();
+
+        ServerConfiguration servConf = new ServerConfiguration(confByIndex(0));
+        // start() submits a single bookie check, which waits for the replication to be enabled
+        servConf.setAuditorPeriodicBookieCheckInterval(0);
+        Auditor auditor = new Auditor(BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false,
+                NullStatsLogger.INSTANCE);
+        // signals once the bookie check waits for the replication, so that shutdown() has to interrupt it
+        // rather than drop it from the queue
+        CountDownLatch waitingForReplication = new CountDownLatch(1);
+        LedgerUnderreplicationManager checkUrm = spy(auditor.auditorBookieCheckTask.ledgerUnderreplicationManager);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            waitingForReplication.countDown();
+            return null;
+        }).when(checkUrm).notifyLedgerReplicationEnabled(any());
+        auditor.auditorBookieCheckTask.ledgerUnderreplicationManager = checkUrm;
+        auditor.start();
+        assertTrue(waitingForReplication.await(10, TimeUnit.SECONDS));
+
+        assertShutsDownPromptly(auditor);
+    }
+
+    /**
+     * Test that shutting down an auditor while it checks all the ledgers closes
+     * the BookKeeper client the check created.
+     */
+    @Test
+    public void testShutdownDuringCheckAllLedgersClosesItsClient() throws Exception {
+        for (AuditorElector e : auditorElectors.values()) {
+            e.shutdown();
+        }
+
+        ServerConfiguration servConf = new ServerConfiguration(confByIndex(0));
+        servConf.setAuditorPeriodicCheckInterval(CHECK_INTERVAL);
+        Auditor auditor = new Auditor(BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false,
+                NullStatsLogger.INSTANCE);
+        AuditorTask checkTask = spy(auditor.auditorCheckAllLedgersTask);
+        CompletableFuture<BookKeeper> checkClient = new CompletableFuture<>();
+        doAnswer(invocation -> {
+            BookKeeper client = (BookKeeper) invocation.callRealMethod();
+            checkClient.complete(client);
+            return client;
+        }).when(checkTask).getBookKeeper(any());
+        // the check waits for the ledgers to be processed until shutdown() interrupts it
+        CountDownLatch checking = new CountDownLatch(1);
+        checkTask.ledgerManager = mock(LedgerManager.class);
+        doAnswer(invocation -> {
+            checking.countDown();
+            return null;
+        }).when(checkTask.ledgerManager).asyncProcessLedgers(any(), any(), any(), anyInt(), anyInt());
+        auditor.auditorCheckAllLedgersTask = checkTask;
+        auditor.start();
+        assertTrue(checking.await(10, TimeUnit.SECONDS));
+        BookKeeper client = checkClient.get();
+        ZooKeeper zk = ((ZKRegistrationClient) client.getMetadataClientDriver().getRegistrationClient()).getZk();
+
+        assertShutsDownPromptly(auditor);
+        assertTrue(client.getMainWorkerPool().isTerminated(), "The check's client still runs its worker threads");
+        assertEquals(ZooKeeper.States.CLOSED, zk.getState(), "The check's client still has its ZooKeeper session");
+    }
+
+    /**
+     * Test that shutting down an auditor while its check of all the ledgers closes
+     * its BookKeeper client still closes the whole client.
+     */
+    @Test
+    public void testShutdownWhileCheckAllLedgersClosesItsClient() throws Exception {
+        for (AuditorElector e : auditorElectors.values()) {
+            e.shutdown();
+        }
+
+        ServerConfiguration servConf = new ServerConfiguration(confByIndex(0));
+        servConf.setAuditorPeriodicCheckInterval(CHECK_INTERVAL);
+        Auditor auditor = new Auditor(BookieImpl.getBookieId(servConf).toString(), servConf, bkc, false,
+                NullStatsLogger.INSTANCE);
+        AuditorTask checkTask = spy(auditor.auditorCheckAllLedgersTask);
+        // a task still running on the client's scheduler, which closing the client waits for
+        CountDownLatch releaseTask = new CountDownLatch(1);
+        CompletableFuture<BookKeeper> checkClient = new CompletableFuture<>();
+        doAnswer(invocation -> {
+            BookKeeper client = (BookKeeper) invocation.callRealMethod();
+            client.getClientCtx().getScheduler().execute(() -> {
+                try {
+                    releaseTask.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            checkClient.complete(client);
+            return client;
+        }).when(checkTask).getBookKeeper(any());
+        // there are no ledgers to check
+        checkTask.ledgerManager = mock(LedgerManager.class);
+        doAnswer(invocation -> {
+            VoidCallback finalCb = invocation.getArgument(1);
+            finalCb.processResult(BKException.Code.OK, null, null);
+            return null;
+        }).when(checkTask.ledgerManager).asyncProcessLedgers(any(), any(), any(), anyInt(), anyInt());
+        auditor.auditorCheckAllLedgersTask = checkTask;
+        try {
+            auditor.start();
+            BookKeeper client = checkClient.get(10, TimeUnit.SECONDS);
+            ZooKeeper zk = ((ZKRegistrationClient) client.getMetadataClientDriver().getRegistrationClient()).getZk();
+            // the check closes its client, which waits for the task
+            Awaitility.await().until(() -> client.getClientCtx().getScheduler().isShutdown());
+
+            CompletableFuture<Void> shutdown = CompletableFuture.runAsync(auditor::shutdown);
+            // shutdown() interrupts the check as it stops the auditor: only then let the close go on
+            Awaitility.await().until(() -> !auditor.isRunning());
+            releaseTask.countDown();
+
+            shutdown.get(10, TimeUnit.SECONDS);
+            assertTrue(client.getMainWorkerPool().isTerminated(), "The check's client still runs its worker threads");
+            assertEquals(ZooKeeper.States.CLOSED, zk.getState(), "The check's client still has its ZooKeeper session");
+        } finally {
+            releaseTask.countDown();
+        }
+    }
+
+    private static void assertShutsDownPromptly(Auditor auditor) throws Exception {
+        CompletableFuture<Void> shutdown = CompletableFuture.runAsync(auditor::shutdown);
+        // well below the 30 seconds shutdown() gives the auditor tasks before interrupting them
+        shutdown.get(10, TimeUnit.SECONDS);
     }
 
     static class TestAuditor extends Auditor {
@@ -983,7 +1151,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
                 break;
             }
         }
-        assertNotEquals("Couldn't find ensemble bookie in bookie list", -1, bookieIdx);
+        assertNotEquals(-1, bookieIdx, "Couldn't find ensemble bookie in bookie list");
 
         LOG.info("Killing bookie " + addressByIndex(bookieIdx));
         ServerConfiguration conf = killBookie(bookieIdx);
@@ -1046,7 +1214,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
             }
             Thread.sleep(CHECK_INTERVAL * 1000);
         }
-        assertEquals("Ledger should be under replicated", lh.getId(), underReplicatedLedger);
+        assertEquals(lh.getId(), underReplicatedLedger, "Ledger should be under replicated");
 
         // now start the replication workers
         List<ReplicationWorker> l = new ArrayList<ReplicationWorker>();
@@ -1069,7 +1237,7 @@ public class AuditorPeriodicCheckTest extends BookKeeperClusterTestCase {
         for (Map.Entry<Long, ? extends List<BookieId>> e :
                  newLh.getLedgerMetadata().getAllEnsembles().entrySet()) {
             List<BookieId> ensemble = e.getValue();
-            assertFalse("Ensemble hasn't been updated", ensemble.contains(replacedBookie));
+            assertFalse(ensemble.contains(replacedBookie), "Ensemble hasn't been updated");
         }
         newLh.close();
     }

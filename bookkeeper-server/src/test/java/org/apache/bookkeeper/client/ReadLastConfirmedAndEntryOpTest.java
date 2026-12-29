@@ -20,9 +20,9 @@
 package org.apache.bookkeeper.client;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -65,9 +65,9 @@ import org.apache.bookkeeper.proto.checksum.DigestManager;
 import org.apache.bookkeeper.proto.checksum.DummyDigestManager;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.ByteBufList;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test {@link ReadLastConfirmedAndEntryOp} with mocks.
@@ -90,7 +90,7 @@ public class ReadLastConfirmedAndEntryOpTest {
     private DistributionSchedule distributionSchedule;
     private DigestManager digestManager;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         // stats
         clientStats = BookKeeperClientStats.newInstance(testStatsProvider.getStatsLogger(""));
@@ -138,9 +138,12 @@ public class ReadLastConfirmedAndEntryOpTest {
         when(mockLh.getDistributionSchedule()).thenReturn(distributionSchedule);
         digestManager = new DummyDigestManager(LEDGERID, false, UnpooledByteBufAllocator.DEFAULT);
         when(mockLh.getDigestManager()).thenReturn(digestManager);
+        // the op issues its speculative reads through the handle's executor
+        when(mockLh.submitOrdered(any())).thenAnswer(
+                invocation -> orderedScheduler.submitOrdered(LEDGERID, invocation.getArgument(0)));
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         this.scheduler.shutdown();
         this.orderedScheduler.shutdown();
@@ -198,6 +201,7 @@ public class ReadLastConfirmedAndEntryOpTest {
             anyLong(),
             anyBoolean(),
             any(ReadEntryCallback.class),
+            any(),
             any()
         );
 

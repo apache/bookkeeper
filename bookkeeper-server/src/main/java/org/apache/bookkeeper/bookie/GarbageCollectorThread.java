@@ -177,7 +177,6 @@ public class GarbageCollectorThread implements Runnable {
 
         this.ledgerDirsManager = ledgerDirsManager;
         this.entryLogger = entryLogger;
-        this.entryLogMetaMap = createEntryLogMetadataMap();
         this.ledgerStorage = ledgerStorage;
         this.gcWaitTime = conf.getGcWaitTime();
 
@@ -310,6 +309,7 @@ public class GarbageCollectorThread implements Runnable {
 
         lastMinorCompactionTime = lastMajorCompactionTime =
             lastEntryLocationCompactionTime = System.currentTimeMillis();
+        this.entryLogMetaMap = createEntryLogMetadataMap();
     }
 
     private EntryLogMetadataMap createEntryLogMetadataMap() throws IOException {

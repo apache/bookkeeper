@@ -18,12 +18,13 @@
  */
 package org.apache.bookkeeper.meta.zk;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.net.URI;
 import org.apache.bookkeeper.meta.HierarchicalLedgerManagerFactory;
 import org.apache.bookkeeper.meta.LongHierarchicalLedgerManagerFactory;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test the static methods of {@link ZKMetadataDriverBase}.
@@ -48,19 +49,22 @@ public class ZKMetadataDriverBaseStaticTest {
             zkServers);
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testResolveLedgerManagerFactoryNullUri() {
-        ZKMetadataDriverBase.resolveLedgerManagerFactory(null);
+        assertThrows(NullPointerException.class,
+                () -> ZKMetadataDriverBase.resolveLedgerManagerFactory(null));
     }
 
-    @Test(expected = NullPointerException.class)
+    @Test
     public void testResolveLedgerManagerFactoryNullScheme() {
-        ZKMetadataDriverBase.resolveLedgerManagerFactory(URI.create("//127.0.0.1/ledgers"));
+        assertThrows(NullPointerException.class,
+                () -> ZKMetadataDriverBase.resolveLedgerManagerFactory(URI.create("//127.0.0.1/ledgers")));
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testResolveLedgerManagerFactoryUnknownScheme() {
-        ZKMetadataDriverBase.resolveLedgerManagerFactory(URI.create("unknown://127.0.0.1/ledgers"));
+        assertThrows(IllegalArgumentException.class,
+                () -> ZKMetadataDriverBase.resolveLedgerManagerFactory(URI.create("unknown://127.0.0.1/ledgers")));
     }
 
     @Test
@@ -119,9 +123,10 @@ public class ZKMetadataDriverBaseStaticTest {
         );
     }
 
-    @Test(expected = IllegalArgumentException.class)
+    @Test
     public void testResolveLedgerManagerFactoryUnknownLedgerManagerFactory() {
-        ZKMetadataDriverBase.resolveLedgerManagerFactory(
-            URI.create("zk+unknown://127.0.0.1/ledgers"));
+        assertThrows(IllegalArgumentException.class,
+                () -> ZKMetadataDriverBase.resolveLedgerManagerFactory(
+                        URI.create("zk+unknown://127.0.0.1/ledgers")));
     }
 }

@@ -19,21 +19,18 @@
 package org.apache.bookkeeper.bookie;
 
 import static org.awaitility.Awaitility.await;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-import static org.junit.Assume.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -47,37 +44,29 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.bookie.Bookie.NoLedgerException;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.stats.NullStatsLogger;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Test the EntryMemTable class.
  */
 @Slf4j
-@RunWith(Parameterized.class)
 public class EntryMemTableTest implements CacheCallback, SkipListFlusher, CheckpointSource {
 
-    private Class entryMemTableClass;
     private EntryMemTable memTable;
     private final Random random = new Random();
     private TestCheckPoint curCheckpoint = new TestCheckPoint(0, 0);
 
-    @Parameters
-    public static Collection<Object[]> memTableClass() {
-        return Arrays.asList(new Object[][] { { EntryMemTable.class }, { EntryMemTableWithParallelFlusher.class } });
-    }
-
-    public EntryMemTableTest(Class entryMemTableClass) {
-        this.entryMemTableClass = entryMemTableClass;
+    public static Stream<Class<? extends EntryMemTable>> memTableClass() {
+        return Stream.of(EntryMemTable.class, EntryMemTableWithParallelFlusher.class);
     }
 
     @Override
@@ -90,30 +79,29 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
             throws IOException {
     }
 
-    @Before
-    public void setUp() throws Exception {
-        this.memTable = newMemTable(TestBKConfiguration.newServerConfiguration());
+    private void setUp(Class<? extends EntryMemTable> entryMemTableClass) {
+        setUp(entryMemTableClass, TestBKConfiguration.newServerConfiguration());
     }
 
-    private EntryMemTable newMemTable(ServerConfiguration conf) {
+    private void setUp(Class<? extends EntryMemTable> entryMemTableClass, ServerConfiguration conf) {
         if (entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class)) {
-            return new EntryMemTableWithParallelFlusher(conf, this, NullStatsLogger.INSTANCE);
+            this.memTable = new EntryMemTableWithParallelFlusher(conf, this, NullStatsLogger.INSTANCE);
+        } else {
+            this.memTable = new EntryMemTable(conf, this, NullStatsLogger.INSTANCE);
         }
-        return new EntryMemTable(conf, this, NullStatsLogger.INSTANCE);
     }
 
-    private void setMemTableSizeLimit(int limit) throws Exception {
-        memTable.close();
-        memTable = newMemTable(TestBKConfiguration.newServerConfiguration().setSkipListSizeLimit(limit));
+    @AfterEach
+    public void cleanup() throws Exception {
+        if (this.memTable != null) {
+            this.memTable.close();
+        }
     }
 
-    @After
-    public void cleanup() throws Exception{
-        this.memTable.close();
-    }
-
-    @Test
-    public void testLogMark() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testLogMark(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         LogMark mark = new LogMark();
         assertTrue(mark.compare(new LogMark()) == 0);
         assertTrue(mark.compare(LogMark.MAX_VALUE) < 0);
@@ -132,8 +120,10 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
      * Basic put/get.
      * @throws IOException
      * */
-    @Test
-    public void testBasicOps() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testBasicOps(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         long ledgerId = 1;
         long entryId = 1;
         byte[] data = new byte[10];
@@ -162,8 +152,10 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
      * Test read/write across snapshot.
      * @throws IOException
      */
-    @Test
-    public void testScanAcrossSnapshot() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testScanAcrossSnapshot(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         byte[] data = new byte[10];
         List<EntryKeyValue> keyValues = new ArrayList<EntryKeyValue>();
         for (long entryId = 1; entryId < 100; entryId++) {
@@ -192,8 +184,8 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
         @Override
         public void process(long ledgerId, long entryId, ByteBuf entry) throws IOException {
-            assertTrue(ledgerId + ":" + entryId + " is duplicate in store!",
-                    keyValues.add(new EntryKeyValue(ledgerId, entryId, entry.array())));
+            assertTrue(keyValues.add(new EntryKeyValue(ledgerId, entryId, entry.array())),
+                    ledgerId + ":" + entryId + " is duplicate in store!");
         }
     }
 
@@ -208,8 +200,10 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
      * Test flush w/ logMark parameter.
      * @throws IOException
      */
-    @Test
-    public void testFlushLogMark() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testFlushLogMark(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         Set<EntryKeyValue> flushedKVs = Collections.newSetFromMap(new ConcurrentHashMap<EntryKeyValue, Boolean>());
         KVFLusher flusher = new KVFLusher(flushedKVs);
 
@@ -242,8 +236,10 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
      * Test snapshot/flush interaction.
      * @throws IOException
      */
-    @Test
-    public void testFlushSnapshot() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testFlushSnapshot(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         HashSet<EntryKeyValue> keyValues = new HashSet<EntryKeyValue>();
         Set<EntryKeyValue> flushedKVs = Collections.newSetFromMap(new ConcurrentHashMap<EntryKeyValue, Boolean>());
         KVFLusher flusher = new KVFLusher(flushedKVs);
@@ -252,10 +248,10 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         for (long entryId = 1; entryId < 100; entryId++) {
             for (long ledgerId = 1; ledgerId < 100; ledgerId++) {
                 random.nextBytes(data);
-                assertTrue(ledgerId + ":" + entryId + " is duplicate in mem-table!",
-                        memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0);
-                assertTrue(ledgerId + ":" + entryId + " is duplicate in hash-set!",
-                        keyValues.add(memTable.getEntry(ledgerId, entryId)));
+                assertTrue(memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0,
+                        ledgerId + ":" + entryId + " is duplicate in mem-table!");
+                assertTrue(keyValues.add(memTable.getEntry(ledgerId, entryId)),
+                        ledgerId + ":" + entryId + " is duplicate in hash-set!");
                 if (random.nextInt(16) == 0) {
                     if (null != memTable.snapshot()) {
                         if (random.nextInt(2) == 0) {
@@ -268,7 +264,7 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
         memTable.flush(flusher, Checkpoint.MAX);
         for (EntryKeyValue kv : keyValues) {
-            assertTrue("kv " + kv.toString() + " was not flushed!", flushedKVs.contains(kv));
+            assertTrue(flushedKVs.contains(kv), "kv " + kv.toString() + " was not flushed!");
         }
     }
 
@@ -276,8 +272,10 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
      * Test NoLedger exception/flush interaction.
      * @throws IOException
      */
-    @Test
-    public void testNoLedgerException() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testNoLedgerException(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         NoLedgerFLusher flusher = new NoLedgerFLusher();
 
         byte[] data = new byte[10];
@@ -295,8 +293,11 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         memTable.flush(flusher, Checkpoint.MAX);
     }
 
-    @Test
-    public void testEntryLogWriteFailurePreservesExceptionType() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testEntryLogWriteFailurePreservesExceptionType(Class<? extends EntryMemTable> entryMemTableClass)
+            throws Exception {
+        setUp(entryMemTableClass);
         memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
         assertNotNull(memTable.snapshot());
 
@@ -312,9 +313,11 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         }
     }
 
-    @Test
-    public void testFatalFailureRejectsNewEntriesBeforeSnapshotOrCallback() throws Exception {
-        setMemTableSizeLimit(10);
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testFatalFailureRejectsNewEntriesBeforeSnapshotOrCallback(
+            Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass, TestBKConfiguration.newServerConfiguration().setSkipListSizeLimit(10));
         memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
         EntryMemTable.EntrySkipList originalMap = memTable.kvmap;
         EntryLogWriteException expected = new EntryLogWriteException("first fatal failure", new IOException());
@@ -346,9 +349,11 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         assertEquals(20, memTable.skipListSemaphore.availablePermits());
     }
 
-    @Test
-    public void testFatalFlushFailureUnblocksThrottledWriters() throws Exception {
-        setMemTableSizeLimit(10);
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testFatalFlushFailureUnblocksThrottledWriters(Class<? extends EntryMemTable> entryMemTableClass)
+            throws Exception {
+        setUp(entryMemTableClass, TestBKConfiguration.newServerConfiguration().setSkipListSizeLimit(10));
         fillMemTableAndSnapshot();
         AtomicBoolean firstInterrupted = new AtomicBoolean();
         AtomicBoolean secondInterrupted = new AtomicBoolean();
@@ -393,8 +398,11 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         }
     }
 
-    @Test
-    public void testFatalFailureAfterPermitAcquisitionReturnsPermits() throws Exception {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testFatalFailureAfterPermitAcquisitionReturnsPermits(Class<? extends EntryMemTable> entryMemTableClass)
+            throws Exception {
+        setUp(entryMemTableClass);
         final int initialPermits = memTable.skipListSemaphore.availablePermits();
         AtomicBoolean interrupted = new AtomicBoolean();
         FutureTask<Long> add = newAddEntryTask(1L, interrupted);
@@ -424,9 +432,7 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
     @Test
     public void testParallelFatalFailureRejectsWritesBeforeOtherFlushesComplete() throws Exception {
-        assumeTrue(entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class));
-        memTable.close();
-        memTable = newMemTable(TestBKConfiguration.newServerConfiguration()
+        setUp(EntryMemTableWithParallelFlusher.class, TestBKConfiguration.newServerConfiguration()
                 .setSkipListSizeLimit(20).setNumOfMemtableFlushThreads(2));
         memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
         memTable.addEntry(2L, 1L, ByteBuffer.wrap(new byte[10]), this);
@@ -462,7 +468,7 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
             assertTrue(slowFlushStarted.await(5, TimeUnit.SECONDS));
 
             assertAddEntryFailed(add, expected);
-            assertFalse("The other ledger must still be flushing", flush.isDone());
+            assertFalse(flush.isDone(), "The other ledger must still be flushing");
             ByteBuffer entry = ByteBuffer.wrap(new byte[10]);
             try {
                 memTable.addEntry(3L, 2L, entry, cp -> fail("Terminal failure must reject before the callback"));
@@ -494,9 +500,11 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         }
     }
 
-    @Test
-    public void testOrdinaryFlushFailureAllowsRetryAndPreservesInterrupt() throws Exception {
-        setMemTableSizeLimit(10);
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testOrdinaryFlushFailureAllowsRetryAndPreservesInterrupt(
+            Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass, TestBKConfiguration.newServerConfiguration().setSkipListSizeLimit(10));
         fillMemTableAndSnapshot();
         AtomicBoolean interrupted = new AtomicBoolean();
         FutureTask<Long> add = newAddEntryTask(3L, interrupted);
@@ -569,12 +577,12 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
             memTable.skipListSemaphore.release(10);
             writer.join(5000);
         }
-        assertFalse("Writer must stop", writer.isAlive());
+        assertFalse(writer.isAlive(), "Writer must stop");
     }
 
     @Test
     public void testFlushFailsWhenParallelFlushExecutorIsClosed() throws Exception {
-        assumeTrue(entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class));
+        setUp(EntryMemTableWithParallelFlusher.class);
         memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
         memTable.snapshot();
         memTable.close();
@@ -588,7 +596,7 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
     @Test
     public void testParallelFlushErrorPreservesSnapshot() throws Exception {
-        assumeTrue(entryMemTableClass.equals(EntryMemTableWithParallelFlusher.class));
+        setUp(EntryMemTableWithParallelFlusher.class);
         memTable.addEntry(1L, 1L, ByteBuffer.wrap(new byte[10]), this);
         memTable.snapshot();
 
@@ -625,8 +633,10 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
 
     }
 
-    @Test
-    public void testGetListOfEntriesOfLedger() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testGetListOfEntriesOfLedger(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         Set<EntryKeyValue> flushedKVs = Collections.newSetFromMap(new ConcurrentHashMap<EntryKeyValue, Boolean>());
         KVFLusher flusher = new KVFLusher(flushedKVs);
         int numofEntries = 100;
@@ -635,8 +645,8 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         for (long entryId = 1; entryId <= numofEntries; entryId++) {
             for (long ledgerId = 1; ledgerId <= numOfLedgers; ledgerId++) {
                 random.nextBytes(data);
-                assertTrue(ledgerId + ":" + entryId + " is duplicate in mem-table!",
-                        memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0);
+                assertTrue(memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0,
+                        ledgerId + ":" + entryId + " is duplicate in mem-table!");
             }
         }
         for (long ledgerId = 1; ledgerId <= numOfLedgers; ledgerId++) {
@@ -644,35 +654,38 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
             ArrayList<Long> listOfEntries = new ArrayList<Long>();
             Consumer<Long> addMethod = listOfEntries::add;
             entriesItr.forEachRemaining(addMethod);
-            assertEquals("Number of Entries", numofEntries, listOfEntries.size());
+            assertEquals(numofEntries, listOfEntries.size(), "Number of Entries");
             for (int i = 0; i < numofEntries; i++) {
-                assertEquals("listOfEntries should be sorted", Long.valueOf(i + 1), listOfEntries.get(i));
+                assertEquals(Long.valueOf(i + 1), listOfEntries.get(i), "listOfEntries should be sorted");
             }
         }
-        assertTrue("Snapshot is expected to be empty since snapshot is not done", memTable.snapshot.isEmpty());
-        assertTrue("Take snapshot and returned checkpoint should not be empty", memTable.snapshot() != null);
-        assertFalse("After taking snapshot, snapshot should not be empty ", memTable.snapshot.isEmpty());
+        assertTrue(memTable.snapshot.isEmpty(), "Snapshot is expected to be empty since snapshot is not done");
+        assertTrue(memTable.snapshot() != null, "Take snapshot and returned checkpoint should not be empty");
+        assertFalse(memTable.snapshot.isEmpty(), "After taking snapshot, snapshot should not be empty ");
         for (long ledgerId = 1; ledgerId <= numOfLedgers; ledgerId++) {
             OfLong entriesItr = memTable.getListOfEntriesOfLedger((random.nextInt((int) ledgerId) + 1));
             ArrayList<Long> listOfEntries = new ArrayList<Long>();
             Consumer<Long> addMethod = listOfEntries::add;
             entriesItr.forEachRemaining(addMethod);
-            assertEquals("Number of Entries should be the same even after taking snapshot", numofEntries,
-                    listOfEntries.size());
+            assertEquals(numofEntries, listOfEntries.size(),
+                    "Number of Entries should be the same even after taking snapshot");
             for (int i = 0; i < numofEntries; i++) {
-                assertEquals("listOfEntries should be sorted", Long.valueOf(i + 1), listOfEntries.get(i));
+                assertEquals(Long.valueOf(i + 1), listOfEntries.get(i), "listOfEntries should be sorted");
             }
         }
 
         memTable.flush(flusher);
         for (long ledgerId = 1; ledgerId <= numOfLedgers; ledgerId++) {
             OfLong entriesItr = memTable.getListOfEntriesOfLedger((random.nextInt((int) ledgerId) + 1));
-            assertFalse("After flushing there shouldn't be entries in memtable", entriesItr.hasNext());
+            assertFalse(entriesItr.hasNext(), "After flushing there shouldn't be entries in memtable");
         }
     }
 
-    @Test
-    public void testGetListOfEntriesOfLedgerFromBothKVMapAndSnapshot() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testGetListOfEntriesOfLedgerFromBothKVMapAndSnapshot(Class<? extends EntryMemTable> entryMemTableClass)
+            throws Exception {
+        setUp(entryMemTableClass);
         int numofEntries = 100;
         int newNumOfEntries = 200;
         int numOfLedgers = 5;
@@ -680,20 +693,20 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         for (long entryId = 1; entryId <= numofEntries; entryId++) {
             for (long ledgerId = 1; ledgerId <= numOfLedgers; ledgerId++) {
                 random.nextBytes(data);
-                assertTrue(ledgerId + ":" + entryId + " is duplicate in mem-table!",
-                        memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0);
+                assertTrue(memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0,
+                        ledgerId + ":" + entryId + " is duplicate in mem-table!");
             }
         }
 
-        assertTrue("Snapshot is expected to be empty since snapshot is not done", memTable.snapshot.isEmpty());
-        assertTrue("Take snapshot and returned checkpoint should not be empty", memTable.snapshot() != null);
-        assertFalse("After taking snapshot, snapshot should not be empty ", memTable.snapshot.isEmpty());
+        assertTrue(memTable.snapshot.isEmpty(), "Snapshot is expected to be empty since snapshot is not done");
+        assertTrue(memTable.snapshot() != null, "Take snapshot and returned checkpoint should not be empty");
+        assertFalse(memTable.snapshot.isEmpty(), "After taking snapshot, snapshot should not be empty ");
 
         for (long entryId = numofEntries + 1; entryId <= newNumOfEntries; entryId++) {
             for (long ledgerId = 1; ledgerId <= numOfLedgers; ledgerId++) {
                 random.nextBytes(data);
-                assertTrue(ledgerId + ":" + entryId + " is duplicate in mem-table!",
-                        memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0);
+                assertTrue(memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0,
+                        ledgerId + ":" + entryId + " is duplicate in mem-table!");
             }
         }
 
@@ -702,15 +715,18 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
             ArrayList<Long> listOfEntries = new ArrayList<Long>();
             Consumer<Long> addMethod = listOfEntries::add;
             entriesItr.forEachRemaining(addMethod);
-            assertEquals("Number of Entries should be the same", newNumOfEntries, listOfEntries.size());
+            assertEquals(newNumOfEntries, listOfEntries.size(), "Number of Entries should be the same");
             for (int i = 0; i < newNumOfEntries; i++) {
-                assertEquals("listOfEntries should be sorted", Long.valueOf(i + 1), listOfEntries.get(i));
+                assertEquals(Long.valueOf(i + 1), listOfEntries.get(i), "listOfEntries should be sorted");
             }
         }
     }
 
-    @Test
-    public void testGetListOfEntriesOfLedgerWhileAddingConcurrently() throws IOException, InterruptedException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testGetListOfEntriesOfLedgerWhileAddingConcurrently(Class<? extends EntryMemTable> entryMemTableClass)
+            throws Exception {
+        setUp(entryMemTableClass);
         final int numofEntries = 100;
         final int newNumOfEntries = 200;
         final int concurrentAddOfEntries = 300;
@@ -718,18 +734,18 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
         byte[] data = new byte[10];
         for (long entryId = 1; entryId <= numofEntries; entryId++) {
             random.nextBytes(data);
-            assertTrue(ledgerId + ":" + entryId + " is duplicate in mem-table!",
-                    memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0);
+            assertTrue(memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0,
+                    ledgerId + ":" + entryId + " is duplicate in mem-table!");
         }
 
-        assertTrue("Snapshot is expected to be empty since snapshot is not done", memTable.snapshot.isEmpty());
-        assertTrue("Take snapshot and returned checkpoint should not be empty", memTable.snapshot() != null);
-        assertFalse("After taking snapshot, snapshot should not be empty ", memTable.snapshot.isEmpty());
+        assertTrue(memTable.snapshot.isEmpty(), "Snapshot is expected to be empty since snapshot is not done");
+        assertTrue(memTable.snapshot() != null, "Take snapshot and returned checkpoint should not be empty");
+        assertFalse(memTable.snapshot.isEmpty(), "After taking snapshot, snapshot should not be empty ");
 
         for (long entryId = numofEntries + 1; entryId <= newNumOfEntries; entryId++) {
             random.nextBytes(data);
-            assertTrue(ledgerId + ":" + entryId + " is duplicate in mem-table!",
-                    memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0);
+            assertTrue(memTable.addEntry(ledgerId, entryId, ByteBuffer.wrap(data), this) != 0,
+                    ledgerId + ":" + entryId + " is duplicate in mem-table!");
         }
 
         AtomicBoolean successfullyAdded = new AtomicBoolean(true);
@@ -764,15 +780,17 @@ public class EntryMemTableTest implements CacheCallback, SkipListFlusher, Checkp
             Thread.sleep(5);
         }
         threadToAdd.join(5000);
-        assertTrue("Entries should be added successfully in the spawned thread", successfullyAdded.get());
+        assertTrue(successfullyAdded.get(), "Entries should be added successfully in the spawned thread");
 
         for (int i = 0; i < newNumOfEntries; i++) {
-            assertEquals("listOfEntries should be sorted", Long.valueOf(i + 1), listOfEntries.get(i));
+            assertEquals(Long.valueOf(i + 1), listOfEntries.get(i), "listOfEntries should be sorted");
         }
     }
 
-    @Test
-    public void testAddSameEntries() throws IOException {
+    @ParameterizedTest
+    @MethodSource("memTableClass")
+    public void testAddSameEntries(Class<? extends EntryMemTable> entryMemTableClass) throws Exception {
+        setUp(entryMemTableClass);
         final long ledgerId = 1;
         final long entryId = 1;
         final int size = 10;

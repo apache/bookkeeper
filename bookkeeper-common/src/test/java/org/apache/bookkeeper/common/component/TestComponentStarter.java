@@ -30,7 +30,7 @@ import java.lang.Thread.UncaughtExceptionHandler;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.bookkeeper.common.component.ComponentStarter.ComponentShutdownHook;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test Case of {@link ComponentStarter}.

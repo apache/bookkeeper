@@ -20,10 +20,10 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
@@ -49,7 +49,7 @@ import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Verifies that a flush waiting in fsync does not block {@code addEntry}.
@@ -105,17 +105,17 @@ public class EntryLogManagerFlushConcurrencyTest {
                 }
             }, "entry-log-flush");
             flushThread.start();
-            assertTrue("flush did not reach forceWrite", forceStarted.await(10, TimeUnit.SECONDS));
+            assertTrue(forceStarted.await(10, TimeUnit.SECONDS), "flush did not reach forceWrite");
 
             Future<Long> addFuture = addExecutor.submit(() -> manager.addEntry(0L, entry, false));
             // With the manager monitor held across the fsync, this would time out.
             addFuture.get(5, TimeUnit.SECONDS);
-            assertTrue("flush should still be waiting in forceWrite", flushThread.isAlive());
+            assertTrue(flushThread.isAlive(), "flush should still be waiting in forceWrite");
 
             releaseForce.countDown();
             flushThread.join(TimeUnit.SECONDS.toMillis(10));
-            assertFalse("flush thread did not finish", flushThread.isAlive());
-            assertNull("flush should succeed", flushFailure.get());
+            assertFalse(flushThread.isAlive(), "flush thread did not finish");
+            assertNull(flushFailure.get(), "flush should succeed");
         } finally {
             releaseForce.countDown();
             addExecutor.shutdownNow();
@@ -147,7 +147,7 @@ public class EntryLogManagerFlushConcurrencyTest {
                     (EntryLogManagerForEntryLogPerLedger) entryLogger.getEntryLogManager();
             manager.setCurrentLogForLedgerAndAddToRotate(0L, current);
             flushThread.start();
-            assertTrue("flush did not reach forceWrite", forceStarted.await(10, TimeUnit.SECONDS));
+            assertTrue(forceStarted.await(10, TimeUnit.SECONDS), "flush did not reach forceWrite");
 
             Future<Long> handoff = handoffExecutor.submit(() -> {
                 manager.setCurrentLogForLedgerAndAddToRotate(0L, replacement);
@@ -155,14 +155,14 @@ public class EntryLogManagerFlushConcurrencyTest {
             });
             // With the manager monitor held across the fsync, rotation would time out here.
             Long location = handoff.get(5, TimeUnit.SECONDS);
-            assertEquals("entry must be written to the replacement log", 2L, (long) (location >>> 32));
-            assertTrue("replacement channel must receive the entry", replacement.position() > 0);
-            assertTrue("flush should still be waiting in forceWrite", flushThread.isAlive());
+            assertEquals(2L, (long) (location >>> 32), "entry must be written to the replacement log");
+            assertTrue(replacement.position() > 0, "replacement channel must receive the entry");
+            assertTrue(flushThread.isAlive(), "flush should still be waiting in forceWrite");
 
             releaseForce.countDown();
             flushThread.join(TimeUnit.SECONDS.toMillis(10));
-            assertFalse("flush thread did not finish", flushThread.isAlive());
-            assertNull("flush should succeed", flushFailure.get());
+            assertFalse(flushThread.isAlive(), "flush thread did not finish");
+            assertNull(flushFailure.get(), "flush should succeed");
         } finally {
             releaseForce.countDown();
             flushThread.join(TimeUnit.SECONDS.toMillis(10));
@@ -205,20 +205,20 @@ public class EntryLogManagerFlushConcurrencyTest {
                     (EntryLogManagerForSingleEntryLog) entryLogger.getEntryLogManager();
             manager.setCurrentLogForLedgerAndAddToRotate(0L, current);
             flushThread.start();
-            assertTrue("flush did not reach forceWrite", forceStarted.await(10, TimeUnit.SECONDS));
+            assertTrue(forceStarted.await(10, TimeUnit.SECONDS), "flush did not reach forceWrite");
 
             checkpointThread.start();
-            assertTrue("checkpoint did not start", checkpointStarted.await(10, TimeUnit.SECONDS));
+            assertTrue(checkpointStarted.await(10, TimeUnit.SECONDS), "checkpoint did not start");
             // flush() holds flushLock while waiting in fsync, so checkpoint() must wait.
-            assertFalse("checkpoint must wait for the in-progress flush",
-                    checkpointDone.await(500, TimeUnit.MILLISECONDS));
+            assertFalse(checkpointDone.await(500, TimeUnit.MILLISECONDS),
+                    "checkpoint must wait for the in-progress flush");
 
             releaseForce.countDown();
-            assertTrue("checkpoint should finish after the flush", checkpointDone.await(10, TimeUnit.SECONDS));
+            assertTrue(checkpointDone.await(10, TimeUnit.SECONDS), "checkpoint should finish after the flush");
             flushThread.join(TimeUnit.SECONDS.toMillis(10));
-            assertFalse("flush thread did not finish", flushThread.isAlive());
-            assertNull("flush should succeed", flushFailure.get());
-            assertNull("checkpoint should succeed", checkpointFailure.get());
+            assertFalse(flushThread.isAlive(), "flush thread did not finish");
+            assertNull(flushFailure.get(), "flush should succeed");
+            assertNull(checkpointFailure.get(), "checkpoint should succeed");
         } finally {
             releaseForce.countDown();
             flushThread.join(TimeUnit.SECONDS.toMillis(10));

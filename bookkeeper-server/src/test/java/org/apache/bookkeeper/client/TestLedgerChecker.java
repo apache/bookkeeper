@@ -20,9 +20,9 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.GenericCallback;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,14 +93,14 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
         }
 
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh);
-        assertNotNull("Result shouldn't be null", result);
+        assertNotNull(result, "Result shouldn't be null");
         for (LedgerFragment r : result) {
             LOG.info("unreplicated fragment: {}", r);
         }
 
-        assertEquals("Should have one missing fragment", 1, result.size());
-        assertTrue("Fragment should be missing from first replica",
-            result.iterator().next().getAddresses().contains(replicaToKill));
+        assertEquals(1, result.size(), "Should have one missing fragment");
+        assertTrue(result.iterator().next().getAddresses().contains(replicaToKill),
+            "Fragment should be missing from first replica");
 
         BookieId replicaToKill2 = lh.getLedgerMetadata()
                 .getAllEnsembles().get(0L).get(1);
@@ -108,14 +108,14 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
         killBookie(replicaToKill2);
 
         result = getUnderReplicatedFragments(lh);
-        assertNotNull("Result shouldn't be null", result);
+        assertNotNull(result, "Result shouldn't be null");
         for (LedgerFragment r : result) {
             LOG.info("unreplicated fragment: {}", r);
         }
 
         AtomicInteger number = new AtomicInteger();
         result.forEach(ledgerFragment -> number.addAndGet(ledgerFragment.getAddresses().size()));
-        assertEquals("Should have three missing fragments", 3, number.get());
+        assertEquals(3, number.get(), "Should have three missing fragments");
     }
 
     /**
@@ -162,13 +162,13 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
 
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh);
 
-        assertNotNull("Result shouldn't be null", result);
+        assertNotNull(result, "Result shouldn't be null");
 
         for (LedgerFragment r : result) {
             LOG.info("unreplicated fragment: {}", r);
         }
 
-        assertEquals("Empty fragment should be considered missing", 1, result.size());
+        assertEquals(1, result.size(), "Empty fragment should be considered missing");
     }
 
     /**
@@ -196,15 +196,16 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
         lh.addEntry(TEST_LEDGER_ENTRY_DATA);
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh);
 
-        assertNotNull("Result shouldn't be null", result);
+        assertNotNull(result, "Result shouldn't be null");
 
         for (LedgerFragment r : result) {
             LOG.info("unreplicated fragment: {}", r);
         }
 
-        assertEquals("Empty fragment should be considered missing", 2, result.size());
-        assertEquals("There should be 2 failed bookies in the fragment",
-                2, result.iterator().next().getBookiesIndexes().size());
+        assertEquals(2, result.size(), "Empty fragment should be considered missing");
+        assertEquals(2,
+                result.iterator().next().getBookiesIndexes().size(),
+                "There should be 2 failed bookies in the fragment");
     }
 
     /**
@@ -238,12 +239,14 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
             retries--;
             Thread.sleep(500);
         }
-        assertEquals("Ledger exists", true, noSuchLedger);
+        assertEquals(true, noSuchLedger, "Ledger exists");
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh);
-        assertNotNull("Result shouldn't be null", result);
+        assertNotNull(result, "Result shouldn't be null");
 
-        assertEquals("There should be 0 fragments. But returned fragments are "
-                + result, 0, result.size());
+        assertEquals(0,
+                result.size(),
+                "There should be 0 fragments. But returned fragments are "
+                + result);
     }
 
     /**
@@ -271,15 +274,16 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
 
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh);
 
-        assertNotNull("Result shouldn't be null", result);
+        assertNotNull(result, "Result shouldn't be null");
 
         for (LedgerFragment r : result) {
             LOG.info("unreplicated fragment: {}", r);
         }
 
-        assertEquals("There should be 1 fragments", 1, result.size());
-        assertEquals("There should be 3 failed bookies in the fragment",
-                3, result.iterator().next().getBookiesIndexes().size());
+        assertEquals(1, result.size(), "There should be 1 fragments");
+        assertEquals(3,
+                result.iterator().next().getBookiesIndexes().size(),
+                "There should be 3 failed bookies in the fragment");
     }
 
     /**
@@ -291,9 +295,11 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
         LedgerHandle lh = bkc.createLedger(3, 2, BookKeeper.DigestType.CRC32,
                 TEST_LEDGER_PASSWORD);
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("There should be 0 fragments. But returned fragments are "
-                + result, 0, result.size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(0,
+                result.size(),
+                "There should be 0 fragments. But returned fragments are "
+                + result);
     }
 
     /**
@@ -311,10 +317,11 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
             killBookie(b);
         }
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("There should be 1 fragments.", 1, result.size());
-        assertEquals("There should be 3 failed bookies in the fragment",
-                3, result.iterator().next().getBookiesIndexes().size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(1, result.size(), "There should be 1 fragments.");
+        assertEquals(3,
+                result.iterator().next().getBookiesIndexes().size(),
+                "There should be 3 failed bookies in the fragment");
     }
 
     /**
@@ -340,11 +347,14 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
                 TEST_LEDGER_PASSWORD);
 
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh1);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("There should be 1 fragment. But returned fragments are "
-                + result, 1, result.size());
-        assertEquals("There should be 1 failed bookies in the fragment",
-                1, result.iterator().next().getBookiesIndexes().size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(1,
+                result.size(),
+                "There should be 1 fragment. But returned fragments are "
+                + result);
+        assertEquals(1,
+                result.iterator().next().getBookiesIndexes().size(),
+                "There should be 1 failed bookies in the fragment");
     }
 
     /**
@@ -383,16 +393,20 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
                 TEST_LEDGER_PASSWORD);
 
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh1);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("There should be 2 fragments. But returned fragments are "
-                + result, 2, result.size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(2,
+                result.size(),
+                "There should be 2 fragments. But returned fragments are "
+                + result);
         for (LedgerFragment lf : result) {
             if (lf.getFirstEntryId() == 0L) {
-                assertEquals("There should be 2 failed bookies in first fragment",
-                        2, lf.getBookiesIndexes().size());
+                assertEquals(2,
+                        lf.getBookiesIndexes().size(),
+                        "There should be 2 failed bookies in first fragment");
             } else {
-                assertEquals("There should be 1 failed bookie in second fragment",
-                        1, lf.getBookiesIndexes().size());
+                assertEquals(1,
+                        lf.getBookiesIndexes().size(),
+                        "There should be 1 failed bookie in second fragment");
             }
         }
     }
@@ -419,9 +433,11 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
                 TEST_LEDGER_PASSWORD);
 
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh1);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("Empty fragment should be considered missing"
-                + result, 1, result.size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(1,
+                result.size(),
+                "Empty fragment should be considered missing"
+                + result);
     }
 
     /**
@@ -448,9 +464,11 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
                 TEST_LEDGER_PASSWORD);
 
         Set<LedgerFragment> result = getUnderReplicatedFragments(lh1);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("Empty fragment should be considered missing"
-                + result, 1, result.size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(1,
+                result.size(),
+                "Empty fragment should be considered missing"
+                + result);
         lh1.close();
 
         // kill bookie 1
@@ -465,11 +483,14 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
                 TEST_LEDGER_PASSWORD);
 
         result = getUnderReplicatedFragments(lh1);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("There should be 1 fragment. But returned fragments are "
-                + result, 1, result.size());
-        assertEquals("There should be 2 failed bookies in the fragment",
-                2, result.iterator().next().getBookiesIndexes().size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(1,
+                result.size(),
+                "There should be 1 fragment. But returned fragments are "
+                + result);
+        assertEquals(2,
+                result.iterator().next().getBookiesIndexes().size(),
+                "There should be 2 failed bookies in the fragment");
         lh1.close();
 
         // kill bookie 0
@@ -484,11 +505,14 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
                 TEST_LEDGER_PASSWORD);
 
         result = getUnderReplicatedFragments(lh1);
-        assertNotNull("Result shouldn't be null", result);
-        assertEquals("There should be 1 fragment. But returned fragments are "
-                + result, 1, result.size());
-        assertEquals("There should be 3 failed bookies in the fragment",
-                3, result.iterator().next().getBookiesIndexes().size());
+        assertNotNull(result, "Result shouldn't be null");
+        assertEquals(1,
+                result.size(),
+                "There should be 1 fragment. But returned fragments are "
+                + result);
+        assertEquals(3,
+                result.iterator().next().getBookiesIndexes().size(),
+                "There should be 3 failed bookies in the fragment");
         lh1.close();
     }
 
@@ -511,7 +535,7 @@ public class TestLedgerChecker extends BookKeeperClusterTestCase {
         Set<LedgerFragment> result = cb.waitAndGetResult();
 
         // Note that the bookieWatcher mock is set to make the ledger underreplicated
-        assertEquals("The one ledger should be considered underreplicated.", 1, result.size());
+        assertEquals(1, result.size(), "The one ledger should be considered underreplicated.");
         verify(bookieWatcher, times(3)).isBookieUnavailable(any());
     }
 

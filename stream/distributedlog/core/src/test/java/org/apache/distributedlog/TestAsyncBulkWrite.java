@@ -21,8 +21,8 @@ import static org.apache.distributedlog.DLMTestUtil.validateFutureFailed;
 import static org.apache.distributedlog.DLMTestUtil.validateFutureSucceededAndGetResult;
 import static org.apache.distributedlog.LogRecord.MAX_LOGRECORDSET_SIZE;
 import static org.apache.distributedlog.LogRecord.MAX_LOGRECORD_SIZE;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -36,9 +36,8 @@ import org.apache.distributedlog.exceptions.WriteCancelledException;
 import org.apache.distributedlog.exceptions.WriteException;
 import org.apache.distributedlog.util.FailpointUtils;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test cases for bulk writes.
@@ -46,8 +45,6 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestAsyncBulkWrite extends TestDistributedLogBase {
 
-    @Rule
-    public TestName runtime = new TestName();
 
     protected final DistributedLogConfiguration testConf;
 
@@ -63,7 +60,8 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
      * Expected: first 10 good records succeed, the too-large-record will be rejected, while
      *           the last 10 good records will be cancelled because their previous write is rejected.
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncBulkWritePartialFailureBufferFailure() throws Exception {
         String name = "distrlog-testAsyncBulkWritePartialFailure";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -108,7 +106,8 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncBulkWriteTotalFailureTransmitFailure() throws Exception {
         String name = "distrlog-testAsyncBulkWriteTotalFailureDueToTransmitFailure";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -141,7 +140,8 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncBulkWriteNoLedgerRollWithPartialFailures() throws Exception {
         String name = "distrlog-testAsyncBulkWriteNoLedgerRollWithPartialFailures";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -186,7 +186,8 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
      * Test Case: A large write batch will span records into multiple entries and ledgers.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSimpleAsyncBulkWriteSpanningEntryAndLedger() throws Exception {
         String name = "distrlog-testSimpleAsyncBulkWriteSpanningEntryAndLedger";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -228,7 +229,8 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
      * Test Case: A large write batch will span multiple packets.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncBulkWriteSpanningPackets() throws Exception {
         String name = "distrlog-testAsyncBulkWriteSpanningPackets";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
@@ -257,7 +259,8 @@ public class TestAsyncBulkWrite extends TestDistributedLogBase {
      * Test Case: Test Transmit Failures when a large write batch spans multiple packets.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAsyncBulkWriteSpanningPacketsWithTransmitFailure() throws Exception {
         String name = "distrlog-testAsyncBulkWriteSpanningPacketsWithTransmitFailure";
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();

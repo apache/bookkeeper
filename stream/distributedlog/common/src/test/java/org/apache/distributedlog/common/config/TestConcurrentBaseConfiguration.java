@@ -17,16 +17,19 @@
  */
 package org.apache.distributedlog.common.config;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Unit test of {@link ConcurrentBaseConfiguration}.
  */
 public class TestConcurrentBaseConfiguration {
 
-    @Test(timeout = 20000)
+    @Test
+    @Timeout(20)
     public void testBasicOperations() throws Exception {
         ConcurrentBaseConfiguration conf = new ConcurrentBaseConfiguration();
         conf.setProperty("prop1", "1");
@@ -34,13 +37,13 @@ public class TestConcurrentBaseConfiguration {
         conf.setProperty("prop1", "2");
         assertEquals(2, conf.getInt("prop1"));
         conf.clearProperty("prop1");
-        assertEquals(null, conf.getInteger("prop1", null));
+        assertNull(conf.getInteger("prop1", null));
         conf.setProperty("prop1", "1");
         conf.setProperty("prop2", "2");
         assertEquals(1, conf.getInt("prop1"));
         assertEquals(2, conf.getInt("prop2"));
         conf.clearProperty("prop1");
-        assertEquals(null, conf.getInteger("prop1", null));
+        assertNull(conf.getInteger("prop1", null));
         assertEquals(2, conf.getInt("prop2"));
     }
 

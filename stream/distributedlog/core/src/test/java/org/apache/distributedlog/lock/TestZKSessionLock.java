@@ -25,10 +25,10 @@ import static org.apache.distributedlog.lock.ZKSessionLock.getLockPathPrefixV2;
 import static org.apache.distributedlog.lock.ZKSessionLock.getLockPathPrefixV3;
 import static org.apache.distributedlog.lock.ZKSessionLock.parseMemberID;
 import static org.apache.distributedlog.lock.ZKSessionLock.serializeClientId;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -56,11 +56,11 @@ import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.KeeperException;
 import org.apache.zookeeper.ZooDefs;
 import org.apache.zookeeper.ZooKeeper;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Distributed Lock Tests.
@@ -68,8 +68,7 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestZKSessionLock extends ZooKeeperClusterTestCase {
 
-    @Rule
-    public TestName testNames = new TestName();
+    private String testName;
 
     private static final  int sessionTimeoutMs = 2000;
 
@@ -77,8 +76,9 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
     private ZooKeeperClient zkc0; // used for checking
     private OrderedScheduler lockStateExecutor;
 
-    @Before
-    public void setup() throws Exception {
+    @BeforeEach
+    public void setup(TestInfo testInfo) throws Exception {
+        testName = testInfo.getTestMethod().get().getName();
         zkc = ZooKeeperClientBuilder.newBuilder()
                 .name("zkc")
                 .uri(DLMTestUtil.createDLMURI(zkPort, "/"))
@@ -98,7 +98,7 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
         zkc0.close();
@@ -136,7 +136,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         return children;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testParseClientID() throws Exception {
         ZooKeeper zk = zkc.get();
 
@@ -177,7 +178,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         assertEquals(Pair.of("malformed", 12345678L), Utils.ioResult(asyncParseClientID(zk, lockPath, node9)));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testParseMemberID() throws Exception {
         assertEquals(Integer.MAX_VALUE, parseMemberID("badnode"));
         assertEquals(Integer.MAX_VALUE, parseMemberID("badnode_badnode"));
@@ -185,7 +187,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         assertEquals(123, parseMemberID("member_000123"));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAreLockWaitersInSameSession() throws Exception {
         ZooKeeper zk = zkc.get();
 
@@ -199,15 +202,16 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         String node2 = getLockIdFromPath(createLockNodeV3(zk, lockPath, clientId2));
         String node3 = getLockIdFromPath(createLockNodeV3(zk, lockPath, clientId1));
 
-        assertEquals(node1 + " and " + node3 + " should be in same session.",
-                true, areLockWaitersInSameSession(node1, node3));
-        assertEquals(node1 + " and " + node2 + " should be not in same session.",
-                false, areLockWaitersInSameSession(node1, node2));
-        assertEquals(node3 + " and " + node2 + " should be not in same session.",
-                false, areLockWaitersInSameSession(node3, node2));
+        assertEquals(true, areLockWaitersInSameSession(node1, node3),
+                node1 + " and " + node3 + " should be in same session.");
+        assertEquals(false, areLockWaitersInSameSession(node1, node2),
+                node1 + " and " + node2 + " should be not in same session.");
+        assertEquals(false, areLockWaitersInSameSession(node3, node2),
+                node3 + " and " + node2 + " should be not in same session.");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testExecuteLockAction() throws Exception {
         String lockPath = "/test-execute-lock-action";
         String clientId = "test-execute-lock-action-" + System.currentTimeMillis();
@@ -232,7 +236,7 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
             }
         });
         latch1.await();
-        assertEquals("counter should be increased in same epoch", 1, counter.get());
+        assertEquals(1, counter.get(), "counter should be increased in same epoch");
 
         // lock action would not be executed in same epoch
         final CountDownLatch latch2 = new CountDownLatch(1);
@@ -259,7 +263,7 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
             }
         });
         latch2.await();
-        assertEquals("counter should not be increased in different epochs", 1, counter.get());
+        assertEquals(1, counter.get(), "counter should not be increased in different epochs");
 
         // lock action would not be executed in same epoch and promise would be satisfied with exception
         CompletableFuture<Void> promise = new CompletableFuture<Void>();
@@ -280,7 +284,7 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         } catch (EpochChangedException ece) {
             // expected
         }
-        assertEquals("counter should not be increased in different epochs", 1, counter.get());
+        assertEquals(1, counter.get(), "counter should not be increased in different epochs");
 
         lockStateExecutor.shutdown();
     }
@@ -290,7 +294,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockAfterUnlock() throws Exception {
         String lockPath = "/test-lock-after-unlock";
         String clientId = "test-lock-after-unlock";
@@ -337,9 +342,10 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUnlockTimeout() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         String lockPath = "/" + name;
         String clientId = name;
 
@@ -369,9 +375,10 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testTryCloseRaceCondition() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         String lockPath = "/" + name;
         String clientId = name;
 
@@ -402,9 +409,10 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testTryAcquireTimeout() throws Exception {
-        String name = testNames.getMethodName();
+        String name = testName;
         String lockPath = "/" + name;
         String clientId = name;
 
@@ -429,12 +437,14 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBasicLockUnlock0() throws Exception {
         testBasicLockUnlock(0);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBasicLockUnlock1() throws Exception {
         testBasicLockUnlock(Long.MAX_VALUE);
     }
@@ -489,7 +499,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockOnNonExistedLock() throws Exception {
         String lockPath = "/test-lock-on-non-existed-lock";
         String clientId = "test-lock-on-non-existed-lock";
@@ -516,12 +527,14 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         assertEquals(State.CLOSED, lock.getLockState());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSomeoneHeldLock0() throws Exception {
         testLockWhenSomeoneHeldLock(0);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSomeoneHeldLock1() throws Exception {
         testLockWhenSomeoneHeldLock(500);
     }
@@ -583,7 +596,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         lock2.unlock();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenPreviousLockZnodeStillExists() throws Exception {
         String lockPath = "/test-lock-when-previous-lock-znode-still-exists-"
                 + System.currentTimeMillis();
@@ -619,12 +633,14 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         lock0.unlock();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWaitForLockUnlock() throws Exception {
         testWaitForLockReleased("/test-wait-for-lock-unlock", true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testWaitForLockExpired() throws Exception {
         testWaitForLockReleased("/test-wait-for-lock-expired", false);
     }
@@ -702,7 +718,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      *
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockListenerOnExpired() throws Exception {
         String lockPath = "/test-lock-listener-on-expired";
         String clientId = "test-lock-listener-on-expired-" + System.currentTimeMillis();
@@ -741,12 +758,14 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         lock.unlock();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSessionExpiredBeforeLock0() throws Exception {
         testSessionExpiredBeforeLock(0);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSessionExpiredBeforeLock1() throws Exception {
         testSessionExpiredBeforeLock(Long.MAX_VALUE);
     }
@@ -792,7 +811,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         assertEquals(0, children.size());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testSessionExpiredForLockWaiter() throws Exception {
         String lockPath = "/test-session-expired-for-lock-waiter";
         String clientId0 = "test-session-expired-for-lock-waiter-0";
@@ -860,12 +880,14 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         return children;
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockUseSameClientIdButDifferentSessions0() throws Exception {
         testLockUseSameClientIdButDifferentSessions(true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockUseSameClientIdButDifferentSessions1() throws Exception {
         testLockUseSameClientIdButDifferentSessions(false);
     }
@@ -943,7 +965,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         lock1_1.unlock();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWithMultipleSiblingWaiters() throws Exception {
         String lockPath = "/test-lock-with-multiple-sibling-waiters";
         String clientId = "client-id";
@@ -974,7 +997,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      * Immediate lock and unlock first lock.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseDifferentLockId0() throws Exception {
         testLockWhenSiblingUseDifferentLockId(0, true);
     }
@@ -983,7 +1007,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      * Immediate lock and expire first lock.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseDifferentLockId1() throws Exception {
         testLockWhenSiblingUseDifferentLockId(0, false);
     }
@@ -992,7 +1017,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      * Wait Lock and unlock lock0_0 and lock1.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseDifferentLockId2() throws Exception {
         testLockWhenSiblingUseDifferentLockId(Long.MAX_VALUE, true);
     }
@@ -1001,7 +1027,8 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
      * Wait Lock and expire first & third lock.
      * @throws Exception
      */
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseDifferentLockId3() throws Exception {
         testLockWhenSiblingUseDifferentLockId(Long.MAX_VALUE, false);
     }
@@ -1159,22 +1186,26 @@ public class TestZKSessionLock extends ZooKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseSameLockId0() throws Exception {
         testLockWhenSiblingUseSameLockId(0, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseSameLockId1() throws Exception {
         testLockWhenSiblingUseSameLockId(0, false);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseSameLockId2() throws Exception {
         testLockWhenSiblingUseSameLockId(Long.MAX_VALUE, true);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testLockWhenSiblingUseSameLockId3() throws Exception {
         testLockWhenSiblingUseSameLockId(Long.MAX_VALUE, false);
     }

@@ -17,8 +17,9 @@
  */
 package org.apache.bookkeeper.tls;
 
-import org.junit.Assert;
-import org.junit.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import org.junit.jupiter.api.Test;
 
 /**
  * Test Bouncy Castle Provider load non FIPS version.
@@ -31,6 +32,6 @@ public class TestBCNonFips {
     @Test
     public void testGetBouncyCastleProviderName() {
         String bcName = TLSContextFactory.getProvider().getName();
-        Assert.assertEquals(bcName, TLSContextFactory.BC);
+        assertEquals(TLSContextFactory.BC, bcName);
     }
 }

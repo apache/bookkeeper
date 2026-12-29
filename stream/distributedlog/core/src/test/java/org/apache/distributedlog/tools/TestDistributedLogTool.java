@@ -17,9 +17,9 @@
  */
 package org.apache.distributedlog.tools;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.net.URI;
 import lombok.CustomLog;
@@ -46,8 +46,9 @@ import org.apache.distributedlog.tools.DistributedLogTool.ShowCommand;
 import org.apache.distributedlog.tools.DistributedLogTool.TruncateCommand;
 import org.apache.distributedlog.tools.DistributedLogTool.TruncateStreamCommand;
 import org.apache.zookeeper.KeeperException;
-import org.junit.BeforeClass;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Case for {@link DistributedLogTool}s.
@@ -63,7 +64,7 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
 
     static final String ADMIN_TOOL = org.apache.distributedlog.admin.DistributedLogAdmin.class.getName();
 
-    @BeforeClass
+    @BeforeAll
     public static void setupDefaults() throws Exception {
         defaultUri = DLMTestUtil.createDLMURI(zkPort, defaultPath);
         DistributedLogManager dlm = DLMTestUtil.createNewDLM("DefaultStream", conf, defaultUri);
@@ -114,12 +115,14 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         assertEquals(0, cmd.runCmd());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolCreate() throws Exception {
         createStream(defaultUri, "0", "TestPrefix", null);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolCreateZkAclId() throws Exception {
         createStream(defaultUri, "0", "CreateAclStream", defaultPrivilegedZkAclId);
         try {
@@ -131,13 +134,15 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolDelete() throws Exception {
         createStream(defaultUri, "1", "TestPrefix", null);
         deleteStream(defaultUri, "1TestPrefix");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolDeleteAllocPool() throws Exception {
         try {
             DeleteAllocatorPoolCommand cmd = new DeleteAllocatorPoolCommand();
@@ -148,12 +153,14 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolList() throws Exception {
         list(defaultUri);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolDump() throws Exception {
         DumpCommand cmd = new DumpCommand();
         cmd.setUri(defaultUri);
@@ -162,14 +169,16 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         assertEquals(0, cmd.runCmd());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolShow() throws Exception {
         ShowCommand cmd = new ShowCommand();
         cmd.setUri(defaultUri);
         cmd.setStreamName("DefaultStream");
         assertEquals(0, cmd.runCmd());
     }
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolTruncate() throws Exception {
         DistributedLogManager dlm = DLMTestUtil.createNewDLM("TruncateStream", conf, defaultUri);
         DLMTestUtil.generateCompletedLogSegments(dlm, conf, 3, 1000);
@@ -182,7 +191,8 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         assertEquals(0, cmd.runCmd());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolInspect() throws Exception {
         InspectCommand cmd = new InspectCommand();
         cmd.setUri(defaultUri);
@@ -190,7 +200,8 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         assertEquals(0, cmd.runCmd());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolReadLastConfirmed() throws Exception {
         ReadLastConfirmedCommand cmd = new ReadLastConfirmedCommand();
         cmd.setUri(defaultUri);
@@ -204,7 +215,8 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolReadEntriesCommand() throws Exception {
         ReadEntriesCommand cmd = new ReadEntriesCommand();
         cmd.setUri(defaultUri);
@@ -215,7 +227,8 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testToolTruncateStream() throws Exception {
         DistributedLogConfiguration confLocal = new DistributedLogConfiguration();
         confLocal.addConfiguration(conf);

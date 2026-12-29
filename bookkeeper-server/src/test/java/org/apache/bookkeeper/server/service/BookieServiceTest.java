@@ -17,10 +17,10 @@
  */
 package org.apache.bookkeeper.server.service;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -44,7 +44,7 @@ import org.apache.bookkeeper.net.BookieSocketAddress;
 import org.apache.bookkeeper.proto.BookieServer;
 import org.apache.bookkeeper.server.conf.BookieConfiguration;
 import org.apache.bookkeeper.stats.NullStatsLogger;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests for {@link BookieService} lifecycle failure propagation.
@@ -87,7 +87,7 @@ public class BookieServiceTest {
             assertEquals(ExitCode.BOOKIE_EXCEPTION, e.getExitCode());
         }
 
-        assertNull("the deferred path must not start the lifecycle shutdown hook", handled.get());
+        assertNull(handled.get(), "the deferred path must not start the lifecycle shutdown hook");
         assertEquals(ExitCode.BOOKIE_EXCEPTION, service.getStartupExitCode());
         verify(server).start();
     }
@@ -106,7 +106,7 @@ public class BookieServiceTest {
 
         service.start();
 
-        assertEquals("the lifecycle handler must run exactly once", 1, handled.get());
+        assertEquals(1, handled.get(), "the lifecycle handler must run exactly once");
         assertEquals(ExitCode.SERVER_EXCEPTION, service.getStartupExitCode());
         verify(server).start();
     }
@@ -125,7 +125,7 @@ public class BookieServiceTest {
 
         service.start();
 
-        assertEquals("the lifecycle handler must run exactly once", 1, handled.get());
+        assertEquals(1, handled.get(), "the lifecycle handler must run exactly once");
         assertEquals(ExitCode.SERVER_EXCEPTION, service.getStartupExitCode());
         verify(server).start();
     }
@@ -160,9 +160,9 @@ public class BookieServiceTest {
             assertEquals(ExitCode.BOOKIE_EXCEPTION, e.getExitCode());
         }
 
-        assertNull("the deferred path must not start the lifecycle shutdown hook", handled.get());
+        assertNull(handled.get(), "the deferred path must not start the lifecycle shutdown hook");
         assertEquals(ExitCode.BOOKIE_EXCEPTION, service.getStartupExitCode());
-        assertFalse("components after a failed BookieService must not start", trailingStarted.get());
+        assertFalse(trailingStarted.get(), "components after a failed BookieService must not start");
     }
 
     private static class TestLifecycleComponent implements LifecycleComponent {

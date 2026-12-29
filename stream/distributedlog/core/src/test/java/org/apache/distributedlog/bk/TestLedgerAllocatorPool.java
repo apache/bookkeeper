@@ -17,8 +17,8 @@
  */
 package org.apache.distributedlog.bk;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import java.io.IOException;
@@ -43,11 +43,10 @@ import org.apache.distributedlog.util.Transaction.OpListener;
 import org.apache.distributedlog.util.Utils;
 import org.apache.distributedlog.zk.ZKTransaction;
 import org.apache.zookeeper.data.Stat;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * TestLedgerAllocatorPool.
@@ -68,8 +67,6 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         }
     };
 
-    @Rule
-    public TestName runtime = new TestName();
 
     private ZooKeeperClient zkc;
     private BookKeeperClient bkc;
@@ -80,7 +77,7 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         return URI.create("distributedlog://" + zkServers + path);
     }
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(createURI("/"))
@@ -90,7 +87,7 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         allocationExecutor = Executors.newSingleThreadScheduledExecutor();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         bkc.close();
         zkc.close();
@@ -112,7 +109,8 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         assertEquals(rescueSize, pool.rescueSize());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testNonAvailableAllocator() throws Exception {
         String allocationPath = "/nonAvailableAllocator";
 
@@ -147,7 +145,8 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         Utils.close(pool);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testRescueAllocators() throws Exception {
         String allocationPath = "/rescueAllocators";
 
@@ -208,7 +207,8 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         Utils.close(pool);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAllocateWhenNoAllocator() throws Exception {
         String allocationPath = "/allocateWhenNoAllocator";
         LedgerAllocatorPool pool = new LedgerAllocatorPool(allocationPath, 0, dlConf, zkc, bkc, allocationExecutor);
@@ -223,7 +223,8 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         Utils.close(pool);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testObtainWhenNoAllocator() throws Exception {
         String allocationPath = "/obtainWhenNoAllocator";
         LedgerAllocatorPool pool = new LedgerAllocatorPool(allocationPath, 0, dlConf, zkc, bkc, allocationExecutor);
@@ -240,9 +241,10 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         Utils.close(pool);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testAllocateMultipleLedgers() throws Exception {
-        String allocationPath = "/" + runtime.getMethodName();
+        String allocationPath = "/" + testName;
         int numAllocators = 5;
         final LedgerAllocatorPool pool =
                 new LedgerAllocatorPool(allocationPath, numAllocators, dlConf, zkc, bkc, allocationExecutor);
@@ -258,7 +260,8 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         assertEquals(numLedgers, allocatedLedgers.size());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testConcurrentAllocation() throws Exception {
         final int numAllocators = 5;
         String allocationPath = "/concurrentAllocation";

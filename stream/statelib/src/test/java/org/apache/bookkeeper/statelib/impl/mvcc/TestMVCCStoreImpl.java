@@ -18,12 +18,12 @@
 
 package org.apache.bookkeeper.statelib.impl.mvcc;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.File;
 import java.io.IOException;
@@ -48,11 +48,10 @@ import org.apache.bookkeeper.statelib.api.StateStoreSpec;
 import org.apache.bookkeeper.statelib.api.exceptions.MVCCStoreException;
 import org.apache.bookkeeper.statelib.api.kv.KVIterator;
 import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test of {@link MVCCStoreImpl}.
@@ -60,27 +59,25 @@ import org.junit.rules.TestName;
 @CustomLog
 public class TestMVCCStoreImpl {
 
-    @Rule
-    public final TestName runtime = new TestName();
-
     private File tempDir;
     private StateStoreSpec spec;
     private MVCCStoreImpl<String, String> store;
 
-    @Before
-    public void setUp() throws IOException {
+    @BeforeEach
+    public void setUp(TestInfo testInfo) throws IOException {
+        String methodName = testInfo.getTestMethod().get().getName();
         tempDir = java.nio.file.Files.createTempDirectory("test").toFile();
         spec = StateStoreSpec.builder()
-            .name(runtime.getMethodName())
+            .name(methodName)
             .keyCoder(StringUtf8Coder.of())
             .valCoder(StringUtf8Coder.of())
             .localStateStoreDir(tempDir)
-            .stream(runtime.getMethodName())
+            .stream(methodName)
             .build();
         store = new MVCCStoreImpl<>();
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         if (null != store) {
             store.close();

@@ -20,15 +20,15 @@ package org.apache.bookkeeper.tests.backwardcompat
 import com.github.dockerjava.api.DockerClient
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
-import org.jboss.arquillian.junit.Arquillian
+import org.jboss.arquillian.junit5.ArquillianExtension
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-@RunWith(Arquillian.class)
+@ExtendWith(ArquillianExtension.class)
 class TestCompatUpgradeWithHostnameBookieId {
     private static final Logger LOG = LoggerFactory.getLogger(TestCompatUpgradeWithHostnameBookieId.class)
     private static byte[] PASSWD = "foobar".getBytes()
@@ -44,12 +44,12 @@ class TestCompatUpgradeWithHostnameBookieId {
     }
 
     private void assertHasEntries(def ledger, int numEntries) throws Exception {
-        Assert.assertEquals(numEntries, ledger.getLastAddConfirmed() + 1 /* counts from 0 */)
+        Assertions.assertEquals(numEntries, ledger.getLastAddConfirmed() + 1 /* counts from 0 */)
         def entries = ledger.readEntries(0, ledger.getLastAddConfirmed())
         int j = 0
         while (entries.hasMoreElements()) {
             def e = entries.nextElement()
-            Assert.assertEquals(new String(e.getEntry()), "foobar"+ j)
+            Assertions.assertEquals(new String(e.getEntry()), "foobar"+ j)
             j++
         }
     }
@@ -68,7 +68,7 @@ class TestCompatUpgradeWithHostnameBookieId {
 
         String currentVersion = BookKeeperClusterUtils.CURRENT_VERSION
 
-        Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, "4.1.0"))
+        Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, "4.1.0"))
 
         def v410CL = MavenClassLoader.forBookKeeperVersion("4.1.0")
         def v410BK = v410CL.newBookKeeper(zookeeper)
@@ -89,9 +89,9 @@ class TestCompatUpgradeWithHostnameBookieId {
             ledger420.close()
 
             // Stop bookies, change config to use hostname as id, restart with latest version
-            Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
+            Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
             BookKeeperClusterUtils.updateAllBookieConf(docker, currentVersion, "useHostNameAsBookieID", "true")
-            Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
+            Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
 
             // Ensure we can read ledger with v4.1.0 client
             def ledger410r = v410BK.openLedger(ledger410.getId(), v410CL.digestType("CRC32"), PASSWD)

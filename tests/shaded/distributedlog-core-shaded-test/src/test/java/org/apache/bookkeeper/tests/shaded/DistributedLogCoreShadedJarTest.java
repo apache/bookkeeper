@@ -18,9 +18,10 @@
  */
 package org.apache.bookkeeper.tests.shaded;
 
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.same;
@@ -41,26 +42,23 @@ import dlshade.org.apache.bookkeeper.meta.LedgerLayout;
 import dlshade.org.apache.bookkeeper.meta.LedgerManagerFactory;
 import java.io.IOException;
 import lombok.Cleanup;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
-import org.mockito.junit.MockitoJUnitRunner;
 
 /**
  * Test whether the distributedlog-core-shaded jar is generated correctly.
  */
-@RunWith(MockitoJUnitRunner.class)
 public class DistributedLogCoreShadedJarTest {
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testProtobufIsNotIncluded() throws Exception {
+    @Test
+    public void testProtobufIsNotIncluded() {
         // protobuf-java is no longer a runtime dependency after the LightProto migration
-        Class.forName("com.google.protobuf.Message");
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.google.protobuf.Message"));
     }
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testGuavaIsShaded() throws Exception {
-        Class.forName("com.google.common.cache.Cache");
+    @Test
+    public void testGuavaIsShaded() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.google.common.cache.Cache"));
     }
 
     @Test
@@ -69,9 +67,9 @@ public class DistributedLogCoreShadedJarTest {
         assertTrue(true);
     }
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testZooKeeperIsShaded() throws Exception {
-        Class.forName("org.apache.zookeeper.ZooKeeper");
+    @Test
+    public void testZooKeeperIsShaded() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("org.apache.zookeeper.ZooKeeper"));
     }
 
     @Test
@@ -79,10 +77,10 @@ public class DistributedLogCoreShadedJarTest {
         Class.forName("dlshade.org.apache.zookeeper.ZooKeeper");
     }
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testBookKeeperCommon() throws Exception {
-        Class.forName("org.apache.bookkeeper.common.util.OrderedExecutor");
-        assertTrue(true);
+    @Test
+    public void testBookKeeperCommon() {
+        assertThrows(ClassNotFoundException.class,
+                () -> Class.forName("org.apache.bookkeeper.common.util.OrderedExecutor"));
     }
 
     @Test
@@ -91,9 +89,9 @@ public class DistributedLogCoreShadedJarTest {
         assertTrue(true);
     }
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testBookKeeperProto() throws Exception {
-        Class.forName("org.apache.bookkeeper.proto.AddRequest");
+    @Test
+    public void testBookKeeperProto() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("org.apache.bookkeeper.proto.AddRequest"));
     }
 
     @Test
@@ -102,9 +100,10 @@ public class DistributedLogCoreShadedJarTest {
         assertTrue(true);
     }
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testCirceChecksum() throws Exception {
-        Class.forName("com.scurrilous.circe.checksum.Crc32cIntChecksum");
+    @Test
+    public void testCirceChecksum() {
+        assertThrows(ClassNotFoundException.class,
+                () -> Class.forName("com.scurrilous.circe.checksum.Crc32cIntChecksum"));
     }
 
     @Test
@@ -113,9 +112,10 @@ public class DistributedLogCoreShadedJarTest {
         assertTrue(true);
     }
 
-    @Test(expected = ClassNotFoundException.class)
-    public void testBookKeeperNativeLibraryCommon() throws Exception {
-        Class.forName("org.apache.bookkeeper.common.util.nativelib.NativeUtils");
+    @Test
+    public void testBookKeeperNativeLibraryCommon() {
+        assertThrows(ClassNotFoundException.class,
+                () -> Class.forName("org.apache.bookkeeper.common.util.nativelib.NativeUtils"));
     }
 
     @Test

@@ -17,8 +17,8 @@
  */
 package org.apache.distributedlog.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Sets;
 import java.net.URI;
@@ -32,11 +32,10 @@ import org.apache.distributedlog.ZooKeeperClient;
 import org.apache.distributedlog.util.Utils;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test ZK based metadata store.
@@ -45,8 +44,6 @@ public class TestZKLogMetadataStore extends TestDistributedLogBase {
 
     private static final  int zkSessionTimeoutMs = 2000;
 
-    @Rule
-    public TestName runtime = new TestName();
     protected final DistributedLogConfiguration baseConf =
             new DistributedLogConfiguration();
     protected ZooKeeperClient zkc;
@@ -54,7 +51,7 @@ public class TestZKLogMetadataStore extends TestDistributedLogBase {
     protected OrderedScheduler scheduler;
     protected URI uri;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .uri(createDLMURI("/"))
@@ -66,11 +63,11 @@ public class TestZKLogMetadataStore extends TestDistributedLogBase {
                 .build();
         DistributedLogConfiguration conf = new DistributedLogConfiguration();
         conf.addConfiguration(baseConf);
-        this.uri = createDLMURI("/" + runtime.getMethodName());
+        this.uri = createDLMURI("/" + testName);
         metadataStore = new ZKLogMetadataStore(conf, uri, zkc, scheduler);
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (null != zkc) {
             zkc.close();
@@ -86,19 +83,22 @@ public class TestZKLogMetadataStore extends TestDistributedLogBase {
                 ZooDefs.Ids.OPEN_ACL_UNSAFE, CreateMode.PERSISTENT);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testCreateLog() throws Exception {
         assertEquals(uri, Utils.ioResult(metadataStore.createLog("test")));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogLocation() throws Exception {
         Optional<URI> uriOptional = Utils.ioResult(metadataStore.getLogLocation("test"));
         assertTrue(uriOptional.isPresent());
         assertEquals(uri, uriOptional.get());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogs() throws Exception {
         Set<String> logs = Sets.newHashSet();
         for (int i = 0; i < 10; i++) {
@@ -111,7 +111,8 @@ public class TestZKLogMetadataStore extends TestDistributedLogBase {
         assertTrue(Sets.difference(logs, result).isEmpty());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetLogsPrefix() throws Exception {
         Set<String> logs = Sets.newHashSet();
         for (int i = 0; i < 10; i++) {

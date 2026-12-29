@@ -19,10 +19,10 @@
 package org.apache.bookkeeper.stream.storage.impl.metadata.stream;
 
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Lists;
 import java.util.List;
@@ -39,7 +39,7 @@ import org.apache.bookkeeper.stream.proto.StreamMetadata.ServingState;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
 import org.apache.bookkeeper.stream.storage.impl.sc.StorageContainerPlacementPolicyImpl;
 import org.apache.bookkeeper.stream.storage.impl.store.MVCCAsyncStoreTestBase;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link MetaRangeImpl}.
@@ -54,7 +54,7 @@ public class TestMetaRangeImpl extends MVCCAsyncStoreTestBase {
     protected void doSetup() {
         this.streamProps = new StreamProperties()
             .setStorageContainerId(1234L)
-            .setStreamName(name.getMethodName() + "_stream")
+            .setStreamName(testName + "_stream")
             .setStreamId(System.currentTimeMillis());
         this.streamProps.setStreamConf().copyFrom(DEFAULT_STREAM_CONF);
         this.metaRange = new MetaRangeImpl(
@@ -104,7 +104,7 @@ public class TestMetaRangeImpl extends MVCCAsyncStoreTestBase {
             LifecycleState.CREATED,
             metaRange.unsafeGetLifecycleState());
         assertEquals(
-            name.getMethodName() + "_stream",
+            testName + "_stream",
             this.metaRange.getName());
         long cTime = metaRange.unsafeGetCreationTime();
         assertTrue(metaRange.unsafeGetCreationTime() == this.metaRange.unsafeGetModificationTime());

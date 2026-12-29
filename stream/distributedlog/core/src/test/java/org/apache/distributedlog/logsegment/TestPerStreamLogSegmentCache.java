@@ -17,10 +17,11 @@
  */
 package org.apache.distributedlog.logsegment;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -32,7 +33,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.distributedlog.DLMTestUtil;
 import org.apache.distributedlog.LogSegmentMetadata;
 import org.apache.distributedlog.exceptions.UnexpectedException;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -41,27 +43,29 @@ import org.junit.Test;
  */
 public class TestPerStreamLogSegmentCache {
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBasicOperations() {
         LogSegmentMetadata metadata =
                 DLMTestUtil.completedLogSegment("/segment1", 1L, 1L, 100L, 100, 1L, 99L, 0L);
         String name = DLMTestUtil.completedLedgerZNodeNameWithLogSegmentSequenceNumber(1L);
 
         PerStreamLogSegmentCache cache = new PerStreamLogSegmentCache("test-basic-operations");
-        assertNull("No log segment " + name + " should be cached", cache.get(name));
+        assertNull(cache.get(name), "No log segment " + name + " should be cached");
         cache.add(name, metadata);
         LogSegmentMetadata metadataRetrieved = cache.get(name);
-        assertNotNull("log segment " + name + " should be cached", metadataRetrieved);
-        assertEquals("Wrong log segment metadata returned for " + name,
-                metadata, metadataRetrieved);
+        assertNotNull(metadataRetrieved, "log segment " + name + " should be cached");
+        assertEquals(metadata, metadataRetrieved,
+                "Wrong log segment metadata returned for " + name);
         LogSegmentMetadata metadataRemoved = cache.remove(name);
-        assertNull("log segment " + name + " should be removed from cache", cache.get(name));
-        assertEquals("Wrong log segment metadata removed for " + name,
-                metadata, metadataRemoved);
-        assertNull("No log segment " + name + " to be removed", cache.remove(name));
+        assertNull(cache.get(name), "log segment " + name + " should be removed from cache");
+        assertEquals(metadata, metadataRemoved,
+                "Wrong log segment metadata removed for " + name);
+        assertNull(cache.remove(name), "No log segment " + name + " to be removed");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testDiff() {
         PerStreamLogSegmentCache cache = new PerStreamLogSegmentCache("test-diff");
         // add 5 completed log segments
@@ -93,13 +97,14 @@ public class TestPerStreamLogSegmentCache {
         }
 
         Pair<Set<String>, Set<String>> segmentChanges = cache.diff(segmentReceived);
-        assertTrue("Should remove " + segmentRemoved + ", but removed " + segmentChanges.getRight(),
-                Sets.difference(segmentRemoved, segmentChanges.getRight()).isEmpty());
-        assertTrue("Should add " + segmentAdded + ", but added " + segmentChanges.getLeft(),
-                Sets.difference(segmentAdded, segmentChanges.getLeft()).isEmpty());
+        assertTrue(Sets.difference(segmentRemoved, segmentChanges.getRight()).isEmpty(),
+                "Should remove " + segmentRemoved + ", but removed " + segmentChanges.getRight());
+        assertTrue(Sets.difference(segmentAdded, segmentChanges.getLeft()).isEmpty(),
+                "Should add " + segmentAdded + ", but added " + segmentChanges.getLeft());
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testUpdate() {
         PerStreamLogSegmentCache cache = new PerStreamLogSegmentCache("test-update");
         // add 5 completed log segments
@@ -134,28 +139,31 @@ public class TestPerStreamLogSegmentCache {
         // update the cache
         cache.update(segmentRemoved, segmentAdded);
         for (String segment : segmentRemoved) {
-            assertNull("Segment " + segment + " should be removed.", cache.get(segment));
+            assertNull(cache.get(segment), "Segment " + segment + " should be removed.");
         }
         for (String segment : segmentReceived) {
-            assertNotNull("Segment " + segment + " should not be removed", cache.get(segment));
+            assertNotNull(cache.get(segment), "Segment " + segment + " should not be removed");
         }
         for (Map.Entry<String, LogSegmentMetadata> entry : segmentAdded.entrySet()) {
-            assertEquals("Segment " + entry.getKey() + " should be added.",
-                    entry.getValue(), entry.getValue());
+            assertEquals(entry.getValue(), entry.getValue(),
+                    "Segment " + entry.getKey() + " should be added.");
         }
     }
 
-    @Test(timeout = 60000, expected = UnexpectedException.class)
-    public void testGapDetection() throws Exception {
+    @Test
+    @Timeout(60)
+    public void testGapDetection() {
         PerStreamLogSegmentCache cache = new PerStreamLogSegmentCache("test-gap-detection");
         cache.add(DLMTestUtil.completedLedgerZNodeNameWithLogSegmentSequenceNumber(1L),
                 DLMTestUtil.completedLogSegment("/segment-1", 1L, 1L, 100L, 100, 1L, 99L, 0L));
         cache.add(DLMTestUtil.completedLedgerZNodeNameWithLogSegmentSequenceNumber(3L),
                 DLMTestUtil.completedLogSegment("/segment-3", 3L, 3L, 300L, 100, 3L, 99L, 0L));
-        cache.getLogSegments(LogSegmentMetadata.COMPARATOR);
+        assertThrows(UnexpectedException.class,
+                () -> cache.getLogSegments(LogSegmentMetadata.COMPARATOR));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGapDetectionOnLogSegmentsWithoutLogSegmentSequenceNumber() throws Exception {
         PerStreamLogSegmentCache cache = new PerStreamLogSegmentCache("test-gap-detection");
         LogSegmentMetadata segment1 =
@@ -171,8 +179,9 @@ public class TestPerStreamLogSegmentCache {
         assertEquals(expectedList, resultList);
     }
 
-    @Test(timeout = 60000, expected = UnexpectedException.class)
-    public void testSameLogSegment() throws Exception {
+    @Test
+    @Timeout(60)
+    public void testSameLogSegment() {
         PerStreamLogSegmentCache cache = new PerStreamLogSegmentCache("test-same-log-segment");
         List<LogSegmentMetadata> expectedList = Lists.newArrayListWithExpectedSize(2);
         LogSegmentMetadata inprogress =
@@ -184,7 +193,8 @@ public class TestPerStreamLogSegmentCache {
         expectedList.add(completed);
         cache.add(DLMTestUtil.completedLedgerZNodeNameWithLogSegmentSequenceNumber(1L), completed);
 
-        cache.getLogSegments(LogSegmentMetadata.COMPARATOR);
+        assertThrows(UnexpectedException.class,
+                () -> cache.getLogSegments(LogSegmentMetadata.COMPARATOR));
     }
 
 }

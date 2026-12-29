@@ -21,10 +21,10 @@
 package org.apache.bookkeeper.bookie.storage.ldb;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.TimeUnit;
 import org.apache.bookkeeper.bookie.BookieImpl;
@@ -37,7 +37,7 @@ import org.apache.bookkeeper.client.LedgerHandle;
 import org.apache.bookkeeper.proto.BookieServer;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.awaitility.Awaitility;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 public class DbLedgerStorageEntryLogFlushFailureE2ETest extends BookKeeperClusterTestCase {
     private static final byte[] PASSWD = "passwd".getBytes(UTF_8);
@@ -70,10 +70,10 @@ public class DbLedgerStorageEntryLogFlushFailureE2ETest extends BookKeeperCluste
                 }
             }
 
-            assertNotNull("Client should observe a write failure after the entry log flush failure", clientFailure);
+            assertNotNull(clientFailure, "Client should observe a write failure after the entry log flush failure");
             FailOnFlushDbLedgerStorage.resetFailure();
             Awaitility.await().atMost(10, TimeUnit.SECONDS).untilAsserted(() ->
-                    assertFalse("Bookie should be shut down after entry log flush failure", bookie.isRunning()));
+                    assertFalse(bookie.isRunning(), "Bookie should be shut down after entry log flush failure"));
         } finally {
             FailOnFlushDbLedgerStorage.resetFailure();
         }
@@ -93,8 +93,8 @@ public class DbLedgerStorageEntryLogFlushFailureE2ETest extends BookKeeperCluste
             server.shutdown();
             assertEquals(ExitCode.BOOKIE_EXCEPTION, server.getExitCode());
             assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
-            assertTrue("A failed final flush must retain the unclean-shutdown marker",
-                    marker.lastShutdownWasUnclean());
+            assertTrue(marker.lastShutdownWasUnclean(),
+                    "A failed final flush must retain the unclean-shutdown marker");
         } finally {
             FailOnFlushDbLedgerStorage.resetFailure();
         }

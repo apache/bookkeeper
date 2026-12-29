@@ -34,8 +34,9 @@ import org.apache.bookkeeper.proto.BookieAddressResolver;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
 import org.apache.bookkeeper.tools.cli.helpers.CommandHelpers;
 import org.apache.bookkeeper.zookeeper.ZooKeeperClient;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test for {@link WhoIsAuditorCommand}.
@@ -46,6 +47,7 @@ public class WhoIsAuditorCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     @Override
     public void setup() throws Exception {
         super.setup();
@@ -73,6 +75,6 @@ public class WhoIsAuditorCommandTest extends BookieCommandTestBase {
         BookKeeperAdmin bka = mock(BookKeeperAdmin.class);
         when(bka.getCurrentAuditor()).thenReturn(BookieId.parse("127.0.0.1:3181"));
         WhoIsAuditorCommand cmd = new WhoIsAuditorCommand(bka);
-        Assert.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[] { "" }));
     }
 }

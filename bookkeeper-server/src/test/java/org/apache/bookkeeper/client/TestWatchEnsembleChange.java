@@ -21,8 +21,8 @@
 package org.apache.bookkeeper.client;
 
 import static org.apache.bookkeeper.meta.MetadataDrivers.runFunctionWithLedgerManagerFactory;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.UncheckedExecutionException;
@@ -47,17 +47,17 @@ import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.LedgerMetadataLis
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Test an EnsembleChange watcher.
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@MethodSource("configs")
 public class TestWatchEnsembleChange extends BookKeeperClusterTestCase {
 
     static final Logger LOG = LoggerFactory.getLogger(TestWatchEnsembleChange.class);
@@ -74,7 +74,6 @@ public class TestWatchEnsembleChange extends BookKeeperClusterTestCase {
     }
 
     @SuppressWarnings("deprecation")
-    @Parameters
     public static Collection<Object[]> configs() {
         return Arrays.asList(new Object[][] {
                 { org.apache.bookkeeper.meta.FlatLedgerManagerFactory.class },

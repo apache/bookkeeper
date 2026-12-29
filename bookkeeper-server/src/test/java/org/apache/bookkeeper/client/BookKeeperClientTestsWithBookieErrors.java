@@ -20,7 +20,7 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import java.io.IOException;
@@ -34,9 +34,10 @@ import org.apache.bookkeeper.bookie.SortedLedgerStorage;
 import org.apache.bookkeeper.client.BookKeeper.DigestType;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,7 +94,7 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
         };
     }
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         faultInjections.clear();
         storageFaultInjectionsMap.clear();
@@ -124,7 +125,8 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
     }
 
     // In this testcase all the bookies will return corrupt entry
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBookkeeperAllDigestErrors() throws Exception {
         ClientConfiguration conf = new ClientConfiguration().setMetadataServiceUri(zkUtil.getMetadataServiceUri());
         BookKeeper bkc = new BookKeeper(conf);
@@ -155,7 +157,8 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
 
     // In this testcase first two bookies will sleep (for ReadEntryTimeout+2 secs) before returning the data,
     // and the last one will return corrupt data
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBKReadFirstTimeoutThenDigestError() throws Exception {
         ClientConfiguration conf = new ClientConfiguration().setMetadataServiceUri(zkUtil.getMetadataServiceUri());
         BookKeeper bkc = new BookKeeper(conf);
@@ -185,7 +188,8 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
 
     // In this testcase first one will return corrupt data and the last two bookies will
     // sleep (for ReadEntryTimeout+2 secs) before returning the data
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBKReadFirstDigestErrorThenTimeout() throws Exception {
         ClientConfiguration conf = new ClientConfiguration().setMetadataServiceUri(zkUtil.getMetadataServiceUri());
         BookKeeper bkc = new BookKeeper(conf);
@@ -215,7 +219,8 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
 
     // In this testcase first two bookies are killed before making the readentry call
     // and the last one will return corrupt data
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBKReadFirstBookiesDownThenDigestError() throws Exception {
         ClientConfiguration conf = new ClientConfiguration().setMetadataServiceUri(zkUtil.getMetadataServiceUri());
         BookKeeper bkc = new BookKeeper(conf);
@@ -245,7 +250,8 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
     }
 
     // In this testcase all the bookies will sleep (for ReadEntryTimeout+2 secs) before returning the data
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBKReadAllTimeouts() throws Exception {
         ClientConfiguration conf = new ClientConfiguration().setMetadataServiceUri(zkUtil.getMetadataServiceUri());
         BookKeeper bkc = new BookKeeper(conf);
@@ -275,7 +281,8 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
 
     // In this testcase first two bookies will sleep (for ReadEntryTimeout+2 secs) before returning the data,
     // but the last one will return as expected
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBKReadTwoBookiesTimeout() throws Exception {
         ClientConfiguration conf = new ClientConfiguration().setMetadataServiceUri(zkUtil.getMetadataServiceUri());
         BookKeeper bkc = new BookKeeper(conf);
@@ -296,15 +303,16 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
 
         LedgerHandle rlh = bkc.openLedger(id, DigestType.CRC32, passwd);
         LedgerEntry entry = rlh.readEntries(4, 4).nextElement();
-        Assert.assertTrue("The read Entry should match with what have been written",
-                (new String(entry.getEntry())).equals("foobarfoo"));
+        Assertions.assertTrue((new String(entry.getEntry())).equals("foobarfoo"),
+                "The read Entry should match with what have been written");
         rlh.close();
         bkc.close();
     }
 
     // In this testcase first two bookies return the corrupt data,
     // but the last one will return as expected
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testBKReadTwoBookiesWithDigestError() throws Exception {
         ClientConfiguration conf = new ClientConfiguration()
             .setMetadataServiceUri(zkUtil.getMetadataServiceUri());
@@ -326,8 +334,8 @@ public class BookKeeperClientTestsWithBookieErrors extends BookKeeperClusterTest
 
         LedgerHandle rlh = bkc.openLedger(id, DigestType.CRC32, passwd);
         LedgerEntry entry = rlh.readEntries(4, 4).nextElement();
-        Assert.assertTrue("The read Entry should match with what have been written",
-                (new String(entry.getEntry())).equals("foobarfoo"));
+        Assertions.assertTrue((new String(entry.getEntry())).equals("foobarfoo"),
+                "The read Entry should match with what have been written");
         rlh.close();
         bkc.close();
     }

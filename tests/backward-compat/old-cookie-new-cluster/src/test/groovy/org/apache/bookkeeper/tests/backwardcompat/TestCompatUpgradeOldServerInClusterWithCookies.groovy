@@ -20,15 +20,15 @@ package org.apache.bookkeeper.tests.backwardcompat
 import com.github.dockerjava.api.DockerClient
 import org.apache.bookkeeper.tests.integration.utils.BookKeeperClusterUtils
 import org.apache.bookkeeper.tests.integration.utils.MavenClassLoader
-import org.jboss.arquillian.junit.Arquillian
+import org.jboss.arquillian.junit5.ArquillianExtension
 import org.jboss.arquillian.test.api.ArquillianResource
-import org.junit.Assert
-import org.junit.Test
-import org.junit.runner.RunWith
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
-@RunWith(Arquillian.class)
+@ExtendWith(ArquillianExtension.class)
 class TestCompatUpgradeOldServerInClusterWithCookies {
     private static final Logger LOG = LoggerFactory.getLogger(TestCompatUpgradeOldServerInClusterWithCookies.class)
     private static byte[] PASSWD = "foobar".getBytes()
@@ -44,7 +44,7 @@ class TestCompatUpgradeOldServerInClusterWithCookies {
         String currentVersion = BookKeeperClusterUtils.CURRENT_VERSION
         int numEntries = 10
 
-        Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, "4.1.0"))
+        Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, "4.1.0"))
         def v410CL = MavenClassLoader.forBookKeeperVersion("4.1.0")
         def v410BK = v410CL.newBookKeeper(zookeeper)
         try {
@@ -54,23 +54,23 @@ class TestCompatUpgradeOldServerInClusterWithCookies {
             }
             ledger0.close()
 
-            Assert.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
+            Assertions.assertTrue(BookKeeperClusterUtils.stopAllBookies(docker))
 
             // format metadata
             String bookieScript = "/opt/bookkeeper/" + currentVersion + "/bin/bookkeeper"
-            Assert.assertTrue(
+            Assertions.assertTrue(
                 BookKeeperClusterUtils.runOnAnyBookie(docker, bookieScript,
                                                       "shell", "metaformat", "-nonInteractive", "-force"))
 
             // bookies shouldn't come up because the cookie doesn't have instance id
-            Assert.assertFalse(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
+            Assertions.assertFalse(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
 
             // format bookie
             BookKeeperClusterUtils.runOnAllBookies(docker, bookieScript,
                                                    "shell", "bookieformat", "-nonInteractive", "-force")
 
             // bookies should come up
-            Assert.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
+            Assertions.assertTrue(BookKeeperClusterUtils.startAllBookiesWithVersion(docker, currentVersion))
 
             // but data has been lost of course, we formatted everything
             try {

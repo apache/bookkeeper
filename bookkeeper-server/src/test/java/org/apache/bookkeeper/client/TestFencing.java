@@ -20,9 +20,9 @@
  */
 package org.apache.bookkeeper.client;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.UnpooledByteBufAllocator;
@@ -47,7 +47,8 @@ import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
 import org.apache.bookkeeper.test.TestStatsProvider;
 import org.apache.bookkeeper.util.ByteBufList;
 import org.awaitility.reflect.WhiteboxImpl;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,9 +102,9 @@ public class TestFencing extends BookKeeperClusterTestCase {
         /*
          * Check if has recovered properly.
          */
-        assertTrue("Has not recovered correctly: " + readlh.getLastAddConfirmed()
-                   + " original " + writelh.getLastAddConfirmed(),
-                   readlh.getLastAddConfirmed() == writelh.getLastAddConfirmed());
+        assertTrue(readlh.getLastAddConfirmed() == writelh.getLastAddConfirmed(),
+                   "Has not recovered correctly: " + readlh.getLastAddConfirmed()
+                   + " original " + writelh.getLastAddConfirmed());
     }
 
     @Test
@@ -140,9 +141,9 @@ public class TestFencing extends BookKeeperClusterTestCase {
         /*
          * Check it has been recovered properly.
          */
-        assertTrue("Has not recovered correctly: " + readLedger.getLastAddConfirmed()
-                   + " original " + writeLedger.getLastAddConfirmed(),
-                   readLedger.getLastAddConfirmed() == writeLedger.getLastAddConfirmed());
+        assertTrue(readLedger.getLastAddConfirmed() == writeLedger.getLastAddConfirmed(),
+                   "Has not recovered correctly: " + readLedger.getLastAddConfirmed()
+                   + " original " + writeLedger.getLastAddConfirmed());
 
         // cleanup.
         bkc2.close();
@@ -161,7 +162,8 @@ public class TestFencing extends BookKeeperClusterTestCase {
         }
     }
 
-    @Test(timeout = 3000 * 1000)
+    @Test
+    @Timeout(3000)
     public void testConcurrentFenceAndDeleteLedger() throws Exception {
         LedgerHandle writeLedger;
         writeLedger = bkc.createLedger(digestType, "password".getBytes());
@@ -372,8 +374,8 @@ public class TestFencing extends BookKeeperClusterTestCase {
 
         for (int i = 0; i < numRecovery; i++) {
             threads[i].join();
-            assertTrue("Added confirmed is incorrect",
-                       lastConfirmed <= threads[i].getLastConfirmedEntry());
+            assertTrue(lastConfirmed <= threads[i].getLastConfirmedEntry(),
+                       "Added confirmed is incorrect");
         }
     }
 
@@ -415,7 +417,7 @@ public class TestFencing extends BookKeeperClusterTestCase {
 
         writelh.addEntry(tmp.getBytes());
         long numReadable2 = readlh.getLastAddConfirmed();
-        assertEquals("Number of readable entries hasn't changed", numReadable2, numReadable);
+        assertEquals(numReadable2, numReadable, "Number of readable entries hasn't changed");
         readlh.close();
 
         writelh.addEntry(tmp.getBytes());

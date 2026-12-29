@@ -18,7 +18,7 @@
 
 package org.apache.bookkeeper.common.reslover;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 
 import com.google.common.collect.Lists;
@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.bookkeeper.common.resolver.StaticNameResolver;
 import org.apache.bookkeeper.common.util.SharedResourceManager.Resource;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link StaticNameResolver}.

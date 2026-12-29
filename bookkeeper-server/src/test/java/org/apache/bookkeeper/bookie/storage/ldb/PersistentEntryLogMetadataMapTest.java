@@ -20,19 +20,20 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.apache.bookkeeper.bookie.BookieException;
 import org.apache.bookkeeper.bookie.EntryLogMetadata;
 import org.apache.bookkeeper.conf.ServerConfiguration;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Unit test for {@link PersistentEntryLogMetadataMap}.
@@ -41,8 +42,8 @@ public class PersistentEntryLogMetadataMapTest {
 
     private final ServerConfiguration configuration;
 
-    @Rule
-    public TemporaryFolder tempFolder = new TemporaryFolder();
+    @TempDir
+    public Path tempFolder;
 
     public PersistentEntryLogMetadataMapTest() {
         this.configuration = new ServerConfiguration();
@@ -55,7 +56,7 @@ public class PersistentEntryLogMetadataMapTest {
      */
     @Test
     public void simple() throws Exception {
-        File tmpDir = tempFolder.newFolder("metadata-cache");
+        File tmpDir = Files.createDirectory(tempFolder.resolve("metadata-cache")).toFile();
         String path = tmpDir.getAbsolutePath();
         PersistentEntryLogMetadataMap entryMetadataMap = new PersistentEntryLogMetadataMap(path, configuration);
 
@@ -116,7 +117,7 @@ public class PersistentEntryLogMetadataMapTest {
      */
     @Test
     public void closeAndOpen() throws Exception {
-        File tmpDir = tempFolder.newFolder();
+        File tmpDir = Files.createTempDirectory(tempFolder, "metadata-cache").toFile();
         String path = tmpDir.getAbsolutePath();
         PersistentEntryLogMetadataMap entryMetadataMap = new PersistentEntryLogMetadataMap(path, configuration);
 

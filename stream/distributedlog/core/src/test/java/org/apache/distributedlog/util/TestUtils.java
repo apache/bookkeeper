@@ -18,10 +18,10 @@
 package org.apache.distributedlog.util;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -34,9 +34,10 @@ import org.apache.distributedlog.ZooKeeperClusterTestCase;
 import org.apache.zookeeper.AsyncCallback;
 import org.apache.zookeeper.CreateMode;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Utils.
@@ -47,7 +48,7 @@ public class TestUtils extends ZooKeeperClusterTestCase {
 
     private ZooKeeperClient zkc;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         zkc = TestZooKeeperClientBuilder.newBuilder()
                 .name("zkc")
@@ -56,12 +57,13 @@ public class TestUtils extends ZooKeeperClusterTestCase {
                 .build();
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         zkc.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZkAsyncCreateFullPathOptimisticRecursive() throws Exception {
         String path1 = "/a/b/c/d";
         Optional<String> parentPathShouldNotCreate = Optional.empty();
@@ -107,49 +109,49 @@ public class TestUtils extends ZooKeeperClusterTestCase {
         assertNotNull(zkc.get().exists(path2, false));
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testZkGetData() throws Exception {
         String path1 = "/zk-get-data/non-existent-path";
         Versioned<byte[]> data = Utils.ioResult(Utils.zkGetData(zkc.get(), path1, false));
-        assertNull("No data should return from non-existent-path", data.getValue());
-        assertNull("No version should return from non-existent-path", data.getVersion());
+        assertNull(data.getValue(), "No data should return from non-existent-path");
+        assertNull(data.getVersion(), "No version should return from non-existent-path");
 
         String path2 = "/zk-get-data/path2";
         byte[] rawData = "test-data".getBytes(UTF_8);
         Utils.ioResult(Utils.zkAsyncCreateFullPathOptimistic(zkc, path2, rawData,
                 zkc.getDefaultACL(), CreateMode.PERSISTENT));
         data = Utils.ioResult(Utils.zkGetData(zkc.get(), path2, false));
-        assertArrayEquals("Data should return as written",
-                rawData, data.getValue());
-        assertEquals("Version should be zero",
-                0L, ((LongVersion) data.getVersion()).getLongVersion());
+        assertArrayEquals(rawData, data.getValue(), "Data should return as written");
+        assertEquals(0L, ((LongVersion) data.getVersion()).getLongVersion(), "Version should be zero");
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testGetParent() throws Exception {
         String path1 = null;
-        assertNull("parent of a null path is null", Utils.getParent(path1));
+        assertNull(Utils.getParent(path1), "parent of a null path is null");
 
         String path2 = "";
-        assertNull("parent of an empty string is null", Utils.getParent(path2));
+        assertNull(Utils.getParent(path2), "parent of an empty string is null");
 
         String path3 = "abcdef";
-        assertNull("parent of a string with no / is null", Utils.getParent(path3));
+        assertNull(Utils.getParent(path3), "parent of a string with no / is null");
 
         String path4 = "/test/test2";
-        assertEquals("parent of a /test/test2 is /test", "/test", Utils.getParent(path4));
+        assertEquals("/test", Utils.getParent(path4), "parent of a /test/test2 is /test");
 
         String path5 = "/test/test2/";
-        assertEquals("parent of a " + path5 + " is /test", "/test", Utils.getParent(path5));
+        assertEquals("/test", Utils.getParent(path5), "parent of a " + path5 + " is /test");
 
         String path6 = "/test";
-        assertEquals("parent of " + path6 + " is /", "/", Utils.getParent(path6));
+        assertEquals("/", Utils.getParent(path6), "parent of " + path6 + " is /");
 
         String path7 = "//";
-        assertEquals("parent of " + path7 + " is /", "/", Utils.getParent(path7));
+        assertEquals("/", Utils.getParent(path7), "parent of " + path7 + " is /");
 
         String path8 = "/";
-        assertNull("parent of " + path8 + " is null", Utils.getParent(path8));
+        assertNull(Utils.getParent(path8), "parent of " + path8 + " is null");
     }
 
 }

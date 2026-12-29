@@ -15,8 +15,8 @@
  ******************************************************************************/
 package com.scurrilous.circe.impl;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -26,8 +26,8 @@ import static org.mockito.Mockito.when;
 
 import com.scurrilous.circe.StatefulHash;
 import java.nio.ByteBuffer;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 @SuppressWarnings("javadoc")
@@ -35,7 +35,7 @@ public class AbstractIncrementalIntHashTest {
 
     private AbstractIncrementalIntHash hash;
 
-    @Before
+    @BeforeEach
     public void setup() {
         this.hash = mock(AbstractIncrementalIntHash.class, Mockito.CALLS_REAL_METHODS);
     }

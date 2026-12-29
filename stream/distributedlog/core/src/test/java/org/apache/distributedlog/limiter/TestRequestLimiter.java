@@ -17,9 +17,10 @@
  */
 package org.apache.distributedlog.limiter;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 
 
@@ -44,7 +45,9 @@ public class TestRequestLimiter {
         }
     }
 
-    @Test(timeout = 60000)
+    @Test
+
+    @Timeout(60)
     public void testChainedRequestLimiter() throws Exception {
         MockRequestLimiter limiter1 = new MockRequestLimiter();
         MockRequestLimiter limiter2 = new MockRequestLimiter();

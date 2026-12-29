@@ -22,9 +22,15 @@ import static org.apache.bookkeeper.client.RackawareEnsemblePlacementPolicyImpl.
 import static org.apache.bookkeeper.client.RackawareEnsemblePlacementPolicyImpl.shuffleWithMask;
 import static org.apache.bookkeeper.client.RoundRobinDistributionSchedule.writeSetFromValues;
 import static org.apache.bookkeeper.feature.SettableFeatureProvider.DISABLE_ALL;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import io.netty.util.HashedWheelTimer;
@@ -43,7 +49,6 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import junit.framework.TestCase;
 import org.apache.bookkeeper.client.BKException.BKNotEnoughBookiesException;
 import org.apache.bookkeeper.client.BookieInfoReader.BookieInfo;
 import org.apache.bookkeeper.client.EnsemblePlacementPolicy.PlacementPolicyAdherence;
@@ -72,14 +77,17 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.hamcrest.Description;
 import org.hamcrest.Matcher;
 import org.hamcrest.TypeSafeMatcher;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Test the rackaware ensemble placement policy.
  */
-public class TestRackawareEnsemblePlacementPolicy extends TestCase {
+public class TestRackawareEnsemblePlacementPolicy {
 
     static final Logger LOG = LoggerFactory.getLogger(TestRackawareEnsemblePlacementPolicy.class);
 
@@ -92,9 +100,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
     io.netty.util.HashedWheelTimer timer;
     final int minNumRacksPerWriteQuorumConfValue = 2;
 
-    @Override
+    @BeforeEach
     protected void setUp() throws Exception {
-        super.setUp();
         StaticDNSResolver.reset();
         StaticDNSResolver.addNodeToRack(InetAddress.getLocalHost().getHostAddress(),
                 NetworkTopology.DEFAULT_REGION_AND_RACK);
@@ -129,10 +136,9 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         repp.withDefaultRack(NetworkTopology.DEFAULT_REGION_AND_RACK);
     }
 
-    @Override
+    @AfterEach
     protected void tearDown() throws Exception {
         repp.uninitalize();
-        super.tearDown();
     }
 
     static BookiesHealthInfo getBookiesHealthInfo() {
@@ -457,7 +463,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
             ensemble, getBookiesHealthInfo(new HashMap<>(), bookiePendingMap), writeSet);
         DistributionSchedule.WriteSet expectedSet = writeSetFromValues(2, 0, 1, 3);
         LOG.info("reorder set : {}", reorderSet);
-        assertEquals("expect bookie idx 2 first", expectedSet, reorderSet);
+        assertEquals(expectedSet, reorderSet, "expect bookie idx 2 first");
     }
 
     /*
@@ -514,7 +520,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
                 ensemble, getBookiesHealthInfo(new HashMap<>(), bookiePendingMap), writeSet);
         DistributionSchedule.WriteSet expectedSet = writeSetFromValues(5, 1, 3, 6);
         LOG.info("reorder set : {}", reorderSet);
-        assertEquals("expect bookie idx 5 first", expectedSet, reorderSet);
+        assertEquals(expectedSet, reorderSet, "expect bookie idx 5 first");
     }
 
     /*
@@ -552,7 +558,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         DistributionSchedule.WriteSet reorderSet = repp.reorderReadSequence(
             ensemble, getBookiesHealthInfo(new HashMap<>(), bookiePendingMap), writeSet);
         LOG.info("reorder set : {}", reorderSet);
-        assertEquals("writeSet should be in original order", origWriteSet, reorderSet);
+        assertEquals(origWriteSet, reorderSet, "writeSet should be in original order");
     }
 
     /*
@@ -589,7 +595,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         DistributionSchedule.WriteSet reorderSet = repp.reorderReadSequence(
             ensemble, getBookiesHealthInfo(new HashMap<>(), bookiePendingMap), writeSet);
         LOG.info("reorder set : {}", reorderSet);
-        assertEquals("writeSet should be in original order", origWriteSet, reorderSet);
+        assertEquals(origWriteSet, reorderSet, "writeSet should be in original order");
     }
 
     @Test
@@ -616,28 +622,28 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         repp.onClusterChanged(addrs, new HashSet<BookieId>());
 
         List<BookieId> emptyEnsemble = new ArrayList<>();
-        assertEquals("PlacementPolicyAdherence", PlacementPolicyAdherence.FAIL,
-                repp.isEnsembleAdheringToPlacementPolicy(emptyEnsemble, 3, 3));
+        assertEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(emptyEnsemble, 3, 3),
+                "PlacementPolicyAdherence");
 
         List<BookieId> ensemble = new ArrayList<>();
         ensemble.add(addr1.toBookieId());
         ensemble.add(addr2.toBookieId());
-        assertEquals("PlacementPolicyAdherence", PlacementPolicyAdherence.MEETS_STRICT,
-                repp.isEnsembleAdheringToPlacementPolicy(ensemble, 3, 3));
+        assertEquals(PlacementPolicyAdherence.MEETS_STRICT, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 3, 3),
+                "PlacementPolicyAdherence");
 
         ensemble = new ArrayList<>();
         ensemble.add(addr1.toBookieId());
         ensemble.add(addr2.toBookieId());
         ensemble.add(addr3.toBookieId());
-        assertEquals("PlacementPolicyAdherence", PlacementPolicyAdherence.MEETS_STRICT,
-                repp.isEnsembleAdheringToPlacementPolicy(ensemble, 3, 3));
+        assertEquals(PlacementPolicyAdherence.MEETS_STRICT, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 3, 3),
+                "PlacementPolicyAdherence");
 
         ensemble = new ArrayList<>();
         ensemble.add(addr4.toBookieId());
         ensemble.add(addr5.toBookieId());
         ensemble.add(addr6.toBookieId());
-        assertEquals("PlacementPolicyAdherence", PlacementPolicyAdherence.FAIL,
-                repp.isEnsembleAdheringToPlacementPolicy(ensemble, 3, 3));
+        assertEquals(PlacementPolicyAdherence.FAIL, repp.isEnsembleAdheringToPlacementPolicy(ensemble, 3, 3),
+                "PlacementPolicyAdherence");
     }
 
     @Test
@@ -794,7 +800,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         }
     }
 
-    @Test(timeout = 30_000)
+    @Test
+    @Timeout(30)
     public void testNewEnsembleWithExcludeBookies() throws Exception {
         repp.uninitalize();
         updateMyRack(NetworkTopology.DEFAULT_REGION_AND_RACK);
@@ -927,8 +934,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         Set<BookieId> writableBookies = new HashSet<BookieId>(nonDefaultRackBookiesList);
         writableBookies.addAll(defaultRackBookiesList);
         repp.onClusterChanged(writableBookies, new HashSet<BookieId>());
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", numOfBookiesInDefaultRack,
-                numBookiesInDefaultRackGauge.getSample());
+        assertEquals(numOfBookiesInDefaultRack, numBookiesInDefaultRackGauge.getSample(),
+                "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         try {
             // this newEnsemble call will exclude default rack bookies
@@ -960,9 +967,10 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         ensembleResponse = repp.newEnsemble(ensembleSize, writeQuorumSize, ackQuorumSize, null, new HashSet<>());
         ensemble = ensembleResponse.getResult();
         isEnsembleAdheringToPlacementPolicy = ensembleResponse.getAdheringToPolicy();
-        assertEquals("Number of writeQuorum sets covered", ensembleSize,
-                getNumCoveredWriteQuorums(ensemble, writeQuorumSize, clientConf.getMinNumRacksPerWriteQuorum(),
-                                                      repp.bookieAddressResolver));
+        assertEquals(ensembleSize, getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
+                clientConf.getMinNumRacksPerWriteQuorum(),
+                                                      repp.bookieAddressResolver),
+                                                              "Number of writeQuorum sets covered");
         assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
 
         ensembleResponse = repp.newEnsemble(ensembleSize, writeQuorumSize, ackQuorumSize,
@@ -970,9 +978,10 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
                 TruePredicate.INSTANCE);
         ensemble = ensembleResponse.getResult();
         isEnsembleAdheringToPlacementPolicy = ensembleResponse.getAdheringToPolicy();
-        assertEquals("Number of writeQuorum sets covered", ensembleSize,
-                getNumCoveredWriteQuorums(ensemble, writeQuorumSize, clientConf.getMinNumRacksPerWriteQuorum(),
-                                                      repp.bookieAddressResolver));
+        assertEquals(ensembleSize, getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
+                clientConf.getMinNumRacksPerWriteQuorum(),
+                                                      repp.bookieAddressResolver),
+                                                              "Number of writeQuorum sets covered");
         assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
     }
 
@@ -1024,18 +1033,20 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
             ensembleResponse = repp.newEnsemble(ensembleSize, writeQuorumSize, ackQuorumSize, null, new HashSet<>());
             ensemble = ensembleResponse.getResult();
             isEnsembleAdheringToPlacementPolicy = ensembleResponse.getAdheringToPolicy();
-            assertEquals("Number of writeQuorum sets covered", ensembleSize,
-                    getNumCoveredWriteQuorums(ensemble, writeQuorumSize, clientConf.getMinNumRacksPerWriteQuorum(),
-                                                      repp.bookieAddressResolver));
+            assertEquals(ensembleSize, getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
+                    clientConf.getMinNumRacksPerWriteQuorum(),
+                                                      repp.bookieAddressResolver),
+                                                              "Number of writeQuorum sets covered");
             assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
 
             ensembleResponse = repp.newEnsemble(ensembleSize, writeQuorumSize, ackQuorumSize, new HashSet<>(),
                     EnsembleForReplacementWithNoConstraints.INSTANCE, TruePredicate.INSTANCE);
             ensemble = ensembleResponse.getResult();
             isEnsembleAdheringToPlacementPolicy = ensembleResponse.getAdheringToPolicy();
-            assertEquals("Number of writeQuorum sets covered", ensembleSize,
-                    getNumCoveredWriteQuorums(ensemble, writeQuorumSize, clientConf.getMinNumRacksPerWriteQuorum(),
-                                                      repp.bookieAddressResolver));
+            assertEquals(ensembleSize, getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
+                    clientConf.getMinNumRacksPerWriteQuorum(),
+                                                      repp.bookieAddressResolver),
+                                                              "Number of writeQuorum sets covered");
             assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
         }
     }
@@ -1093,8 +1104,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         Set<BookieId> writableBookies = new HashSet<BookieId>(nonDefaultRackBookiesList);
         writableBookies.addAll(defaultRackBookiesList);
         repp.onClusterChanged(writableBookies, new HashSet<BookieId>());
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", numOfBookiesInDefaultRack,
-                numBookiesInDefaultRackGauge.getSample());
+        assertEquals(numOfBookiesInDefaultRack, numBookiesInDefaultRackGauge.getSample(),
+                "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         /*
          * Though minNumRacksPerWriteQuorum is set to 4, since writeQuorum is 3
@@ -1124,8 +1135,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         bookieRackMap.put(newBookieAddress1.toBookieId(), rackOfOtherBookieInEnsemble);
 
         repp.onClusterChanged(writableBookies, new HashSet<BookieId>());
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", numOfBookiesInDefaultRack,
-                numBookiesInDefaultRackGauge.getSample());
+        assertEquals(numOfBookiesInDefaultRack, numBookiesInDefaultRackGauge.getSample(),
+                "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
         try {
             repp.replaceBookie(ensembleSize, writeQuorumSize, ackQuorumSize, null,
                     ensemble, bookieInEnsembleToBeReplaced, new HashSet<>());
@@ -1147,8 +1158,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         bookieRackMap.put(newBookieAddress2.toBookieId(), newRack);
 
         repp.onClusterChanged(writableBookies, new HashSet<BookieId>());
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", numOfBookiesInDefaultRack,
-                numBookiesInDefaultRackGauge.getSample());
+        assertEquals(numOfBookiesInDefaultRack, numBookiesInDefaultRackGauge.getSample(),
+                "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
         /*
          * this replaceBookie should succeed, because a new bookie is added to a
          * new rack.
@@ -1160,14 +1171,14 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
                 bookieInEnsembleToBeReplaced, new HashSet<>());
         replacedBookieAddress = replaceBookieResponse.getResult();
         isEnsembleAdheringToPlacementPolicy = replaceBookieResponse.getAdheringToPolicy();
-        assertEquals("It should be newBookieAddress2", newBookieAddress2.toBookieId(), replacedBookieAddress);
+        assertEquals(newBookieAddress2.toBookieId(), replacedBookieAddress, "It should be newBookieAddress2");
         assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
 
         Set<BookieId> bookiesToExclude = new HashSet<>();
         bookiesToExclude.add(newBookieAddress2.toBookieId());
         repp.onClusterChanged(writableBookies, new HashSet<BookieId>());
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", numOfBookiesInDefaultRack,
-                numBookiesInDefaultRackGauge.getSample());
+        assertEquals(numOfBookiesInDefaultRack, numBookiesInDefaultRackGauge.getSample(),
+                "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
         try {
             repp.replaceBookie(ensembleSize, writeQuorumSize, ackQuorumSize, null, ensemble,
                     bookieInEnsembleToBeReplaced, bookiesToExclude);
@@ -1189,8 +1200,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         bookieRackMap.put(newBookieAddress3.toBookieId(), rackOfBookieToBeReplaced);
 
         repp.onClusterChanged(writableBookies, new HashSet<BookieId>());
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", numOfBookiesInDefaultRack,
-                numBookiesInDefaultRackGauge.getSample());
+        assertEquals(numOfBookiesInDefaultRack, numBookiesInDefaultRackGauge.getSample(),
+                "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
         /*
          * here we have added new bookie to the rack of the bookie to be
          * replaced, so we should be able to replacebookie though
@@ -1200,7 +1211,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
                 ensemble, bookieInEnsembleToBeReplaced, bookiesToExclude);
         replacedBookieAddress = replaceBookieResponse.getResult();
         isEnsembleAdheringToPlacementPolicy = replaceBookieResponse.getAdheringToPolicy();
-        assertEquals("It should be newBookieAddress3", newBookieAddress3.toBookieId(), replacedBookieAddress);
+        assertEquals(newBookieAddress3.toBookieId(), replacedBookieAddress, "It should be newBookieAddress3");
         assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
     }
 
@@ -1244,7 +1255,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         BookieNode bookieNode = repp.selectFromNetworkLocation(rack, new HashSet<Node>(), TruePredicate.INSTANCE,
                 EnsembleForReplacementWithNoConstraints.INSTANCE, false);
         String recRack = bookieNode.getNetworkLocation();
-        assertEquals("Rack of node", rack, recRack);
+        assertEquals(rack, recRack, "Rack of node");
 
         try {
             repp.selectFromNetworkLocation(nonExistingRackLocation, new HashSet<Node>(), TruePredicate.INSTANCE,
@@ -1277,9 +1288,9 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         bookieNode = repp.selectFromNetworkLocation(bookieRackMap.get(bookieSocketAddresses.get(0)),
                 excludeBookieNodesOfRackR0, TruePredicate.INSTANCE, EnsembleForReplacementWithNoConstraints.INSTANCE,
                 true);
-        assertTrue("BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation(),
-                rackLocationNames[1].equals(bookieNode.getNetworkLocation())
-                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()));
+        assertTrue(rackLocationNames[1].equals(bookieNode.getNetworkLocation())
+                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()),
+                                "BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation());
     }
 
     @Test
@@ -1339,15 +1350,15 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
 
         BookieNode bookieNode = repp.selectFromNetworkLocation(excludeRacksRackR1AndR2, new HashSet<Node>(),
                 TruePredicate.INSTANCE, EnsembleForReplacementWithNoConstraints.INSTANCE, false);
-        assertTrue("BookieNode should be from Rack /r0" + bookieNode.getNetworkLocation(),
-                rackLocationNames[0].equals(bookieNode.getNetworkLocation()));
+        assertTrue(rackLocationNames[0].equals(bookieNode.getNetworkLocation()),
+                "BookieNode should be from Rack /r0" + bookieNode.getNetworkLocation());
 
         // not expected to get exception since fallback is set to true
         bookieNode = repp.selectFromNetworkLocation(excludeRacksRackR1AndR2, excludeBookieNodesOfRackR0,
                 TruePredicate.INSTANCE, EnsembleForReplacementWithNoConstraints.INSTANCE, true);
-        assertTrue("BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation(),
-                rackLocationNames[1].equals(bookieNode.getNetworkLocation())
-                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()));
+        assertTrue(rackLocationNames[1].equals(bookieNode.getNetworkLocation())
+                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()),
+                                "BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation());
     }
 
     @Test
@@ -1409,22 +1420,22 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
 
         BookieNode bookieNode = repp.selectFromNetworkLocation(rackLocationNames[0], excludeRacksRackR1AndR2,
                 new HashSet<Node>(), TruePredicate.INSTANCE, EnsembleForReplacementWithNoConstraints.INSTANCE, false);
-        assertTrue("BookieNode should be from Rack /r0" + bookieNode.getNetworkLocation(),
-                rackLocationNames[0].equals(bookieNode.getNetworkLocation()));
+        assertTrue(rackLocationNames[0].equals(bookieNode.getNetworkLocation()),
+                "BookieNode should be from Rack /r0" + bookieNode.getNetworkLocation());
 
         bookieNode = repp.selectFromNetworkLocation(rackLocationNames[0], new HashSet<String>(),
                 excludeBookieNodesOfRackR0, TruePredicate.INSTANCE,
                 EnsembleForReplacementWithNoConstraints.INSTANCE, false);
-        assertTrue("BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation(),
-                rackLocationNames[1].equals(bookieNode.getNetworkLocation())
-                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()));
+        assertTrue(rackLocationNames[1].equals(bookieNode.getNetworkLocation())
+                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()),
+                                "BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation());
 
         bookieNode = repp.selectFromNetworkLocation(nonExistingRackLocation, excludeRacksRackR1AndR2,
                 excludeBookieNodesOfRackR0, TruePredicate.INSTANCE, EnsembleForReplacementWithNoConstraints.INSTANCE,
                 true);
-        assertTrue("BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation(),
-                rackLocationNames[1].equals(bookieNode.getNetworkLocation())
-                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()));
+        assertTrue(rackLocationNames[1].equals(bookieNode.getNetworkLocation())
+                        || rackLocationNames[2].equals(bookieNode.getNetworkLocation()),
+                                "BookieNode should not be from Rack /r0" + bookieNode.getNetworkLocation());
     }
 
     @Test
@@ -1482,7 +1493,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         BookieNode nodeSelected;
         nodeSelected = repp.selectFromNetworkLocation(excludeRackR1, excludeBookieNodesOfRackR0, TruePredicate.INSTANCE,
                 EnsembleForReplacementWithNoConstraints.INSTANCE, false);
-        assertEquals("BookieNode should be from Rack2", rackLocationNames[2], nodeSelected.getNetworkLocation());
+        assertEquals(rackLocationNames[2], nodeSelected.getNetworkLocation(), "BookieNode should be from Rack2");
 
         try {
             /*
@@ -1897,7 +1908,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         PlacementPolicyAdherence isEnsembleAdheringToPlacementPolicy = ensembleResponse.getAdheringToPolicy();
         int numCovered = getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
                                                    minNumRacksPerWriteQuorum, repp.bookieAddressResolver);
-        assertEquals("minimum number of racks covered for writequorum ensemble: " + ensemble, ensembleSize, numCovered);
+        assertEquals(ensembleSize, numCovered, "minimum number of racks covered for writequorum ensemble: " + ensemble);
         assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
     }
 
@@ -2035,14 +2046,14 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
                                                        addr2.toBookieId(), new HashSet<>());
             replacedBookie = replaceBookieResponse.getResult();
             isEnsembleAdheringToPlacementPolicy = replaceBookieResponse.getAdheringToPolicy();
-            assertTrue("replaced : " + replacedBookie, addr3.toBookieId().equals(replacedBookie)
-                    || addr4.toBookieId().equals(replacedBookie));
+            assertTrue(addr3.toBookieId().equals(replacedBookie)
+                    || addr4.toBookieId().equals(replacedBookie), "replaced : " + replacedBookie);
             assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
             selectionCounts.put(replacedBookie, selectionCounts.get(replacedBookie) + 1);
         }
         double observedMultiple = ((double) selectionCounts.get(addr4.toBookieId())
                 / (double) selectionCounts.get(addr3.toBookieId()));
-        assertTrue("Weights not being honored " + observedMultiple, Math.abs(observedMultiple - multiple) < 1);
+        assertTrue(Math.abs(observedMultiple - multiple) < 1, "Weights not being honored " + observedMultiple);
     }
 
     @Test
@@ -2126,12 +2137,12 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         double observedMultiple2 = ((double) selectionCounts.get(addr4.toBookieId())
                 / (double) selectionCounts.get(addr3.toBookieId()));
         LOG.info("oM1 " + observedMultiple1 + " oM2 " + observedMultiple2);
-        assertTrue("Weights not being honored expected " + maxMultiple + " observed " + observedMultiple1,
-                Math.abs(observedMultiple1 - maxMultiple) < 1);
+        assertTrue(Math.abs(observedMultiple1 - maxMultiple) < 1,
+                "Weights not being honored expected " + maxMultiple + " observed " + observedMultiple1);
         // expected multiple for addr3
         double expected = (medianWeight * maxMultiple) / bookieInfoMap.get(addr3.toBookieId()).getWeight();
-        assertTrue("Weights not being honored expected " + expected + " observed " + observedMultiple2,
-                Math.abs(observedMultiple2 - expected) < 1);
+        assertTrue(Math.abs(observedMultiple2 - expected) < 1,
+                "Weights not being honored expected " + expected + " observed " + observedMultiple2);
     }
 
     @Test
@@ -2217,12 +2228,11 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
             // selections as well
             ensembleResponse = repp.newEnsemble(ensembleSize, writeQuorumSize, acqQuorumSize, null, excludeList);
             ensemble = ensembleResponse.getResult();
-            assertTrue(
-                    "Rackaware selection not happening "
+            assertTrue(getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
+                            conf.getMinNumRacksPerWriteQuorum(), repp.bookieAddressResolver) >= 2,
+                                    "Rackaware selection not happening "
                             + getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
-                                    conf.getMinNumRacksPerWriteQuorum(), repp.bookieAddressResolver),
-                    getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
-                            conf.getMinNumRacksPerWriteQuorum(), repp.bookieAddressResolver) >= 2);
+                                    conf.getMinNumRacksPerWriteQuorum(), repp.bookieAddressResolver));
             for (BookieId b : ensemble) {
                 selectionCounts.put(b, selectionCounts.get(b) + 1);
             }
@@ -2234,10 +2244,10 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
                 / (double) selectionCounts.get(addr2.toBookieId()));
         double observedMultiple2 = ((double) selectionCounts.get(addr9.toBookieId())
                 / (double) selectionCounts.get(addr6.toBookieId()));
-        assertTrue("Weights not being honored expected 2 observed " + observedMultiple1,
-                Math.abs(observedMultiple1 - maxMultiple) < 0.5);
-        assertTrue("Weights not being honored expected 4 observed " + observedMultiple2,
-                Math.abs(observedMultiple2 - maxMultiple) < 0.5);
+        assertTrue(Math.abs(observedMultiple1 - maxMultiple) < 0.5,
+                "Weights not being honored expected 2 observed " + observedMultiple1);
+        assertTrue(Math.abs(observedMultiple2 - maxMultiple) < 0.5,
+                "Weights not being honored expected 4 observed " + observedMultiple2);
     }
 
     @Test
@@ -2643,16 +2653,16 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         writeableBookies.add(newAddr4.toBookieId());
         repp.onClusterChanged(writeableBookies, readOnlyBookies);
         // only writable bookie - newAddr1 in default rack
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 4, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(4, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         // newAddr4 rack is changed and it is not in default anymore
         StaticDNSResolver
                 .changeRack(Collections.singletonList(newAddr3), Collections.singletonList("/default-region/r4"));
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 3, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(3, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         StaticDNSResolver
                 .changeRack(Collections.singletonList(newAddr1), Collections.singletonList(defaultRackForThisTest));
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 3, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(3, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
     }
 
     @Test
@@ -2692,24 +2702,24 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         readOnlyBookies.add(newAddr4.toBookieId());
         repp.onClusterChanged(writeableBookies, readOnlyBookies);
         // only writable bookie - newAddr1 in default rack
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 1, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(1, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         readOnlyBookies.remove(newAddr4.toBookieId());
         writeableBookies.add(newAddr4.toBookieId());
         repp.onClusterChanged(writeableBookies, readOnlyBookies);
         // newAddr4 is also added to writable bookie so 2 writable bookies -
         // newAddr1 and newAddr4
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 2, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(2, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         // newAddr4 rack is changed and it is not in default anymore
         StaticDNSResolver
             .changeRack(Collections.singletonList(newAddr4), Collections.singletonList("/default-region/r4"));
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 1, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(1, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         writeableBookies.clear();
         // writeableBookies is empty so 0 writable bookies in default rack
         repp.onClusterChanged(writeableBookies, readOnlyBookies);
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 0, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(0, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         StaticDNSResolver
             .changeRack(Collections.singletonList(newAddr1), Collections.singletonList("/default-region/r2"));
@@ -2721,7 +2731,7 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
         repp.onClusterChanged(writeableBookies, readOnlyBookies);
         // newAddr1 rack is changed and it is not in default anymore. So no
         // bookies in default rack anymore
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", 0, numBookiesInDefaultRackGauge.getSample());
+        assertEquals(0, numBookiesInDefaultRackGauge.getSample(), "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
     }
 
     @Test
@@ -2772,8 +2782,8 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
                 Arrays.asList(bookieSocketAddresses));
         writableBookies.addAll(Arrays.asList(bookieSocketAddressesInDefaultRack));
         repp.onClusterChanged(writableBookies, new HashSet<BookieId>());
-        assertEquals("NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value", numOfBookiesInDefaultRack,
-                numBookiesInDefaultRackGauge.getSample());
+        assertEquals(numOfBookiesInDefaultRack, numBookiesInDefaultRackGauge.getSample(),
+                "NUM_WRITABLE_BOOKIES_IN_DEFAULT_RACK guage value");
 
         /*
          * in this scenario we have enough number of racks (2 *
@@ -2792,22 +2802,25 @@ public class TestRackawareEnsemblePlacementPolicy extends TestCase {
             ensembleResponse = repp.newEnsemble(ensembleSize, writeQuorumSize, ackQuorumSize, null, new HashSet<>());
             ensemble = ensembleResponse.getResult();
             isEnsembleAdheringToPlacementPolicy = ensembleResponse.getAdheringToPolicy();
-            assertEquals("Number of writeQuorum sets covered", ensembleSize,
-                    getNumCoveredWriteQuorums(ensemble, writeQuorumSize, clientConf.getMinNumRacksPerWriteQuorum(),
-                                                      repp.bookieAddressResolver));
+            assertEquals(ensembleSize, getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
+                    clientConf.getMinNumRacksPerWriteQuorum(),
+                                                      repp.bookieAddressResolver),
+                                                              "Number of writeQuorum sets covered");
             assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
 
             ensembleResponse = repp.newEnsemble(ensembleSize, writeQuorumSize, ackQuorumSize, null, new HashSet<>());
             ensemble = ensembleResponse.getResult();
             isEnsembleAdheringToPlacementPolicy = ensembleResponse.getAdheringToPolicy();
-            assertEquals("Number of writeQuorum sets covered", ensembleSize,
-                    getNumCoveredWriteQuorums(ensemble, writeQuorumSize, clientConf.getMinNumRacksPerWriteQuorum(),
-                                                      repp.bookieAddressResolver));
+            assertEquals(ensembleSize, getNumCoveredWriteQuorums(ensemble, writeQuorumSize,
+                    clientConf.getMinNumRacksPerWriteQuorum(),
+                                                      repp.bookieAddressResolver),
+                                                              "Number of writeQuorum sets covered");
             assertEquals(PlacementPolicyAdherence.MEETS_STRICT, isEnsembleAdheringToPlacementPolicy);
             Collection<BookieId> bookiesOfDefaultRackInEnsemble = CollectionUtils
                     .intersection(Arrays.asList(bookieSocketAddressesInDefaultRack), ensemble);
-            assertTrue("Ensemble is not supposed to contain bookies from default rack, but ensemble contains - "
-                    + bookiesOfDefaultRackInEnsemble, bookiesOfDefaultRackInEnsemble.isEmpty());
+            assertTrue(bookiesOfDefaultRackInEnsemble.isEmpty(),
+                    "Ensemble is not supposed to contain bookies from default rack, but ensemble contains - "
+                    + bookiesOfDefaultRackInEnsemble);
         }
     }
 

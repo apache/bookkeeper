@@ -20,11 +20,11 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -42,6 +42,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -51,17 +52,16 @@ import org.apache.bookkeeper.bookie.DefaultEntryLogger.BufferedLogChannel;
 import org.apache.bookkeeper.bookie.EntryLogManagerForEntryLogPerLedger.BufferedLogChannelWithDirInfo;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Tests fatal entry log write handling in {@link InterleavedLedgerStorage}.
  */
 public class InterleavedLedgerStorageFatalTest {
 
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path tempDir;
 
     @Test
     public void testFatalWriteFailureIsStickyAcrossFlushAndCheckpoint() throws Exception {
@@ -112,7 +112,7 @@ public class InterleavedLedgerStorageFatalTest {
 
     @Test
     public void testHealthyPerLedgerLogSurvivesFatalForceWithoutJournalData() throws Exception {
-        File ledgerDir = temporaryFolder.newFolder("ledger");
+        File ledgerDir = Files.createDirectory(tempDir.resolve("ledger")).toFile();
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
         conf.setMetadataServiceUri(null);
         conf.setAdvertisedAddress("127.0.0.1");
@@ -124,7 +124,7 @@ public class InterleavedLedgerStorageFatalTest {
         conf.setJournalFlushWhenQueueEmpty(true);
         conf.setFlushInterval((int) TimeUnit.HOURS.toMillis(1));
         conf.setGcWaitTime(TimeUnit.HOURS.toMillis(1));
-        conf.setJournalDirName(temporaryFolder.newFolder("journal").getPath());
+        conf.setJournalDirName(Files.createDirectory(tempDir.resolve("journal")).toString());
         conf.setLedgerDirNames(new String[] {ledgerDir.getPath()});
 
         File lastMark = new File(BookieImpl.getCurrentDirectory(ledgerDir), "lastMark");
@@ -180,9 +180,9 @@ public class InterleavedLedgerStorageFatalTest {
                     () -> bookie.syncThread.requestFlush().get(10, TimeUnit.SECONDS));
             assertTrue(failure.getCause() instanceof EntryLogWriteException);
             assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.shutdown());
-            assertEquals("Shutdown must not re-force the poisoned log", 1, forceAttempts.get());
-            assertArrayEquals("Failed checkpoint must leave the journal mark unchanged",
-                    initialCheckpoint, Files.readAllBytes(lastMark.toPath()));
+            assertEquals(1, forceAttempts.get(), "Shutdown must not re-force the poisoned log");
+            assertArrayEquals(initialCheckpoint, Files.readAllBytes(lastMark.toPath()),
+                    "Failed checkpoint must leave the journal mark unchanged");
         } finally {
             bookie.shutdown();
         }
@@ -211,7 +211,7 @@ public class InterleavedLedgerStorageFatalTest {
         ByteBuf entry = Unpooled.buffer(28).writeLong(ledgerId).writeLong(0L).writeLong(-1L).writeInt(11);
         AtomicInteger result = new AtomicInteger(-1);
         bookie.addEntry(entry, false, (rc, lid, eid, address, ctx) -> result.set(rc), null, new byte[] {1});
-        assertEquals("The journal-data-disabled write must already be acknowledged", 0, result.get());
+        assertEquals(0, result.get(), "The journal-data-disabled write must already be acknowledged");
         assertEquals(0, entry.refCnt());
     }
 

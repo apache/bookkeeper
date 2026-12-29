@@ -20,44 +20,33 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.collect.Lists;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
-import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map.Entry;
+import java.util.stream.Stream;
 import org.apache.bookkeeper.bookie.storage.ldb.KeyValueStorage.Batch;
 import org.apache.bookkeeper.bookie.storage.ldb.KeyValueStorage.CloseableIterator;
 import org.apache.bookkeeper.bookie.storage.ldb.KeyValueStorageFactory.DbConfigType;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.commons.io.FileUtils;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Unit test for {@link KeyValueStorage}.
  */
-@RunWith(Parameterized.class)
 public class KeyValueStorageTest {
 
-    private final KeyValueStorageFactory storageFactory;
-    private final ServerConfiguration configuration;
+    private final ServerConfiguration configuration = new ServerConfiguration();
 
-    @Parameters
-    public static Collection<Object[]> configs() {
-        return Arrays.asList(new Object[][] { { KeyValueStorageRocksDB.factory } });
-    }
-
-    public KeyValueStorageTest(KeyValueStorageFactory storageFactory) {
-        this.storageFactory = storageFactory;
-        this.configuration = new ServerConfiguration();
+    public static Stream<KeyValueStorageFactory> configs() {
+        return Stream.of(KeyValueStorageRocksDB.factory);
     }
 
     private static long fromArray(byte[] array) {
@@ -70,8 +59,9 @@ public class KeyValueStorageTest {
         return b;
     }
 
-    @Test
-    public void simple() throws Exception {
+    @ParameterizedTest
+    @MethodSource("configs")
+    public void simple(KeyValueStorageFactory storageFactory) throws Exception {
         File tmpDir = Files.createTempDirectory("junitTemporaryFolder").toFile();
         Files.createDirectory(Paths.get(tmpDir.toString(), "subDir"));
 
@@ -171,8 +161,9 @@ public class KeyValueStorageTest {
         FileUtils.deleteDirectory(tmpDir);
     }
 
-    @Test
-    public void testBatch() throws Exception {
+    @ParameterizedTest
+    @MethodSource("configs")
+    public void testBatch(KeyValueStorageFactory storageFactory) throws Exception {
 
         configuration.setOperationMaxNumbersInSingleRocksDBWriteBatch(5);
 

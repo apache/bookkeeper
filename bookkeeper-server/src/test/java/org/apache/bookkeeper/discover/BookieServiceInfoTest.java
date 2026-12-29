@@ -17,10 +17,10 @@ package org.apache.bookkeeper.discover;
 
 import static org.apache.bookkeeper.discover.ZKRegistrationClient.deserializeBookieServiceInfo;
 import static org.apache.bookkeeper.discover.ZKRegistrationManager.serializeBookieServiceInfo;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
@@ -32,8 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.apache.bookkeeper.discover.BookieServiceInfo.Endpoint;
 import org.apache.bookkeeper.net.BookieId;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of the {@link BookieServiceInfo} serialization/deserialization methods.
@@ -109,7 +108,7 @@ public class BookieServiceInfoTest {
         final ObjectMapper objectMapper = new ObjectMapper();
         final String bData = objectMapper.writeValueAsString(info);
         final BookieServiceInfo another = objectMapper.readValue(bData, BookieServiceInfo.class);
-        Assert.assertEquals(info, another);
+        assertEquals(info, another);
     }
 
 }

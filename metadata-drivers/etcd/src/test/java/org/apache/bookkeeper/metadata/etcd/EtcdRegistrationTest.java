@@ -19,10 +19,10 @@
 package org.apache.bookkeeper.metadata.etcd;
 
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.collect.Sets;
 import io.etcd.jetcd.Client;
@@ -52,11 +52,10 @@ import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Version.Occurred;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Test etcd based bookie registration.
@@ -68,9 +67,7 @@ public class EtcdRegistrationTest extends EtcdTestBase {
         return BookieId.parse("127.0.0.1:" + (3181 + i));
     }
 
-    @Rule
-    public final TestName runtime = new TestName();
-
+    private String testMethodName;
     private String scope;
     private RegistrationClient regClient;
 
@@ -86,7 +83,12 @@ public class EtcdRegistrationTest extends EtcdTestBase {
         };
     }
 
-    @Before
+    @BeforeEach
+    void initTestName(TestInfo testInfo) {
+        this.testMethodName = testInfo.getTestMethod().orElseThrow().getName();
+    }
+
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -94,7 +96,7 @@ public class EtcdRegistrationTest extends EtcdTestBase {
         this.regClient = new EtcdRegistrationClient(scope, etcdClient);
     }
 
-    @After
+    @AfterEach
     @Override
     public void tearDown() throws Exception {
         this.regClient.close();
@@ -234,7 +236,7 @@ public class EtcdRegistrationTest extends EtcdTestBase {
     public void testRegisterBookieWaitUntilPreviousExpiredSuccess() throws Exception {
         long ttlSeconds = 1;
         long leaseId = -0xabcd;
-        BookieId bookieId = BookieId.parse(runtime.getMethodName() + ":3181");
+        BookieId bookieId = BookieId.parse(testMethodName + ":3181");
         try (EtcdRegistrationManager regManager = new EtcdRegistrationManager(
             newEtcdClient(), scope, ttlSeconds)
         ) {
@@ -258,7 +260,7 @@ public class EtcdRegistrationTest extends EtcdTestBase {
     public void testRegisterBookieWaitUntilPreviousExpiredFailure() throws Exception {
         long ttlSeconds = 1;
         long leaseId = -0xabcd;
-        BookieId bookieId = BookieId.parse(runtime.getMethodName() + ":3181");
+        BookieId bookieId = BookieId.parse(testMethodName + ":3181");
         try (EtcdRegistrationManager regManager = new EtcdRegistrationManager(
             newEtcdClient(), scope, 10000000 * ttlSeconds)
         ) {
@@ -292,7 +294,7 @@ public class EtcdRegistrationTest extends EtcdTestBase {
     private void testRegisterBookieWithSameLeaseId(boolean readonly) throws Exception {
         long ttlSeconds = 1;
         long leaseId = -0xabcd;
-        BookieId bookieId = BookieId.parse(runtime.getMethodName() + ":3181");
+        BookieId bookieId = BookieId.parse(testMethodName + ":3181");
         try (EtcdRegistrationManager regManager = new EtcdRegistrationManager(
             newEtcdClient(), scope, 10000000 * ttlSeconds)
         ) {
@@ -329,7 +331,7 @@ public class EtcdRegistrationTest extends EtcdTestBase {
     }
 
     private void testRegisterUnregister(boolean readonly) throws Exception {
-        String bookieIdStr = runtime.getMethodName();
+        String bookieIdStr = testMethodName;
         if (readonly) {
             bookieIdStr += "-readonly";
         }
@@ -371,9 +373,9 @@ public class EtcdRegistrationTest extends EtcdTestBase {
     private void testConcurrentRegistration(boolean readonly) throws Exception {
         final BookieId bookieId;
         if (readonly) {
-            bookieId = BookieId.parse(runtime.getMethodName() + "-readonly:3181");
+            bookieId = BookieId.parse(testMethodName + "-readonly:3181");
         } else {
-            bookieId = BookieId.parse(runtime.getMethodName() + ":3181");
+            bookieId = BookieId.parse(testMethodName + ":3181");
         }
         final int numBookies = 10;
         @Cleanup("shutdown")

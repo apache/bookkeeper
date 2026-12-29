@@ -20,12 +20,12 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -60,11 +60,11 @@ import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.bookkeeper.util.LoggerOutput;
-import org.apache.commons.io.FileUtils;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.event.Level;
 
 /**
@@ -74,19 +74,18 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
 
     private static final long MB = 1024 * 1024;
 
-    @Rule
+    @RegisterExtension
     public final LoggerOutput loggerOutput = new LoggerOutput();
 
-    private File tmpDir;
+    @TempDir
+    File tmpDir;
+
     private EntryLogger entryLogger;
     private SingleDirectoryDbLedgerStorage storage;
     private EntryLogWriteException flushFailure;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
-        tmpDir = File.createTempFile("bkTest", ".dir");
-        tmpDir.delete();
-        tmpDir.mkdir();
         File curDir = BookieImpl.getCurrentDirectory(tmpDir);
         BookieImpl.checkDirectoryStructure(curDir);
 
@@ -103,7 +102,7 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
                 ByteBufAllocator.DEFAULT, MB, MB, 1, 1024);
     }
 
-    @After
+    @AfterEach
     public void teardown() throws Exception {
         if (storage != null) {
             if (flushFailure == null) {
@@ -112,7 +111,6 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
                 assertSame(flushFailure, assertThrows(UncheckedIOException.class, storage::shutdown).getCause());
             }
         }
-        FileUtils.deleteDirectory(tmpDir);
     }
 
     @Test
@@ -167,7 +165,7 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
             // First flush records the terminal entry-log failure.
             firstFailed = true;
         }
-        assertTrue("first flush should fail", firstFailed);
+        assertTrue(firstFailed, "first flush should fail");
 
         boolean secondFailed = false;
         try {
@@ -176,7 +174,7 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
             // A later empty-cache flush must remain failed.
             secondFailed = true;
         }
-        assertTrue("later empty-cache flush should remain failed", secondFailed);
+        assertTrue(secondFailed, "later empty-cache flush should remain failed");
         verify(checkpointSource, never()).checkpointComplete(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean());
     }
@@ -273,8 +271,8 @@ public class SingleDirectoryDbLedgerStorageShutdownTest {
             while (!storage.flushMutex.hasQueuedThreads() && System.nanoTime() < deadline) {
                 Thread.yield();
             }
-            assertTrue("queued checkpoint did not wait for flush mutex",
-                    storage.flushMutex.hasQueuedThreads());
+            assertTrue(storage.flushMutex.hasQueuedThreads(),
+                    "queued checkpoint did not wait for flush mutex");
             releaseFirstFlush.countDown();
 
             try {

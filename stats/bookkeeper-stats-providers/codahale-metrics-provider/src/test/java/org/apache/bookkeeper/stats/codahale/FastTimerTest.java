@@ -16,15 +16,15 @@
  */
 package org.apache.bookkeeper.stats.codahale;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codahale.metrics.Snapshot;
 import java.util.ArrayList;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for FastTimer.
@@ -58,10 +58,10 @@ public class FastTimerTest {
         FastTimer t = getMockedFastTimer(1, FastTimer.Buckets.fine);
 
         t.update(10, TimeUnit.NANOSECONDS);
-        assertTrue("should calculate mean before advancing time", t.getMeanRate() > 0);
+        assertTrue(t.getMeanRate() > 0, "should calculate mean before advancing time");
 
         incSec();
-        assertTrue("should calculate mean after advancing time", t.getMeanRate() > 0);
+        assertTrue(t.getMeanRate() > 0, "should calculate mean after advancing time");
    }
 
     @Test
@@ -73,17 +73,17 @@ public class FastTimerTest {
             long upperBound = t.getBucketBound(b);
             System.out.println(String.format("Bucket %3d [%12d - %12d], avg=%12d",
                     b, lowerBound, upperBound, bucketMean));
-            assertEquals(String.format("bucket for lowerBound value %d", lowerBound),
-                    b, t.getBucket(lowerBound));
-            assertEquals(String.format("bucket for bucketMean value %d", bucketMean),
-                    b, t.getBucket(bucketMean));
-            assertEquals(String.format("bucket for upperBound value %d", upperBound),
-                    b, t.getBucket(upperBound));
+            assertEquals(b, t.getBucket(lowerBound),
+                    String.format("bucket for lowerBound value %d", lowerBound));
+            assertEquals(b, t.getBucket(bucketMean),
+                    String.format("bucket for bucketMean value %d", bucketMean));
+            assertEquals(b, t.getBucket(upperBound),
+                    String.format("bucket for upperBound value %d", upperBound));
             if (b > 0) {
-                assertEquals(String.format("bucket before bucket %d", b), b - 1, t.getBucket(lowerBound - 1));
+                assertEquals(b - 1, t.getBucket(lowerBound - 1), String.format("bucket before bucket %d", b));
             }
             if (b + 1 < t.getNumberOfBuckets()) {
-                assertEquals(String.format("bucket after bucket %d", b), b + 1, t.getBucket(upperBound + 1));
+                assertEquals(b + 1, t.getBucket(upperBound + 1), String.format("bucket after bucket %d", b));
             }
         }
     }
@@ -96,14 +96,14 @@ public class FastTimerTest {
         }
         incSec(); // advance mocked time to next second
         Snapshot s = t.getSnapshot();
-        assertEquals("FastTimer.getCount()", 10001, t.getCount());
-        assertEquals("FastSnapshot.getMin()", 1, s.getMin());
-        assertEquals("FastSnapshot.getMax()", TimeUnit.MICROSECONDS.toNanos(10000), s.getMax());
-        assertEquals("FastSnapshot.getMean()", TimeUnit.MICROSECONDS.toNanos(5000), (long) s.getMean());
-        assertEquals("FastSnapshot.getMedian()", TimeUnit.MICROSECONDS.toNanos(5000), (long) s.getMedian());
-        assertEquals("FastSnapshot.getValue(0.1)", TimeUnit.MICROSECONDS.toNanos(1000), (long) s.getValue(0.1));
-        assertEquals("FastSnapshot.getValue(0.9)", TimeUnit.MICROSECONDS.toNanos(9000), (long) s.getValue(0.9));
-        assertEquals("FastSnapshot.getValue(0.99)", TimeUnit.MICROSECONDS.toNanos(9900), (long) s.getValue(0.99));
+        assertEquals(10001, t.getCount(), "FastTimer.getCount()");
+        assertEquals(1, s.getMin(), "FastSnapshot.getMin()");
+        assertEquals(TimeUnit.MICROSECONDS.toNanos(10000), s.getMax(), "FastSnapshot.getMax()");
+        assertEquals(TimeUnit.MICROSECONDS.toNanos(5000), (long) s.getMean(), "FastSnapshot.getMean()");
+        assertEquals(TimeUnit.MICROSECONDS.toNanos(5000), (long) s.getMedian(), "FastSnapshot.getMedian()");
+        assertEquals(TimeUnit.MICROSECONDS.toNanos(1000), (long) s.getValue(0.1), "FastSnapshot.getValue(0.1)");
+        assertEquals(TimeUnit.MICROSECONDS.toNanos(9000), (long) s.getValue(0.9), "FastSnapshot.getValue(0.9)");
+        assertEquals(TimeUnit.MICROSECONDS.toNanos(9900), (long) s.getValue(0.99), "FastSnapshot.getValue(0.99)");
     }
 
     @Test
@@ -137,31 +137,28 @@ public class FastTimerTest {
                         s.getMean() / 1000000.0, s.getValue(0.99) / 1000000.0, ((double) s.getMax()) / 1000000.0));
 
                 // check count (events the timer has ever seen)
-                assertEquals("FastTimer.getCount()", count, t.getCount());
+                assertEquals(count, t.getCount(), "FastTimer.getCount()");
                 // check rate (should be precisely the configured rate)
-                assertEquals("FastTimer.getMeanRate()", rate[phase],
-                        (int) Math.round(t.getMeanRate()));
-                assertEquals("FastTimer.getOneMinuteRate()", rate[phase],
-                        (int) Math.round(t.getOneMinuteRate()));
-                assertEquals("FastTimer.getFiveMinuteRate()", rate[phase],
-                        (int) Math.round(t.getFiveMinuteRate()));
-                assertEquals("FastTimer.getFifteenMinuteRate()", rate[phase],
-                        (int) Math.round(t.getFifteenMinuteRate()));
+                assertEquals(rate[phase], (int) Math.round(t.getMeanRate()), "FastTimer.getMeanRate()");
+                assertEquals(rate[phase], (int) Math.round(t.getOneMinuteRate()), "FastTimer.getOneMinuteRate()");
+                assertEquals(rate[phase], (int) Math.round(t.getFiveMinuteRate()), "FastTimer.getFiveMinuteRate()");
+                assertEquals(rate[phase], (int) Math.round(t.getFifteenMinuteRate()),
+                        "FastTimer.getFifteenMinuteRate()");
                 // at rates > 1000 (with fixed seed), we know that the following checks will be successful
                 if (t.getMeanRate() >= 1000) {
                     // check minimum value == lower bound
-                    assertEquals("FastSnapshot.getMin()", timeBase[phase], s.getMin() / 1000000);
+                    assertEquals(timeBase[phase], s.getMin() / 1000000, "FastSnapshot.getMin()");
                     // check maximum value == upper bound
-                    assertEquals("FastSnapshot.getMax()", timeBase[phase] + timeRange[phase] - 1,
-                            (s.getMax() / 1000000));
+                    assertEquals(timeBase[phase] + timeRange[phase] - 1,
+                            (s.getMax() / 1000000), "FastSnapshot.getMax()");
                     // check 99th percentile == upper bound
-                    assertEquals("FastSnapshot.getValue(0.99)",
+                    assertEquals(
                             t.getBucketBound(t.getBucket(
                                     TimeUnit.MILLISECONDS.toNanos(timeBase[phase] + timeRange[phase] - 1))),
-                            (long) s.getValue(0.99));
+                            (long) s.getValue(0.99), "FastSnapshot.getValue(0.99)");
                     // check mean is within 10% of configured mean
-                    assertEquals("FastSnapshot.getMean()", (timeBase[phase] + (timeRange[phase] / 2)) / 10,
-                            (int) (Math.round(s.getMean() / 1000000) / 10));
+                    assertEquals((timeBase[phase] + (timeRange[phase] / 2)) / 10,
+                            (int) (Math.round(s.getMean() / 1000000) / 10), "FastSnapshot.getMean()");
                 }
 
                 // start next phase
@@ -196,14 +193,14 @@ public class FastTimerTest {
         }
         incSec(); // advance mocked time to next second
 
-        assertEquals("FastTimer.getCount()", 10000, t.getCount());
-        assertEquals("FastTimer.getMeanRate()", 2000, (int) Math.round(t.getMeanRate()));
+        assertEquals(10000, t.getCount(), "FastTimer.getCount()");
+        assertEquals(2000, (int) Math.round(t.getMeanRate()), "FastTimer.getMeanRate()");
 
         Snapshot s = t.getSnapshot();
-        assertEquals("FastSnapshot.getMin()", 10, s.getMin() / 1000000);
-        assertEquals("FastSnapshot.getMax()", 10, (s.getMax() / 1000000));
-        assertEquals("FastSnapshot.getValue(0.99)", 10, Math.round(s.getValue(0.99) / 1000000));
-        assertEquals("FastSnapshot.getMean()", 10, (int) Math.round(s.getMean() / 1000000));
+        assertEquals(10, s.getMin() / 1000000, "FastSnapshot.getMin()");
+        assertEquals(10, (s.getMax() / 1000000), "FastSnapshot.getMax()");
+        assertEquals(10, Math.round(s.getValue(0.99) / 1000000), "FastSnapshot.getValue(0.99)");
+        assertEquals(10, (int) Math.round(s.getMean() / 1000000), "FastSnapshot.getMean()");
     }
 
     @Test
@@ -216,14 +213,14 @@ public class FastTimerTest {
         }
         incSec(); // advance mocked time to next second
 
-        assertEquals("FastTimer.getCount()", 1000, t.getCount());
-        assertEquals("FastTimer.getMeanRate()", 200, (int) Math.round(t.getMeanRate()));
+        assertEquals(1000, t.getCount(), "FastTimer.getCount()");
+        assertEquals(200, (int) Math.round(t.getMeanRate()), "FastTimer.getMeanRate()");
 
         Snapshot s = t.getSnapshot();
-        assertEquals("FastSnapshot.getMin()", 10, s.getMin() / 1000000);
-        assertEquals("FastSnapshot.getMax()", 10, (s.getMax() / 1000000));
-        assertEquals("FastSnapshot.getValue(0.99)", 0, Math.round(s.getValue(0.99) / 1000000));
-        assertEquals("FastSnapshot.getMean()", 10, (int) Math.round(s.getMean() / 1000000));
+        assertEquals(10, s.getMin() / 1000000, "FastSnapshot.getMin()");
+        assertEquals(10, (s.getMax() / 1000000), "FastSnapshot.getMax()");
+        assertEquals(0, Math.round(s.getValue(0.99) / 1000000), "FastSnapshot.getValue(0.99)");
+        assertEquals(10, (int) Math.round(s.getMean() / 1000000), "FastSnapshot.getMean()");
     }
 
     @Test
@@ -244,9 +241,9 @@ public class FastTimerTest {
                 t.getBucketBound(0) + t.getBucketBound(1) + t.getBucketBound(2) + 3,
                 4, // count (4) is out of sync with number of recorded events in buckets (3)
                 buckets);
-        assertEquals("FastSnapshot.getMin()", s1.getMin(), s2.getMin());
-        assertEquals("FastSnapshot.getMax()", s1.getMax(), s2.getMax());
-        assertEquals("FastSnapshot.getValue(0.95)", (long) s1.getValue(0.95), (long) s2.getValue(0.95));
+        assertEquals(s1.getMin(), s2.getMin(), "FastSnapshot.getMin()");
+        assertEquals(s1.getMax(), s2.getMax(), "FastSnapshot.getMax()");
+        assertEquals((long) s1.getValue(0.95), (long) s2.getValue(0.95), "FastSnapshot.getValue(0.95)");
     }
 
 }

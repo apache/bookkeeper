@@ -33,8 +33,8 @@ import org.apache.bookkeeper.api.kv.options.IncrementOption;
 import org.apache.bookkeeper.api.kv.options.OptionFactory;
 import org.apache.bookkeeper.api.kv.options.PutOption;
 import org.apache.bookkeeper.api.kv.options.RangeOption;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit test of {@link ByteBufTableImpl}.
@@ -48,7 +48,7 @@ public class ByteBufTableImplTest {
     private OptionFactory<ByteBuf> optionFactory;
 
     @SuppressWarnings("unchecked")
-    @Before
+    @BeforeEach
     public void setup() {
         pTable = mock(PTable.class);
         key = Unpooled.wrappedBuffer("test-key".getBytes(UTF_8));

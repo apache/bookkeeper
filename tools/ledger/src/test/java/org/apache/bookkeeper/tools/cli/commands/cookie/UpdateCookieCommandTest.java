@@ -20,8 +20,8 @@
 package org.apache.bookkeeper.tools.cli.commands.cookie;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -32,6 +32,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.PrintStream;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import org.apache.bookkeeper.bookie.BookieException.CookieNotFoundException;
 import org.apache.bookkeeper.bookie.BookieException.OperationRejectedException;
@@ -39,17 +40,16 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.tools.cli.helpers.CookieCommandTestBase;
 import org.apache.bookkeeper.tools.common.BKFlags;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Unit test {@link UpdateCookieCommand}.
  */
 public class UpdateCookieCommandTest extends CookieCommandTestBase {
 
-    @Rule
-    public final TemporaryFolder testFolder = new TemporaryFolder();
+    @TempDir
+    public Path testFolder;
 
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
     private final PrintStream console = new PrintStream(output);
@@ -117,13 +117,13 @@ public class UpdateCookieCommandTest extends CookieCommandTestBase {
     @SuppressWarnings("unchecked")
     @Test
     public void testUpdateCookieFromExistentCookieFile() throws Exception {
-        File file = testFolder.newFile("test-cookie-file");
+        File file = Files.createFile(testFolder.resolve("test-cookie-file")).toFile();
         byte[] content = "test-update-cookie".getBytes(UTF_8);
         Files.write(Paths.get(file.toURI()), content);
         String fileName = file.getPath();
         assertTrue(runCommand(new String[] { "-cf", fileName, BOOKIE_ID }));
         String consoleOutput = getConsoleOutput();
-        assertTrue(consoleOutput, consoleOutput.isEmpty());
+        assertTrue(consoleOutput.isEmpty(), consoleOutput);
         verify(rm, times(1)).writeCookie(eq(BookieId.parse(BOOKIE_ID)), any(Versioned.class));
     }
 
@@ -136,15 +136,13 @@ public class UpdateCookieCommandTest extends CookieCommandTestBase {
         doThrow(new CookieNotFoundException())
             .when(rm).writeCookie(eq(BookieId.parse(BOOKIE_ID)), any(Versioned.class));
 
-        File file = testFolder.newFile("test-cookie-file");
+        File file = Files.createFile(testFolder.resolve("test-cookie-file")).toFile();
         byte[] content = "test-update-cookie".getBytes(UTF_8);
         Files.write(Paths.get(file.toURI()), content);
         String fileName = file.getPath();
         assertFalse(runCommand(new String[] { "-cf", fileName, BOOKIE_ID }));
         String consoleOutput = getConsoleOutput();
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("Cookie not found for bookie '" + BOOKIE_ID + "'"));
+        assertTrue(consoleOutput.contains("Cookie not found for bookie '" + BOOKIE_ID + "'"), consoleOutput);
         verify(rm, times(1)).writeCookie(eq(BookieId.parse(BOOKIE_ID)), any(Versioned.class));
     }
 
@@ -157,18 +155,15 @@ public class UpdateCookieCommandTest extends CookieCommandTestBase {
         doThrow(new OperationRejectedException())
             .when(rm).writeCookie(eq(BookieId.parse(BOOKIE_ID)), any(Versioned.class));
 
-        File file = testFolder.newFile("test-cookie-file");
+        File file = Files.createFile(testFolder.resolve("test-cookie-file")).toFile();
         byte[] content = "test-update-cookie".getBytes(UTF_8);
         Files.write(Paths.get(file.toURI()), content);
         String fileName = file.getPath();
         assertFalse(runCommand(new String[] { "-cf", fileName, BOOKIE_ID }));
         String consoleOutput = getConsoleOutput();
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains("Exception on updating cookie for bookie '" + BOOKIE_ID + "'"));
-        assertTrue(
-            consoleOutput,
-            consoleOutput.contains(OperationRejectedException.class.getName()));
+        assertTrue(consoleOutput.contains("Exception on updating cookie for bookie '" + BOOKIE_ID + "'"),
+                consoleOutput);
+        assertTrue(consoleOutput.contains(OperationRejectedException.class.getName()), consoleOutput);
         verify(rm, times(1)).writeCookie(eq(BookieId.parse(BOOKIE_ID)), any(Versioned.class));
     }
 

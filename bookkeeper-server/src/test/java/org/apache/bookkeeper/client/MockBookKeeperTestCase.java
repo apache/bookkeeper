@@ -76,8 +76,6 @@ import org.apache.bookkeeper.util.ByteBufList;
 import org.apache.bookkeeper.versioning.LongVersion;
 import org.apache.bookkeeper.versioning.Version;
 import org.apache.bookkeeper.versioning.Versioned;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.invocation.InvocationOnMock;
@@ -145,7 +143,6 @@ public abstract class MockBookKeeperTestCase {
     }
 
     @BeforeEach
-    @Before
     public void setup() throws Exception {
         maxNumberOfAvailableBookies = Integer.MAX_VALUE;
         deferredBookieForceLedgerResponses = new ConcurrentHashMap<>();
@@ -210,7 +207,7 @@ public abstract class MockBookKeeperTestCase {
 
                 @Override
                 public OrderedExecutor getMainWorkerPool() {
-                    return scheduler;
+                    return executor;
                 }
 
                 @Override
@@ -270,7 +267,6 @@ public abstract class MockBookKeeperTestCase {
     }
 
     @AfterEach
-    @After
     public void tearDown() {
         scheduler.shutdown();
         executor.shutdown();
@@ -546,6 +542,10 @@ public abstract class MockBookKeeperTestCase {
         stub.when(bookieClient).readEntry(any(), anyLong(), anyLong(),
                 any(BookkeeperInternalCallbacks.ReadEntryCallback.class),
                 any(), anyInt(), any(), anyBoolean());
+
+        stub.when(bookieClient).readEntry(any(), anyLong(), anyLong(),
+                any(BookkeeperInternalCallbacks.ReadEntryCallback.class),
+                any(), anyInt(), any(), anyBoolean(), any());
     }
 
     protected void setupBookieClientBatchReadEntry() {
@@ -624,6 +624,8 @@ public abstract class MockBookKeeperTestCase {
                 any(), any(), anyInt(), any());
         stub.when(bookieClient).batchReadEntries(any(BookieId.class), anyLong(), anyLong(), anyInt(), anyLong(),
                 any(), any(), anyInt(), any(), anyBoolean());
+        stub.when(bookieClient).batchReadEntries(any(BookieId.class), anyLong(), anyLong(), anyInt(), anyLong(),
+                any(), any(), anyInt(), any(), anyBoolean(), any());
     }
 
     @SuppressWarnings("unchecked")
@@ -651,6 +653,9 @@ public abstract class MockBookKeeperTestCase {
         stub.when(bookieClient).readLac(any(BookieId.class), anyLong(),
                 any(BookkeeperInternalCallbacks.ReadLacCallback.class),
                 any());
+        stub.when(bookieClient).readLac(any(BookieId.class), anyLong(),
+                any(BookkeeperInternalCallbacks.ReadLacCallback.class),
+                any(), any());
     }
 
     private byte[] extractEntryPayload(long ledgerId, long entryId, ByteBufList toSend)
@@ -726,6 +731,11 @@ public abstract class MockBookKeeperTestCase {
                 anyLong(), any(ByteBufList.class),
                 any(BookkeeperInternalCallbacks.WriteCallback.class),
                 any(), anyInt(), anyBoolean(), any(EnumSet.class));
+        stub.when(bookieClient).addEntry(any(BookieId.class),
+                anyLong(), any(byte[].class),
+                anyLong(), any(ByteBufList.class),
+                any(BookkeeperInternalCallbacks.WriteCallback.class),
+                any(), anyInt(), anyBoolean(), any(EnumSet.class), any());
     }
 
     @SuppressWarnings("unchecked")
@@ -767,6 +777,10 @@ public abstract class MockBookKeeperTestCase {
                 anyLong(),
                 any(BookkeeperInternalCallbacks.ForceLedgerCallback.class),
                 any());
+        stub.when(bookieClient).forceLedger(any(BookieId.class),
+                anyLong(),
+                any(BookkeeperInternalCallbacks.ForceLedgerCallback.class),
+                any(), any());
     }
 
 }

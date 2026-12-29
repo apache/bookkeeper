@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -39,6 +39,8 @@ import java.nio.ByteBuffer;
 import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,17 +51,16 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.proto.BookieServer;
 import org.apache.bookkeeper.stats.NullStatsLogger;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests cancellation observed by both journal workers during shutdown. */
 public class JournalShutdownInterruptionTest {
     private static final int WAIT_SECONDS = 8;
     private static final int PREALLOCATION_BYTES = 1024 * 1024;
 
-    @Rule
-    public final TemporaryFolder folder = new TemporaryFolder();
+    @TempDir
+    Path tempDir;
 
     @Test
     public void testWriterRecognizesForceWorkerCancellation() throws Exception {
@@ -98,8 +99,8 @@ public class JournalShutdownInterruptionTest {
         conf.setJournalFlushWhenQueueEmpty(true);
         conf.setJournalChannelProvider(ProbeChannelProvider.class.getName());
         conf.setProperty("journalPreAllocSizeMB", 1);
-        conf.setJournalDirName(folder.newFolder("journal").getAbsolutePath());
-        conf.setLedgerDirNames(new String[] {folder.newFolder("ledger").getAbsolutePath()});
+        conf.setJournalDirName(Files.createDirectory(tempDir.resolve("journal")).toString());
+        conf.setLedgerDirNames(new String[] {Files.createDirectory(tempDir.resolve("ledger")).toString()});
         conf.setLedgerStorageClass(SortedLedgerStorage.class.getName());
         BookieImpl bookie = new TestBookieImpl(conf);
         Journal journal = bookie.journals.get(0);

@@ -17,9 +17,9 @@
 package org.apache.bookkeeper.stats.prometheus;
 
 import static com.google.common.base.Preconditions.checkArgument;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.google.common.base.MoreObjects;
 import com.google.common.base.Splitter;
@@ -42,14 +42,16 @@ import java.util.regex.Pattern;
 import org.apache.bookkeeper.stats.Counter;
 import org.apache.bookkeeper.stats.OpStatsLogger;
 import org.apache.bookkeeper.stats.StatsLogger;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test for {@link PrometheusMetricsProvider}.
  */
 public class TestPrometheusFormatter {
 
-    @Test(timeout = 30000)
+    @Test
+    @Timeout(30)
     public void testStatsOutput() throws Exception {
         PrometheusMetricsProvider provider = new PrometheusMetricsProvider();
         StatsLogger statsLogger = provider.getStatsLogger("test");
@@ -252,7 +254,7 @@ public class TestPrometheusFormatter {
             System.err.println("Matches: " + matcher.matches());
             System.err.println(matcher);
             assertTrue(matcher.matches());
-            assertTrue("failed to validate line: " + line, formatMatcher.matches());
+            assertTrue(formatMatcher.matches(), "failed to validate line: " + line);
 
             assertEquals(6, matcher.groupCount());
             System.err.println("groups: " + matcher.groupCount());

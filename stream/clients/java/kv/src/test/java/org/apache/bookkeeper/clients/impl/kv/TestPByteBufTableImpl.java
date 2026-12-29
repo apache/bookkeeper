@@ -15,9 +15,9 @@
 package org.apache.bookkeeper.clients.impl.kv;
 
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
@@ -58,10 +58,9 @@ import org.apache.bookkeeper.stream.proto.RangeKeyType;
 import org.apache.bookkeeper.stream.proto.RangeProperties;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
 import org.apache.bookkeeper.stream.protocol.util.ProtoUtils;
-import org.junit.Before;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
 
 /**
  * Unit test for {@link PByteBufTableImpl}.
@@ -70,8 +69,7 @@ public class TestPByteBufTableImpl {
 
     private static final long streamId = 12345L;
 
-    @Rule
-    public TestName runtime = new TestName();
+    private String methodName;
 
     private final HashStreamRanges streamRanges1 = prepareRanges(streamId, 4, 0);
     private final HashStreamRanges streamRanges2 = prepareRanges(streamId, 8, 4L);
@@ -120,8 +118,9 @@ public class TestPByteBufTableImpl {
             rangeMap);
     }
 
-    @Before
-    public void setUp() {
+    @BeforeEach
+    public void setUp(TestInfo testInfo) {
+        methodName = testInfo.getTestMethod().get().getName();
         when(mockClientManager.openMetaRangeClient(any(StreamProperties.class)))
             .thenReturn(mockMetaRangeClient);
         scheduler = OrderedScheduler.newSchedulerBuilder()
@@ -137,7 +136,7 @@ public class TestPByteBufTableImpl {
             .thenReturn(FutureUtils.exception(cause));
 
         PByteBufTableImpl table = new PByteBufTableImpl(
-            runtime.getMethodName(),
+            methodName,
             streamProps,
             mockClientManager,
             scheduler.chooseThread(1),
@@ -173,7 +172,7 @@ public class TestPByteBufTableImpl {
             (streamProps1, rangeProps, executor, opFactory, resultFactory, kvFactory)
                 -> tableRanges.get(rangeProps.getRangeId());
         PByteBufTableImpl table = new PByteBufTableImpl(
-            runtime.getMethodName(),
+            methodName,
             streamProps,
             mockClientManager,
             scheduler.chooseThread(),

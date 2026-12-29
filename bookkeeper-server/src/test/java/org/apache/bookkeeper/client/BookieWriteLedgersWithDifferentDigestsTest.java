@@ -21,9 +21,9 @@
 package org.apache.bookkeeper.client;
 
 import static org.apache.bookkeeper.bookie.BookieException.Code.OK;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -33,10 +33,10 @@ import java.util.Enumeration;
 import java.util.Random;
 import org.apache.bookkeeper.client.BookKeeper.DigestType;
 import org.apache.bookkeeper.test.BookKeeperClusterTestCase;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,7 +45,8 @@ import org.slf4j.LoggerFactory;
  * This can happen as result of clients using different settings
  * yet reading each other data or configuration change roll out.
  */
-@RunWith(Parameterized.class)
+@ParameterizedClass
+@MethodSource("configs")
 public class BookieWriteLedgersWithDifferentDigestsTest extends
     BookKeeperClusterTestCase implements AsyncCallback.AddCallbackWithLatency {
 
@@ -75,13 +76,12 @@ public class BookieWriteLedgersWithDifferentDigestsTest extends
         }
     }
 
-    @Parameterized.Parameters
     public static Collection<Object[]> configs() {
         return Arrays.asList(new Object[][] { {DigestType.MAC }, {DigestType.CRC32}, {DigestType.CRC32C} });
     }
 
     @Override
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         super.setUp();
         rng = new Random(System.currentTimeMillis()); // Initialize the Random
@@ -187,8 +187,9 @@ public class BookieWriteLedgersWithDifferentDigestsTest extends
                 LOG.debug("Original entry: " + origEntry);
                 LOG.debug("Retrieved entry: " + retrEntry);
             }
-            assertTrue("Checking entry " + index + " for equality", origEntry
-                    .equals(retrEntry));
+            assertTrue(origEntry
+                    .equals(retrEntry),
+                    "Checking entry " + index + " for equality");
         }
     }
 
@@ -196,7 +197,7 @@ public class BookieWriteLedgersWithDifferentDigestsTest extends
     public void addCompleteWithLatency(int rc, LedgerHandle lh, long entryId, long qwcLatency, Object ctx) {
         SyncObj x = (SyncObj) ctx;
         captureThrowable(() -> {
-            assertTrue("Successful write should have non-zero latency", rc != OK || qwcLatency > 0);
+            assertTrue(rc != OK || qwcLatency > 0, "Successful write should have non-zero latency");
         });
         synchronized (x) {
             x.rc = rc;

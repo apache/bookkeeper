@@ -18,11 +18,11 @@
  */
 package org.apache.bookkeeper.bookie.storage.ldb;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertSame;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -40,6 +40,8 @@ import io.netty.buffer.ByteBufAllocator;
 import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -63,16 +65,15 @@ import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.meta.LedgerManager;
 import org.apache.bookkeeper.stats.NullStatsLogger;
 import org.apache.bookkeeper.util.DiskChecker;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Tests recovery of the cache being flushed without losing a newer active cache. */
 public class DbLedgerStorageFlushRecoveryTest {
     private static final long MB = 1024 * 1024;
 
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path temporaryFolder;
 
     @Test
     public void emptyActiveCacheRetriesFailedEntryLogAppend() throws Exception {
@@ -101,7 +102,7 @@ public class DbLedgerStorageFlushRecoveryTest {
             assertSame(failure, assertThrows(NoWritableLedgerDirException.class, fixture.storage::flush));
             assertEquals(0, fixture.storage.writeCache.count());
             assertEquals(1, fixture.pendingCache().count());
-            assertTrue("The pending cache must still require a flush", fixture.storage.isFlushRequired());
+            assertTrue(fixture.storage.isFlushRequired(), "The pending cache must still require a flush");
             verify(fixture.checkpointSource, never()).checkpointComplete(any(), anyBoolean());
 
             fixture.storage.flush();
@@ -261,7 +262,7 @@ public class DbLedgerStorageFlushRecoveryTest {
         private final SingleDirectoryDbLedgerStorage storage;
 
         private Fixture() throws Exception {
-            File directory = temporaryFolder.newFolder();
+            File directory = Files.createTempDirectory(temporaryFolder, "ledger").toFile();
             BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(directory));
             ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
             conf.setAdvertisedAddress("127.0.0.1");

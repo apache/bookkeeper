@@ -23,23 +23,19 @@ import org.apache.distributedlog.DLMTestUtil;
 import org.apache.distributedlog.TestDistributedLogBase;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
-import org.junit.AfterClass;
-import org.junit.BeforeClass;
-import org.junit.Rule;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 
 /**
  * Integration test for {@link DLFileSystem}.
  */
 public abstract class TestDLFSBase extends TestDistributedLogBase {
 
-    @Rule
-    public final TestName runtime = new TestName();
 
     protected static URI dlfsUri;
     protected static DLFileSystem fs;
 
-    @BeforeClass
+    @BeforeAll
     public static void setupDLFS() throws Exception {
         setupCluster();
         dlfsUri = DLMTestUtil.createDLMURI(zkPort, "");
@@ -50,7 +46,7 @@ public abstract class TestDLFSBase extends TestDistributedLogBase {
         fs.setWorkingDirectory(new Path("/"));
     }
 
-    @AfterClass
+    @AfterAll
     public static void teardownDLFS() throws Exception {
         fs.close();
         teardownCluster();

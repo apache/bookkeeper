@@ -59,20 +59,16 @@ import org.apache.bookkeeper.util.SnapshotMap;
 import org.apache.bookkeeper.versioning.Versioned;
 import org.apache.commons.configuration2.ex.ConfigurationException;
 import org.apache.zookeeper.ZooDefs;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.junit.runners.Parameterized.Parameters;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test GC-overreplicated ledger.
  */
-@RunWith(Parameterized.class)
 public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();
@@ -84,7 +80,6 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
         super(lmFactoryCls, 3);
     }
 
-    @Parameters
     public static Collection<Object[]> configs() {
         return Arrays.asList(new Object[][] { { HierarchicalLedgerManagerFactory.class } });
     }
@@ -106,7 +101,7 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
         @Cleanup
         final LedgerUnderreplicationManager lum = lmf.newLedgerUnderreplicationManager();
 
-        Assert.assertFalse(lum.isLedgerBeingReplicated(lh.getId()));
+        Assertions.assertFalse(lum.isLedgerBeingReplicated(lh.getId()));
 
         bkConf.setGcOverreplicatedLedgerWaitTime(10, TimeUnit.MILLISECONDS);
 
@@ -129,8 +124,8 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
             }
         });
 
-        Assert.assertFalse(lum.isLedgerBeingReplicated(lh.getId()));
-        Assert.assertFalse(activeLedgers.containsKey(lh.getId()));
+        Assertions.assertFalse(lum.isLedgerBeingReplicated(lh.getId()));
+        Assertions.assertFalse(activeLedgers.containsKey(lh.getId()));
     }
 
     private static MetadataBookieDriver instantiateMetadataDriver(ServerConfiguration conf)
@@ -180,7 +175,7 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
             }
         });
 
-        Assert.assertTrue(activeLedgers.containsKey(lh.getId()));
+        Assertions.assertTrue(activeLedgers.containsKey(lh.getId()));
     }
 
     @Test
@@ -218,12 +213,12 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
         ExecutorService worker = Executors.newSingleThreadExecutor();
         try {
             Future<?> run = worker.submit(() -> gc.gc(activeLedgers::remove));
-            Assert.assertTrue(lockAcquired.await(10, TimeUnit.SECONDS));
-            Assert.assertTrue(observerLocks.isLedgerBeingReplicated(ledger.getId()));
+            Assertions.assertTrue(lockAcquired.await(10, TimeUnit.SECONDS));
+            Assertions.assertTrue(observerLocks.isLedgerBeingReplicated(ledger.getId()));
             worker.shutdownNow();
             run.get(10, TimeUnit.SECONDS);
-            Assert.assertTrue(pendingCheck.complete(metadata));
-            Assert.assertTrue(activeLedgers.containsKey(ledger.getId()));
+            Assertions.assertTrue(pendingCheck.complete(metadata));
+            Assertions.assertTrue(activeLedgers.containsKey(ledger.getId()));
             await().atMost(15, TimeUnit.SECONDS)
                     .until(() -> !observerLocks.isLedgerBeingReplicated(ledger.getId()));
         } finally {
@@ -267,7 +262,7 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
             }
         });
 
-        Assert.assertTrue(activeLedgers.containsKey(lh.getId()));
+        Assertions.assertTrue(activeLedgers.containsKey(lh.getId()));
     }
 
     private BookieId getBookieNotInEnsemble(LedgerMetadata ledgerMetadata) throws Exception {
@@ -277,7 +272,7 @@ public class GcOverreplicatedLedgerTest extends LedgerManagerTestCase {
         for (List<BookieId> fragmentEnsembles : ensembles.values()) {
             allAddresses.removeAll(fragmentEnsembles);
         }
-        Assert.assertEquals(allAddresses.size(), 1);
+        Assertions.assertEquals(allAddresses.size(), 1);
         return allAddresses.get(0);
     }
 }

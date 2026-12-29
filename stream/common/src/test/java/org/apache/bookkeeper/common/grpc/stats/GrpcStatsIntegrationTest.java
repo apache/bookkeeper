@@ -20,8 +20,8 @@
 package org.apache.bookkeeper.common.grpc.stats;
 
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.grpc.Channel;
 import io.grpc.ClientInterceptors;
@@ -47,9 +47,9 @@ import org.bookkeeper.tests.proto.rpc.PingPongServiceGrpc.PingPongServiceBlockin
 import org.bookkeeper.tests.proto.rpc.PingPongServiceGrpc.PingPongServiceStub;
 import org.bookkeeper.tests.proto.rpc.PingRequest;
 import org.bookkeeper.tests.proto.rpc.PongResponse;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * End-to-end integration test on grpc stats.
@@ -70,7 +70,7 @@ public class GrpcStatsIntegrationTest {
     private TestStatsLogger serverStatsLogger;
 
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         statsProvider = new TestStatsProvider();
         clientStatsLogger = statsProvider.getStatsLogger("client");
@@ -100,7 +100,7 @@ public class GrpcStatsIntegrationTest {
         clientNonBlocking = PingPongServiceGrpc.newStub(monitoredChannel);
     }
 
-    @After
+    @AfterEach
     public void teardown() {
         if (null != channel) {
             channel.shutdown();

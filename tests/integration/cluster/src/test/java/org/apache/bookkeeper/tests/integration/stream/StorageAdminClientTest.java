@@ -19,9 +19,9 @@
 package org.apache.bookkeeper.tests.integration.stream;
 
 import static org.apache.bookkeeper.stream.protocol.ProtocolConstants.DEFAULT_STREAM_CONF;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import org.apache.bookkeeper.clients.admin.StorageAdminClient;
 import org.apache.bookkeeper.clients.exceptions.ClientException;
@@ -35,17 +35,12 @@ import org.apache.bookkeeper.stream.proto.NamespaceProperties;
 import org.apache.bookkeeper.stream.proto.StreamConfiguration;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
 import org.apache.bookkeeper.stream.proto.storage.StatusCode;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TestName;
+import org.junit.jupiter.api.Test;
 
 /**
  * Integration test for stream admin client test.
  */
 public class StorageAdminClientTest extends StreamClusterTestBase {
-
-    @Rule
-    public final TestName testName = new TestName();
 
     @Test
     public void testNamespaceAPIClientSideRouting() throws Exception {
@@ -66,7 +61,7 @@ public class StorageAdminClientTest extends StreamClusterTestBase {
 
     private void testNamespaceAPI(StorageAdminClient adminClient) throws Exception {
         // Create a namespace
-        String nsName = testName.getMethodName();
+        String nsName = testName;
         NamespaceConfiguration colConf = new NamespaceConfiguration();
         colConf.setDefaultStreamConf().copyFrom(DEFAULT_STREAM_CONF);
         NamespaceProperties colProps = FutureUtils.result(adminClient.createNamespace(nsName, colConf));
@@ -84,7 +79,7 @@ public class StorageAdminClientTest extends StreamClusterTestBase {
             assertTrue(ce.getMessage().endsWith("code = " + StatusCode.INTERNAL_SERVER_ERROR));
         }
 
-        String notFoundColName = testName.getMethodName() + "_notfound";
+        String notFoundColName = testName + "_notfound";
         // get a not-found namespace
         try {
             FutureUtils.result(adminClient.getNamespace(notFoundColName));
@@ -137,7 +132,7 @@ public class StorageAdminClientTest extends StreamClusterTestBase {
 
     private void testStreamAPI(StorageAdminClient adminClient) throws Exception {
         // Create a namespace
-        String nsName = testName.getMethodName() + "_ns";
+        String nsName = testName + "_ns";
         NamespaceConfiguration colConf = new NamespaceConfiguration();
         colConf.setDefaultStreamConf().copyFrom(DEFAULT_STREAM_CONF);
         NamespaceProperties colProps = FutureUtils.result(adminClient.createNamespace(nsName, colConf));
@@ -145,7 +140,7 @@ public class StorageAdminClientTest extends StreamClusterTestBase {
         assertEquals(colConf.getDefaultStreamConf(), colProps.getDefaultStreamConf());
 
         // Create a stream
-        String streamName = testName.getMethodName() + "_stream";
+        String streamName = testName + "_stream";
         StreamConfiguration streamConf = new StreamConfiguration().copyFrom(DEFAULT_STREAM_CONF);
         StreamProperties streamProps = FutureUtils.result(adminClient.createStream(nsName, streamName, streamConf));
         assertEquals(streamName, streamProps.getStreamName());
@@ -161,7 +156,7 @@ public class StorageAdminClientTest extends StreamClusterTestBase {
             assertTrue(ce.getMessage().endsWith("code = " + StatusCode.INTERNAL_SERVER_ERROR));
         }
 
-        String notFoundStreamName = testName.getMethodName() + "_notfound";
+        String notFoundStreamName = testName + "_notfound";
         // get a not-found stream
         try {
             FutureUtils.result(adminClient.getStream(nsName, notFoundStreamName));

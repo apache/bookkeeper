@@ -21,9 +21,10 @@
 
 package org.apache.bookkeeper.common.util;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 import org.apache.bookkeeper.test.TestStatsProvider;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test OrderedExecutor/Scheduler .
@@ -49,10 +50,10 @@ public class TestOrderedExecutor {
         TestStatsProvider.TestStatsLogger testStatsLogger = (TestStatsProvider.TestStatsLogger)
                 bookieStats.scope("thread_test_OrderedExecutor_0_0");
 
-        Assert.assertNotNull(testStatsLogger.getGauge("thread_executor_queue").getSample());
-        Assert.assertNotNull(testStatsLogger.getGauge("thread_executor_completed").getSample());
-        Assert.assertNotNull(testStatsLogger.getGauge("thread_executor_tasks_completed").getSample());
-        Assert.assertNotNull(testStatsLogger.getGauge("thread_executor_tasks_rejected").getSample());
-        Assert.assertNotNull(testStatsLogger.getGauge("thread_executor_tasks_failed").getSample());
+        assertNotNull(testStatsLogger.getGauge("thread_executor_queue").getSample());
+        assertNotNull(testStatsLogger.getGauge("thread_executor_completed").getSample());
+        assertNotNull(testStatsLogger.getGauge("thread_executor_tasks_completed").getSample());
+        assertNotNull(testStatsLogger.getGauge("thread_executor_tasks_rejected").getSample());
+        assertNotNull(testStatsLogger.getGauge("thread_executor_tasks_failed").getSample());
     }
 }

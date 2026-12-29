@@ -18,8 +18,8 @@
 
 package org.apache.bookkeeper.metadata.etcd;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.util.concurrent.RateLimiter;
 import io.etcd.jetcd.Client;
@@ -39,8 +39,8 @@ import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.metadata.etcd.testing.EtcdTestBase;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.GenericCallbackFuture;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Integration test {@link Etcd64bitIdGenerator}.
@@ -51,7 +51,7 @@ public class Etcd64bitIdGeneratorTest extends EtcdTestBase {
     private String scope;
     private Etcd64bitIdGenerator generator;
 
-    @Before
+    @BeforeEach
     @Override
     public void setUp() throws Exception {
         super.setUp();

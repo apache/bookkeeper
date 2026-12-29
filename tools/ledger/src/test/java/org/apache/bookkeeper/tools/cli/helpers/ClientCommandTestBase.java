@@ -31,7 +31,7 @@ import org.apache.bookkeeper.client.api.BookKeeperBuilder;
 import org.apache.bookkeeper.conf.ClientConfiguration;
 import org.apache.bookkeeper.meta.MetadataClientDriver;
 import org.apache.bookkeeper.meta.MetadataDrivers;
-import org.junit.Before;
+import org.junit.jupiter.api.BeforeEach;
 
 /**
  * A test base for testing client commands.
@@ -42,7 +42,7 @@ public abstract class ClientCommandTestBase extends CommandTestBase {
     protected BookKeeper mockBk;
     protected MetadataClientDriver metadataClientDriver;
 
-    @Before
+    @BeforeEach
     public void setup() throws Exception {
         mockBk = mock(BookKeeper.class);
         mockConstruction(ClientConfiguration.class, withSettings().defaultAnswer(CALLS_REAL_METHODS),

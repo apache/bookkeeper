@@ -18,10 +18,10 @@
  */
 package org.apache.bookkeeper.bookie;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertThrows;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -36,6 +36,8 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,16 +52,15 @@ import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.TestBKConfiguration;
 import org.apache.bookkeeper.discover.RegistrationManager;
 import org.awaitility.Awaitility;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Exercises fatal entry log failures during journal replay.
  */
 public class BookieSortedReplayFatalTest {
-    @Rule
-    public final TemporaryFolder temporaryFolder = new TemporaryFolder();
+    @TempDir
+    Path tempDir;
 
     @Test
     public void testFatalFlushUnblocksJournalReplayAndCleansUp() throws Exception {
@@ -73,8 +74,8 @@ public class BookieSortedReplayFatalTest {
 
     @Test
     public void testFatalForceOnStartupRetryAbortsRegistration() throws Exception {
-        File journalDirectory = temporaryFolder.newFolder("journal");
-        File ledgerDirectory = temporaryFolder.newFolder("ledgers");
+        File journalDirectory = Files.createDirectory(tempDir.resolve("journal")).toFile();
+        File ledgerDirectory = Files.createDirectory(tempDir.resolve("ledgers")).toFile();
         File currentJournalDirectory = BookieImpl.getCurrentDirectory(journalDirectory);
         BookieImpl.checkDirectoryStructure(currentJournalDirectory);
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDirectory));
@@ -120,11 +121,11 @@ public class BookieSortedReplayFatalTest {
 
             bookie.start();
 
-            assertEquals("startup should retry the recoverable index flush", 2, indexFlushes.get());
-            assertTrue("the retry should reach the entry log force", failedForce.get());
-            assertFalse("fatal force failure must abort startup", bookie.isRunning());
+            assertEquals(2, indexFlushes.get(), "startup should retry the recoverable index flush");
+            assertTrue(failedForce.get(), "the retry should reach the entry log force");
+            assertFalse(bookie.isRunning(), "fatal force failure must abort startup");
             // The earlier read-only transition may register directly. Only normal startup sets this flag.
-            assertFalse("startup must not complete registration", bookie.getStateManager().isRegistered());
+            assertFalse(bookie.getStateManager().isRegistered(), "startup must not complete registration");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
         } finally {
             bookie.shutdown();
@@ -143,8 +144,8 @@ public class BookieSortedReplayFatalTest {
 
     private void assertCompactionFailureDuringReplayAbortsStartup(Class<? extends LedgerStorage> storageClass)
             throws Exception {
-        File journalDirectory = temporaryFolder.newFolder("journal");
-        File ledgerDirectory = temporaryFolder.newFolder("ledgers");
+        File journalDirectory = Files.createDirectory(tempDir.resolve("journal")).toFile();
+        File ledgerDirectory = Files.createDirectory(tempDir.resolve("ledgers")).toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDirectory));
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDirectory));
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
@@ -183,8 +184,8 @@ public class BookieSortedReplayFatalTest {
                         : ((InterleavedLedgerStorage) storage).getEntryLogger();
                 EntryLogCompactor compactor = new EntryLogCompactor(conf, logger,
                         (CompactableLedgerStorage) storage, logId -> { });
-                assertFalse("a failed live writer must abort compaction", compactor.compact(sourceMetadata));
-                assertTrue("compaction must fail while writing the destination log", failureInjected.get());
+                assertFalse(compactor.compact(sourceMetadata), "a failed live writer must abort compaction");
+                assertTrue(failureInjected.get(), "compaction must fail while writing the destination log");
                 // Empty replay leaves ILS.somethingWritten false: its startup flush can skip this writer.
                 super.readJournal();
                 replayCompleted.set(true);
@@ -222,17 +223,17 @@ public class BookieSortedReplayFatalTest {
 
             bookie.start();
 
-            assertEquals("compaction must preserve the caller's fatal error listener",
-                    1, customFatalNotifications.get());
-            assertTrue("startup must finish replay after the compactor reports its fatal error", replayCompleted.get());
+            assertEquals(1, customFatalNotifications.get(),
+                    "compaction must preserve the caller's fatal error listener");
+            assertTrue(replayCompleted.get(), "startup must finish replay after the compactor reports its fatal error");
             assertThrows(IOException.class, active::checkWritable);
-            assertFalse("fatal compaction during replay must abort bookie startup", bookie.isRunning());
+            assertFalse(bookie.isRunning(), "fatal compaction during replay must abort bookie startup");
             Awaitility.await().atMost(10, TimeUnit.SECONDS).untilAsserted(() -> {
                 assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
-                assertFalse("failed startup must close the live entry log", original.isOpen());
+                assertFalse(original.isOpen(), "failed startup must close the live entry log");
                 if (storage instanceof SortedLedgerStorage) {
-                    assertTrue("failed startup must stop the sorted flusher",
-                            ((SortedLedgerStorage) storage).getScheduler().isTerminated());
+                    assertTrue(((SortedLedgerStorage) storage).getScheduler().isTerminated(),
+                            "failed startup must stop the sorted flusher");
                 }
             });
         } finally {
@@ -241,8 +242,8 @@ public class BookieSortedReplayFatalTest {
     }
 
     private void assertFatalFlushUnblocksJournalReplayAndCleansUp(boolean interruptReplay) throws Exception {
-        File journalDirectory = temporaryFolder.newFolder("journal");
-        File ledgerDirectory = temporaryFolder.newFolder("ledgers");
+        File journalDirectory = Files.createDirectory(tempDir.resolve("journal")).toFile();
+        File ledgerDirectory = Files.createDirectory(tempDir.resolve("ledgers")).toFile();
         File currentJournalDirectory = BookieImpl.getCurrentDirectory(journalDirectory);
         BookieImpl.checkDirectoryStructure(currentJournalDirectory);
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDirectory));
@@ -287,8 +288,8 @@ public class BookieSortedReplayFatalTest {
             doAnswer(invocation -> {
                 if (failOnce.compareAndSet(true, false)) {
                     failureInjected.countDown();
-                    assertTrue("injected entry log write failure should be released",
-                            allowFailure.await(10, TimeUnit.SECONDS));
+                    assertTrue(allowFailure.await(10, TimeUnit.SECONDS),
+                            "injected entry log write failure should be released");
                     throw new IOException("injected transient entry log write failure");
                 }
                 return original.write((ByteBuffer) invocation.getArgument(0));
@@ -301,8 +302,8 @@ public class BookieSortedReplayFatalTest {
                 bookie.start();
                 startupReturnedInterrupted.set(Thread.currentThread().isInterrupted());
             });
-            assertTrue("journal replay should hit the injected flush failure",
-                    failureInjected.await(10, TimeUnit.SECONDS));
+            assertTrue(failureInjected.await(10, TimeUnit.SECONDS),
+                    "journal replay should hit the injected flush failure");
             if (interruptReplay) {
                 Awaitility.await().atMost(10, TimeUnit.SECONDS)
                         .until(storage.memTable.skipListSemaphore::hasQueuedThreads);
@@ -314,12 +315,12 @@ public class BookieSortedReplayFatalTest {
             allowFailure.countDown();
             startup.get(10, TimeUnit.SECONDS);
 
-            assertEquals("startup must preserve the replay thread's interrupt status",
-                    interruptReplay, startupReturnedInterrupted.get());
-            assertFalse("failed journal replay must not start the bookie", bookie.isRunning());
+            assertEquals(interruptReplay, startupReturnedInterrupted.get(),
+                    "startup must preserve the replay thread's interrupt status");
+            assertFalse(bookie.isRunning(), "failed journal replay must not start the bookie");
             assertEquals(ExitCode.BOOKIE_EXCEPTION, bookie.getExitCode());
-            assertTrue("failed startup must stop the sorted flusher", storage.getScheduler().isTerminated());
-            assertFalse("failed startup must close the entry log channel", original.isOpen());
+            assertTrue(storage.getScheduler().isTerminated(), "failed startup must stop the sorted flusher");
+            assertFalse(original.isOpen(), "failed startup must close the entry log channel");
         } finally {
             allowFailure.countDown();
             if (startup != null && !startup.isDone()) {

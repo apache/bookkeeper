@@ -35,8 +35,9 @@ import org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage;
 import org.apache.bookkeeper.bookie.storage.ldb.SingleDirectoryDbLedgerStorage;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.tools.cli.helpers.BookieCommandTestBase;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 /**
@@ -50,6 +51,7 @@ public class LedgerCommandTest extends BookieCommandTestBase {
         super(3, 0);
     }
 
+    @BeforeEach
     public void setup() throws Exception {
         super.setup();
         mockServerConfigurationConstruction(serverconf -> {
@@ -138,7 +140,7 @@ public class LedgerCommandTest extends BookieCommandTestBase {
             when(conf.getLedgerStorageClass()).thenReturn("org.apache.bookkeeper.bookie.storage.ldb.DbLedgerStorage");
         });
         LedgerCommand cmd = new LedgerCommand();
-        Assert.assertTrue(cmd.apply(bkFlags, new String[]{"-id", "1"}));
+        Assertions.assertTrue(cmd.apply(bkFlags, new String[]{"-id", "1"}));
     }
 
     // test update formatter by flag
@@ -153,7 +155,7 @@ public class LedgerCommandTest extends BookieCommandTestBase {
             ledgerCommand.apply(bkFlags, args);
         } catch (IllegalArgumentException iae) {
             if (!iae.getMessage().equals("No ledger id is specified")) {
-                Assert.fail("exception is not expect ! ");
+                Assertions.fail("exception is not expect ! ");
             }
         }
     }

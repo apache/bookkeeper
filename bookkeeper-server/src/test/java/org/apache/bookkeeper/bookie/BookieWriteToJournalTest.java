@@ -22,8 +22,8 @@ package org.apache.bookkeeper.bookie;
 
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.complete;
 import static org.apache.bookkeeper.common.concurrent.FutureUtils.result;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -35,6 +35,8 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -47,24 +49,20 @@ import org.apache.bookkeeper.net.BookieId;
 import org.apache.bookkeeper.proto.BookkeeperInternalCallbacks.WriteCallback;
 import org.apache.bookkeeper.util.DiskChecker;
 import org.apache.commons.lang3.mutable.MutableBoolean;
-import org.junit.Rule;
-import org.junit.Test;
-import org.junit.rules.TemporaryFolder;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.mockito.invocation.InvocationOnMock;
-import org.mockito.junit.MockitoJUnitRunner;
 import org.mockito.stubbing.Answer;
 
 /**
  * Test the bookie journal.
  */
-@RunWith(MockitoJUnitRunner.Silent.class)
 @Slf4j
 public class BookieWriteToJournalTest {
 
-    @Rule
-    public TemporaryFolder tempDir = new TemporaryFolder();
+    @TempDir
+    public Path tempDir;
 
     class NoOpJournalReplayBookie extends TestBookieImpl {
 
@@ -86,9 +84,9 @@ public class BookieWriteToJournalTest {
     @Test
     public void testJournalLogAddEntryCalledCorrectly() throws Exception {
 
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
-        File ledgerDir = tempDir.newFolder();
+        File ledgerDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
         conf.setJournalDirName(journalDir.getPath())
@@ -156,9 +154,9 @@ public class BookieWriteToJournalTest {
     @Test
     public void testForceLedger() throws Exception {
 
-        File journalDir = tempDir.newFolder();
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
-        File ledgerDir = tempDir.newFolder();
+        File ledgerDir = Files.createTempDirectory(tempDir, "tmp").toFile();
         BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(ledgerDir));
         ServerConfiguration conf = TestBKConfiguration.newServerConfiguration();
         conf.setJournalDirName(journalDir.getPath())
@@ -218,8 +216,8 @@ public class BookieWriteToJournalTest {
         conf.setJournalFlushWhenQueueEmpty(true);
         conf.setJournalBufferedWritesThreshold(1);
 
-        conf.setJournalDirName(tempDir.newFolder().getPath());
-        conf.setLedgerDirNames(new String[]{tempDir.newFolder().getPath()});
+        conf.setJournalDirName(Files.createTempDirectory(tempDir, "tmp").toFile().getPath());
+        conf.setLedgerDirNames(new String[]{Files.createTempDirectory(tempDir, "tmp").toFile().getPath()});
         DiskChecker diskChecker = new DiskChecker(conf.getDiskUsageThreshold(), conf.getDiskUsageWarnThreshold());
         LedgerDirsManager ledgerDirsManager = new LedgerDirsManager(conf, conf.getLedgerDirs(), diskChecker);
         Journal journal = new Journal(0, conf.getJournalDirs()[0], conf, ledgerDirsManager);

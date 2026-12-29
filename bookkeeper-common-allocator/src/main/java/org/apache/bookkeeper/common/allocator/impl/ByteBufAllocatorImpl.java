@@ -24,6 +24,7 @@ import io.netty.buffer.PooledByteBufAllocator;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.util.ResourceLeakDetector;
 import io.netty.util.ResourceLeakDetector.Level;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import lombok.CustomLog;
 import org.apache.bookkeeper.common.allocator.ByteBufAllocatorWithOomHandler;
@@ -48,6 +49,7 @@ public class ByteBufAllocatorImpl extends AbstractByteBufAllocator implements By
     private final OutOfMemoryPolicy outOfMemoryPolicy;
     private Consumer<OutOfMemoryError> outOfMemoryListener;
     private final boolean exitOnOutOfMemory;
+    private final AtomicLong heapFallbackCount = new AtomicLong();
 
     ByteBufAllocatorImpl(ByteBufAllocator pooledAllocator, ByteBufAllocator unpooledAllocator,
             PoolingPolicy poolingPolicy, int poolingConcurrency, OutOfMemoryPolicy outOfMemoryPolicy,
@@ -170,7 +172,9 @@ public class ByteBufAllocatorImpl extends AbstractByteBufAllocator implements By
             } catch (OutOfMemoryError e) {
                 if (canFallbackToHeap && outOfMemoryPolicy == OutOfMemoryPolicy.FallbackToHeap) {
                     try {
-                        return unpooledAllocator.heapBuffer(initialCapacity, maxCapacity);
+                        ByteBuf heapBuffer = unpooledAllocator.heapBuffer(initialCapacity, maxCapacity);
+                        heapFallbackCount.incrementAndGet();
+                        return heapBuffer;
                     } catch (OutOfMemoryError e2) {
                         consumeOOMError(e2);
                         throw e2;
@@ -213,5 +217,10 @@ public class ByteBufAllocatorImpl extends AbstractByteBufAllocator implements By
     @Override
     public void setOomHandler(Consumer<OutOfMemoryError> handler) {
         this.outOfMemoryListener = handler;
+    }
+
+    @Override
+    public long getHeapFallbackCount() {
+        return heapFallbackCount.get();
     }
 }

@@ -20,9 +20,10 @@
  */
 package org.apache.bookkeeper.test;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufAllocator;
@@ -40,9 +41,12 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -79,11 +83,12 @@ import org.apache.bookkeeper.test.TestStatsProvider.TestOpStatsLogger;
 import org.apache.bookkeeper.test.TestStatsProvider.TestStatsLogger;
 import org.apache.bookkeeper.util.ByteBufList;
 import org.apache.bookkeeper.util.IOUtils;
+import org.apache.bookkeeper.util.PortManager;
 import org.awaitility.Awaitility;
 import org.awaitility.reflect.WhiteboxImpl;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 /**
  * Test the bookie client.
@@ -98,7 +103,7 @@ public class BookieClientTest {
     public OrderedExecutor executor;
     private ScheduledExecutorService scheduler;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         tmpDir = IOUtils.createTempDir("bookieClient", "test");
         // Since this test does not rely on the BookKeeper client needing to
@@ -125,7 +130,7 @@ public class BookieClientTest {
                 new DefaultThreadFactory("BookKeeperClientScheduler"));
     }
 
-    @After
+    @AfterEach
     public void tearDown() throws Exception {
         scheduler.shutdown();
         bs.shutdown();
@@ -222,7 +227,7 @@ public class BookieClientTest {
             bc.readEntry(addr, 1, 7, recb, arc, BookieProtocol.FLAG_NONE);
             arc.wait(1000);
             assertEquals(0, arc.rc);
-            assertEquals(7, arc.entry.getInt(), BookieProtocol.FLAG_NONE);
+            assertEquals(7, arc.entry.getInt());
         }
         synchronized (arc) {
             bc.readEntry(addr, 1, 1, recb, arc, BookieProtocol.FLAG_NONE);
@@ -356,17 +361,18 @@ public class BookieClientTest {
         obj.latch.await();
         System.out.println("Return code: " + obj.rc + "FreeDiskSpace: " + obj.freeDiskSpace + " TotalCapacity: "
                 + obj.totalDiskCapacity);
-        assertTrue("GetBookieInfo failed with error " + obj.rc, obj.rc == Code.OK);
-        assertTrue("GetBookieInfo failed with error " + obj.rc, obj.freeDiskSpace <= obj.totalDiskCapacity);
-        assertTrue("GetBookieInfo failed with error " + obj.rc, obj.totalDiskCapacity > 0);
+        assertTrue(obj.rc == Code.OK, "GetBookieInfo failed with error " + obj.rc);
+        assertTrue(obj.freeDiskSpace <= obj.totalDiskCapacity, "GetBookieInfo failed with error " + obj.rc);
+        assertTrue(obj.totalDiskCapacity > 0, "GetBookieInfo failed with error " + obj.rc);
 
         TestOpStatsLogger perChannelBookieClientScopeOfThisAddr = (TestOpStatsLogger) statsLogger
                 .scope(BookKeeperClientStats.CHANNEL_SCOPE)
                 .scopeLabel(BookKeeperClientStats.BOOKIE_LABEL, addr.toBookieId().toString())
                 .getOpStatsLogger(BookKeeperClientStats.GET_BOOKIE_INFO_OP);
         int expectedBookieInfoSuccessCount = (limitStatsLogging) ? 0 : 1;
-        assertEquals("BookieInfoSuccessCount", expectedBookieInfoSuccessCount,
-                perChannelBookieClientScopeOfThisAddr.getSuccessCount());
+        assertEquals(expectedBookieInfoSuccessCount,
+                perChannelBookieClientScopeOfThisAddr.getSuccessCount(),
+                "BookieInfoSuccessCount");
     }
 
     @Test
@@ -915,5 +921,75 @@ public class BookieClientTest {
         testDataRefCnfWhenReconnect(false, true, false, false, 10);
         testDataRefCnfWhenReconnect(false, true,  true, false, 10);
         testDataRefCnfWhenReconnect(false, true, false, true, 10);
+    }
+
+    @Test
+    public void testCallbackExecutorV3() throws Exception {
+        testCallbackExecutor(false);
+    }
+
+    @Test
+    public void testCallbackExecutorV2() throws Exception {
+        testCallbackExecutor(true);
+    }
+
+    /**
+     * With a callback executor, responses and connection failures alike are dispatched on that executor
+     * rather than on the worker thread selected by ledger id.
+     */
+    private void testCallbackExecutor(boolean useV2WireProtocol) throws Exception {
+        ClientConfiguration conf = new ClientConfiguration().setUseV2WireProtocol(useV2WireProtocol);
+        BookieClient bc = new BookieClientImpl(conf, eventLoopGroup, UnpooledByteBufAllocator.DEFAULT,
+                executor, scheduler, NullStatsLogger.INSTANCE, BookieSocketAddress.LEGACY_BOOKIEID_RESOLVER);
+        ExecutorService callbackExecutor = Executors.newSingleThreadExecutor(
+                new DefaultThreadFactory("callback-executor"));
+        try {
+            CompletableFuture<Thread> executorThread = new CompletableFuture<>();
+            callbackExecutor.execute(() -> executorThread.complete(Thread.currentThread()));
+            Thread callbackThread = executorThread.get(10, TimeUnit.SECONDS);
+
+            byte[] passwd = new byte[20];
+            Arrays.fill(passwd, (byte) 'a');
+            BookieId addr = bs.getBookieId();
+            DigestManager digestManager = DigestManager.instantiate(1, passwd,
+                    LedgerMetadataFormat.DigestType.CRC32C, ByteBufAllocator.DEFAULT, useV2WireProtocol);
+            ByteBuf data = Unpooled.buffer(4);
+            data.writeInt(1);
+            ReferenceCounted content = digestManager.computeDigestAndPackageForSending(1, 0, 4, data,
+                    DigestManager.generateMasterKey(passwd), BookieProtocol.FLAG_NONE);
+
+            CompletableFuture<Thread> addThread = new CompletableFuture<>();
+            bc.addEntry(addr, 1, passwd, 1, content, (rc, ledgerId, entryId, address, ctx) -> complete(addThread, rc),
+                    null, BookieProtocol.FLAG_NONE, false, WriteFlag.NONE, callbackExecutor);
+            assertSame(callbackThread, addThread.get(10, TimeUnit.SECONDS));
+            content.release();
+
+            CompletableFuture<Thread> readThread = new CompletableFuture<>();
+            bc.readEntry(addr, 1, 1, (rc, ledgerId, entryId, buffer, ctx) -> complete(readThread, rc), null,
+                    BookieProtocol.FLAG_NONE, null, false, callbackExecutor);
+            assertSame(callbackThread, readThread.get(10, TimeUnit.SECONDS));
+
+            // Nothing listens on this port: the connection failure completes the read on the executor too.
+            BookieId unreachable = new BookieSocketAddress("127.0.0.1", PortManager.nextFreePort()).toBookieId();
+            AtomicInteger failedRc = new AtomicInteger(Code.OK);
+            CompletableFuture<Thread> failedReadThread = new CompletableFuture<>();
+            bc.readEntry(unreachable, 1, 1, (rc, ledgerId, entryId, buffer, ctx) -> {
+                failedRc.set(rc);
+                failedReadThread.complete(Thread.currentThread());
+            }, null, BookieProtocol.FLAG_NONE, null, false, callbackExecutor);
+            assertSame(callbackThread, failedReadThread.get(10, TimeUnit.SECONDS));
+            assertTrue(failedRc.get() != Code.OK);
+        } finally {
+            bc.close();
+            callbackExecutor.shutdown();
+        }
+    }
+
+    private static void complete(CompletableFuture<Thread> future, int rc) {
+        if (rc == Code.OK) {
+            future.complete(Thread.currentThread());
+        } else {
+            future.completeExceptionally(BKException.create(rc));
+        }
     }
 }

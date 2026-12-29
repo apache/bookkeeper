@@ -18,10 +18,11 @@
 
 package org.apache.bookkeeper.common.concurrent;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -44,7 +45,7 @@ import java.util.function.Function;
 import java.util.stream.LongStream;
 import org.apache.bookkeeper.common.util.OrderedScheduler;
 import org.apache.bookkeeper.stats.OpStatsLogger;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 /**
  * Unit Test for {@link FutureUtils}.
@@ -69,11 +70,11 @@ public class TestFutureUtils {
         assertEquals(1024L, FutureUtils.result(future).longValue());
     }
 
-    @Test(expected = TestException.class)
-    public void testCompleteExceptionally() throws Exception {
+    @Test
+    public void testCompleteExceptionally() {
         CompletableFuture<Long> future = FutureUtils.createFuture();
         FutureUtils.completeExceptionally(future, new TestException());
-        FutureUtils.result(future);
+        assertThrows(TestException.class, () -> FutureUtils.result(future));
     }
 
     @Test
@@ -107,13 +108,13 @@ public class TestFutureUtils {
         assertEquals(10L, FutureUtils.result(target).longValue());
     }
 
-    @Test(expected = TestException.class)
-    public void testProxyToFailure() throws Exception {
+    @Test
+    public void testProxyToFailure() {
         CompletableFuture<Long> src = FutureUtils.createFuture();
         CompletableFuture<Long> target = FutureUtils.createFuture();
         FutureUtils.proxyTo(src, target);
         FutureUtils.completeExceptionally(src, new TestException());
-        FutureUtils.result(target);
+        assertThrows(TestException.class, () -> FutureUtils.result(target));
     }
 
     @Test
@@ -143,8 +144,8 @@ public class TestFutureUtils {
         assertEquals(expectedResults, results);
     }
 
-    @Test(expected = TestException.class)
-    public void testCollectFailures() throws Exception {
+    @Test
+    public void testCollectFailures() {
         List<CompletableFuture<Integer>> futures = Lists.newArrayList();
         List<Integer> expectedResults = Lists.newArrayList();
         for (int i = 0; i < 10; i++) {
@@ -155,7 +156,7 @@ public class TestFutureUtils {
             }
             expectedResults.add(i);
         }
-        FutureUtils.result(FutureUtils.collect(futures));
+        assertThrows(TestException.class, () -> FutureUtils.result(FutureUtils.collect(futures)));
     }
 
     @Test

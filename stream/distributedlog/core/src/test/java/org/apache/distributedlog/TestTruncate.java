@@ -17,10 +17,10 @@
  */
 package org.apache.distributedlog;
 
-import static org.junit.Assert.assertArrayEquals;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.util.HashMap;
@@ -36,7 +36,8 @@ import org.apache.distributedlog.api.AsyncLogWriter;
 import org.apache.distributedlog.api.DistributedLogManager;
 import org.apache.distributedlog.api.LogReader;
 import org.apache.distributedlog.util.Utils;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test Cases for truncation.
@@ -67,7 +68,8 @@ public class TestTruncate extends TestDistributedLogBase {
         DLMTestUtil.updateSegmentMetadata(zkc, newSegment);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testPurgeLogs() throws Exception {
         String name = "distrlog-purge-logs";
         URI uri = createDLMURI("/" + name);
@@ -122,7 +124,8 @@ public class TestTruncate extends TestDistributedLogBase {
         distributedLogManager.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testTruncation() throws Exception {
         String name = "distrlog-truncation";
 
@@ -154,7 +157,8 @@ public class TestTruncate extends TestDistributedLogBase {
         pair.getLeft().close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testExplicitTruncation() throws Exception {
         String name = "distrlog-truncation-explicit";
 
@@ -192,7 +196,8 @@ public class TestTruncate extends TestDistributedLogBase {
         verifyEntries(name, 1, 41, 10);
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testOnlyPurgeSegmentsBeforeNoneFullyTruncatedSegment() throws Exception {
         String name = "distrlog-only-purge-segments-before-none-fully-truncated-segment";
         URI uri = createDLMURI("/" + name);
@@ -256,7 +261,8 @@ public class TestTruncate extends TestDistributedLogBase {
         zkc.close();
     }
 
-    @Test(timeout = 60000)
+    @Test
+    @Timeout(60)
     public void testPartiallyTruncateTruncatedSegments() throws Exception {
         String name = "distrlog-partially-truncate-truncated-segments";
         URI uri = createDLMURI("/" + name);
