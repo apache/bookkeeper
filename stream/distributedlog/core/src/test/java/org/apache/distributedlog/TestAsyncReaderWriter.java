@@ -24,8 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.google.common.base.Stopwatch;
 import com.google.common.collect.Lists;
@@ -37,6 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -78,6 +83,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.opentest4j.AssertionFailedError;
 
 /**
  * Test Cases for AsyncReaderWriter.
@@ -333,60 +339,72 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         return txid;
     }
 
-    private static void readNext(final AsyncLogReader reader,
-                                 final DLSN startPosition,
-                                 final long startSequenceId,
-                                 final boolean monotonic,
-                                 final CountDownLatch syncLatch,
-                                 final CountDownLatch completionLatch,
-                                 final AtomicBoolean errorsFound) {
-        CompletableFuture<LogRecordWithDLSN> record = reader.readNext();
-        record.whenComplete(new FutureEventListener<LogRecordWithDLSN>() {
-            @Override
-            public void onSuccess(LogRecordWithDLSN value) {
-                try {
-                    if (monotonic) {
-                        assertEquals(startSequenceId, value.getSequenceId());
-                    } else {
-                        assertTrue(value.getSequenceId() < 0);
-                        assertTrue(value.getSequenceId() > startSequenceId);
-                    }
-                    log.info().attr("record", value).attr("stream", reader.getStreamName()).log("Received record");
-                    assertTrue(!value.isControl());
-                    assertTrue(value.getDlsn().getSlotId() == 0);
-                    assertTrue(value.getDlsn().compareTo(startPosition) >= 0);
-                    DLMTestUtil.verifyLargeLogRecord(value);
-                } catch (Exception exc) {
-                    log.debug().attr("dlsn", value.getDlsn()).exception(exc)
-                            .log("Exception Encountered when verifying log record");
-                    errorsFound.set(true);
-                    completionLatch.countDown();
-                    return;
-                }
-                syncLatch.countDown();
-                if (syncLatch.getCount() <= 0) {
-                    completionLatch.countDown();
-                } else {
-                    TestAsyncReaderWriter.readNext(
-                            reader,
-                            value.getDlsn().getNextDLSN(),
-                            monotonic ? value.getSequenceId() + 1 : value.getSequenceId(),
-                            monotonic,
-                            syncLatch,
-                            completionLatch,
-                            errorsFound);
-                }
+    private static CompletableFuture<Void> readNext(AsyncLogReader reader,
+                                                    DLSN startPosition,
+                                                    long startSequenceId,
+                                                    boolean monotonic,
+                                                    int remaining) {
+        return reader.readNext().thenCompose(value -> {
+            if (monotonic) {
+                assertEquals(startSequenceId, value.getSequenceId());
+            } else {
+                assertTrue(value.getSequenceId() < 0);
+                assertTrue(value.getSequenceId() > startSequenceId);
             }
-            @Override
-            public void onFailure(Throwable cause) {
-                log.error()
-                        .attr("stream", reader.getStreamName())
-                        .exception(cause)
-                        .log("Encountered Exception on reading");
-                errorsFound.set(true);
-                completionLatch.countDown();
+            log.info().attr("record", value).attr("stream", reader.getStreamName()).log("Received record");
+            assertTrue(!value.isControl());
+            assertTrue(value.getDlsn().getSlotId() == 0);
+            assertTrue(value.getDlsn().compareTo(startPosition) >= 0);
+            DLMTestUtil.verifyLargeLogRecord(value);
+
+            if (remaining == 1) {
+                return CompletableFuture.completedFuture(null);
             }
+            return readNext(reader, value.getDlsn().getNextDLSN(),
+                    monotonic ? value.getSequenceId() + 1 : value.getSequenceId(), monotonic, remaining - 1);
         });
+    }
+
+    private static void awaitReads(CompletableFuture<Void> reads) throws Exception {
+        try {
+            reads.get(30, TimeUnit.SECONDS);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof Error error) {
+                throw error;
+            }
+            if (e.getCause() instanceof Exception exception) {
+                throw exception;
+            }
+            throw e;
+        }
+    }
+
+    @Test
+    public void testReadNextPropagatesSequenceMismatch() {
+        AsyncLogReader reader = mock(AsyncLogReader.class);
+        LogRecordWithDLSN record = DLMTestUtil.getLogRecordWithDLSNInstance(new DLSN(1, 0, 0), 1L);
+        when(reader.readNext()).thenReturn(CompletableFuture.completedFuture(record));
+
+        long expected = record.getSequenceId() + 1;
+        CompletableFuture<Void> reads = readNext(reader, DLSN.InvalidDLSN, expected, true, 1);
+        AssertionFailedError failure = assertThrows(AssertionFailedError.class, () -> awaitReads(reads));
+        assertEquals(expected, failure.getExpected().getValue());
+        assertEquals(record.getSequenceId(), failure.getActual().getValue());
+    }
+
+    @Test
+    public void testReadNextPropagatesReadFailure() {
+        AsyncLogReader reader = mock(AsyncLogReader.class);
+        LogRecordWithDLSN first = new LogRecordWithDLSN(new DLSN(1, 0, 0), 1L,
+                DLMTestUtil.getLargeLogRecordInstance(1L).getPayload(), 0L);
+        first.setPositionWithinLogSegment(1);
+        CompletableFuture<LogRecordWithDLSN> second = new CompletableFuture<>();
+        when(reader.readNext()).thenReturn(CompletableFuture.completedFuture(first)).thenReturn(second);
+
+        CompletableFuture<Void> reads = readNext(reader, DLSN.InvalidDLSN, 0L, true, 2);
+        IOException failure = new IOException("read failed");
+        second.completeExceptionally(failure);
+        assertSame(failure, assertThrows(IOException.class, () -> awaitReads(reads)));
     }
 
     void simpleAsyncReadTest(String name, DistributedLogConfiguration confLocal) throws Exception {
@@ -405,26 +423,11 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         txid = writeLogSegment(dlm, 5, txid, 2, false);
 
         final AsyncLogReader reader = dlm.getAsyncLogReader(DLSN.InvalidDLSN);
-        final CountDownLatch syncLatch = new CountDownLatch((int) (txid - 1));
-        final CountDownLatch completionLatch = new CountDownLatch(1);
-        final AtomicBoolean errorsFound = new AtomicBoolean(false);
-
-        boolean monotonic = LogSegmentMetadata.supportsSequenceId(confLocal.getDLLedgerMetadataLayoutVersion());
-        TestAsyncReaderWriter.readNext(
-                reader,
-                DLSN.InvalidDLSN,
-                monotonic ? 0L : Long.MIN_VALUE,
-                monotonic,
-                syncLatch,
-                completionLatch,
-                errorsFound);
-
-        completionLatch.await();
-        assertFalse(errorsFound.get(), "Errors encountered on reading records");
-        syncLatch.await();
-
-        Utils.close(reader);
-        dlm.close();
+        try (dlm; AutoCloseable closeReader = () -> Utils.close(reader)) {
+            boolean monotonic = LogSegmentMetadata.supportsSequenceId(confLocal.getDLLedgerMetadataLayoutVersion());
+            awaitReads(readNext(reader, DLSN.InvalidDLSN, monotonic ? 0L : Long.MIN_VALUE,
+                    monotonic, (int) (txid - 1)));
+        }
     }
 
     @Test
@@ -591,28 +594,13 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         // write another log segment with 5 records
         txid = writeLogSegment(dlm, 5, txid, Integer.MAX_VALUE, false);
 
-        final CountDownLatch syncLatch = new CountDownLatch((int) (txid - 14));
-        final CountDownLatch doneLatch = new CountDownLatch(1);
-        final AtomicBoolean errorsFound = new AtomicBoolean(false);
         final AsyncLogReader reader = dlm.getAsyncLogReader(new DLSN(2, 2, 4));
-        assertEquals(name, reader.getStreamName());
-
-        boolean monotonic = LogSegmentMetadata.supportsSequenceId(confLocal.getDLLedgerMetadataLayoutVersion());
-        TestAsyncReaderWriter.readNext(
-                reader,
-                new DLSN(2, 3, 0),
-                monotonic ? 13L : Long.MIN_VALUE,
-                monotonic,
-                syncLatch,
-                doneLatch,
-                errorsFound);
-
-        doneLatch.await();
-        assertFalse(errorsFound.get(), "Errors found on reading records");
-        syncLatch.await();
-
-        Utils.close(reader);
-        dlm.close();
+        try (dlm; AutoCloseable closeReader = () -> Utils.close(reader)) {
+            assertEquals(name, reader.getStreamName());
+            boolean monotonic = LogSegmentMetadata.supportsSequenceId(confLocal.getDLLedgerMetadataLayoutVersion());
+            awaitReads(readNext(reader, new DLSN(2, 3, 0), monotonic ? 13L : Long.MIN_VALUE,
+                    monotonic, (int) (txid - 14)));
+        }
     }
 
     /**
@@ -724,9 +712,7 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         int numLogSegments = 3;
         int numRecordsPerLogSegment = 10;
 
-        final CountDownLatch readLatch = new CountDownLatch(numLogSegments * numRecordsPerLogSegment);
-        final CountDownLatch readDoneLatch = new CountDownLatch(1);
-        final AtomicBoolean readErrors = new AtomicBoolean(false);
+        CompletableFuture<Void> reads = null;
         final CountDownLatch writeLatch = new CountDownLatch(numLogSegments * numRecordsPerLogSegment);
         final AtomicBoolean writeErrors = new AtomicBoolean(false);
         final AsyncLogReader reader = dlm.getAsyncLogReader(DLSN.InvalidDLSN);
@@ -744,28 +730,18 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
                         record, currentLogSegmentSeqNo, currentEntryId, writeLatch, writeErrors, true));
                 if (i == 0 && j == 0) {
                     boolean monotonic = LogSegmentMetadata.supportsSequenceId(logSegmentVersion);
-                    TestAsyncReaderWriter.readNext(
-                            reader,
-                            DLSN.InvalidDLSN,
-                            monotonic ? 0L : Long.MIN_VALUE,
-                            monotonic,
-                            readLatch,
-                            readDoneLatch,
-                            readErrors);
+                    reads = readNext(reader, DLSN.InvalidDLSN, monotonic ? 0L : Long.MIN_VALUE,
+                            monotonic, numLogSegments * numRecordsPerLogSegment);
                 }
             }
             writer.closeAndComplete();
         }
 
-        writeLatch.await();
-        assertFalse(writeErrors.get(), "All writes should succeed");
-
-        readDoneLatch.await();
-        assertFalse(readErrors.get(), "All reads should succeed");
-        readLatch.await();
-
-        Utils.close(reader);
-        dlm.close();
+        try (dlm; AutoCloseable closeReader = () -> Utils.close(reader)) {
+            writeLatch.await();
+            assertFalse(writeErrors.get(), "All writes should succeed");
+            awaitReads(reads);
+        }
     }
 
     /**
@@ -999,9 +975,7 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
         int numLogSegments = 3;
         int numRecordsPerLogSegment = 10;
 
-        final CountDownLatch readLatch = new CountDownLatch(30);
-        final CountDownLatch readDoneLatch = new CountDownLatch(1);
-        final AtomicBoolean readErrors = new AtomicBoolean(false);
+        CompletableFuture<Void> reads = null;
         final CountDownLatch writeLatch = new CountDownLatch(30);
         final AtomicBoolean writeErrors = new AtomicBoolean(false);
 
@@ -1018,28 +992,18 @@ public class TestAsyncReaderWriter extends TestDistributedLogBase {
                 if (i == 0 && j == 0) {
                     boolean monotonic =
                             LogSegmentMetadata.supportsSequenceId(confLocal.getDLLedgerMetadataLayoutVersion());
-                    TestAsyncReaderWriter.readNext(
-                            reader,
-                            DLSN.InvalidDLSN,
-                            monotonic ? 0L : Long.MIN_VALUE,
-                            monotonic,
-                            readLatch,
-                            readDoneLatch,
-                            readErrors);
+                    reads = readNext(reader, DLSN.InvalidDLSN, monotonic ? 0L : Long.MIN_VALUE,
+                            monotonic, numLogSegments * numRecordsPerLogSegment);
                 }
             }
             writer.closeAndComplete();
         }
 
-        writeLatch.await();
-        assertFalse(writeErrors.get(), "All writes should succeed");
-
-        readDoneLatch.await();
-        assertFalse(readErrors.get(), "All reads should succeed");
-        readLatch.await();
-
-        Utils.close(reader);
-        dlm.close();
+        try (dlm; AutoCloseable closeReader = () -> Utils.close(reader)) {
+            writeLatch.await();
+            assertFalse(writeErrors.get(), "All writes should succeed");
+            awaitReads(reads);
+        }
     }
 
     @Test
