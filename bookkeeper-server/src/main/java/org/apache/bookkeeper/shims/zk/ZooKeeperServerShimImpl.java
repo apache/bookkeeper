@@ -33,9 +33,14 @@ class ZooKeeperServerShimImpl implements ZooKeeperServerShim {
 
     @Override
     public void initialize(File snapDir, File logDir, int zkPort, int maxCC) throws IOException {
-        zks = new ZooKeeperServer(snapDir, logDir, ZooKeeperServer.DEFAULT_TICK_TIME);
-        serverFactory = new NIOServerCnxnFactory();
-        serverFactory.configure(new InetSocketAddress(zkPort), maxCC);
+        try {
+            zks = new ZooKeeperServer(snapDir, logDir, ZooKeeperServer.DEFAULT_TICK_TIME);
+            serverFactory = new NIOServerCnxnFactory();
+            serverFactory.configure(new InetSocketAddress(zkPort), maxCC);
+        } catch (Throwable t) {
+            stop();
+            throw t;
+        }
     }
 
     @Override
@@ -46,8 +51,12 @@ class ZooKeeperServerShimImpl implements ZooKeeperServerShim {
         try {
             serverFactory.startup(zks);
         } catch (InterruptedException e) {
+            stop();
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted when starting zookeeper server : ", e);
+        } catch (Throwable t) {
+            stop();
+            throw t;
         }
     }
 
