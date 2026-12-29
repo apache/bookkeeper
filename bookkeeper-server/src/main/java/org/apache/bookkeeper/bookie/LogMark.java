@@ -35,7 +35,7 @@ public class LogMark {
     }
 
     public LogMark(LogMark other) {
-        setLogMark(other.getLogFileId(), other.getLogFileOffset());
+        setLogMark(other);
     }
 
     public LogMark(long logFileId, long logFileOffset) {
@@ -48,6 +48,15 @@ public class LogMark {
 
     public synchronized long getLogFileOffset() {
         return logFileOffset;
+    }
+
+    /**
+     * Atomically captures a consistent snapshot of this {@link LogMark}.
+     *
+     * @return a new {@link LogMark} with the same {@code (logFileId, logFileOffset)} pair
+     */
+    public synchronized LogMark snapshot() {
+        return new LogMark(logFileId, logFileOffset);
     }
 
     public synchronized void readLogMark(ByteBuffer bb) {
@@ -65,12 +74,39 @@ public class LogMark {
         this.logFileOffset = logFileOffset;
     }
 
-    public synchronized int compare(LogMark other) {
-        long ret = this.logFileId - other.getLogFileId();
-        if (ret == 0) {
-            ret = this.logFileOffset - other.getLogFileOffset();
+    /**
+     * Atomically copies {@code (logFileId, logFileOffset)} from {@code other} into this {@link LogMark}.
+     *
+     * <p>Locks {@code other} and {@code this} sequentially (never nested) to avoid lock-order deadlock.
+     */
+    public void setLogMark(LogMark other) {
+        long id;
+        long offset;
+        synchronized (other) {
+            id = other.getLogFileId();
+            offset = other.getLogFileOffset();
         }
-        return (ret < 0) ? -1 : ((ret > 0) ? 1 : 0);
+        setLogMark(id, offset);
+    }
+
+    public int compare(LogMark other) {
+        long thisId;
+        long thisOffset;
+        synchronized (this) {
+            thisId = getLogFileId();
+            thisOffset = getLogFileOffset();
+        }
+        long otherId;
+        long otherOffset;
+        synchronized (other) {
+            otherId = other.getLogFileId();
+            otherOffset = other.getLogFileOffset();
+        }
+        int ret = Long.compare(thisId, otherId);
+        if (ret == 0) {
+            ret = Long.compare(thisOffset, otherOffset);
+        }
+        return ret;
     }
 
     @Override
