@@ -133,14 +133,16 @@ public class DeferredSyncTest extends MockBookKeeperTestCase {
             killBookie(bookieAddress);
 
             // write should succeed (we still have 2 bookies out of 3)
-            result(wh.appendAsync(DATA.retainedDuplicate()));
+            long entryIdWhileBookieDown = result(wh.appendAsync(DATA.retainedDuplicate()));
 
             // Unlike an append, force requires an acknowledgement from every bookie in the ensemble.
             assertThrows(BKException.BKBookieException.class, () -> result(wh.force()));
+            assertEquals(-1, wh.getLastAddConfirmed());
 
             // bookie comes up again, force must succeed
             startKilledBookie(bookieAddress);
             result(wh.force());
+            assertEquals(entryIdWhileBookieDown, wh.getLastAddConfirmed());
         }
     }
 
