@@ -78,7 +78,7 @@ public class TestRootRangeClientGetStreamByIdRpc extends RootRangeClientImplTest
     @Override
     protected void verifySuccess(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<StreamProperties> getFuture = rootRangeClient.getStream(streamId);
-        assertEquals(streamProps, getFuture.get());
+        assertEquals(streamProps, awaitRpc("getStream by id", getFuture));
     }
 
     @Override
@@ -99,7 +99,7 @@ public class TestRootRangeClientGetStreamByIdRpc extends RootRangeClientImplTest
     protected void verifyRequestFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<StreamProperties> getFuture = rootRangeClient.getStream(streamId);
         try {
-            getFuture.get();
+            awaitRpc("getStream by id", getFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -122,7 +122,7 @@ public class TestRootRangeClientGetStreamByIdRpc extends RootRangeClientImplTest
     protected void verifyRpcFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<StreamProperties> getFuture = rootRangeClient.getStream(streamId);
         try {
-            getFuture.get();
+            awaitRpc("getStream by id", getFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -138,7 +138,7 @@ public class TestRootRangeClientGetStreamByIdRpc extends RootRangeClientImplTest
 
         CompletableFuture<StreamProperties> getFuture = rootRangeClient.getStream(streamId);
         try {
-            getFuture.get();
+            awaitRpc("getStream by id", getFuture);
             fail("Should fail on creating stream");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());

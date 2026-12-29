@@ -69,7 +69,7 @@ public class TestRootRangeClientDeleteStreamRpc extends RootRangeClientImplTestB
 
     @Override
     protected void verifySuccess(RootRangeClient rootRangeClient) throws Exception {
-        assertTrue(rootRangeClient.deleteStream(colName, streamName).get());
+        assertTrue(awaitRpc("deleteStream", rootRangeClient.deleteStream(colName, streamName)));
     }
 
     @Override
@@ -90,7 +90,7 @@ public class TestRootRangeClientDeleteStreamRpc extends RootRangeClientImplTestB
     protected void verifyRequestFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<Boolean> deleteFuture = rootRangeClient.deleteStream(colName, streamName);
         try {
-            deleteFuture.get();
+            awaitRpc("deleteStream", deleteFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -113,7 +113,7 @@ public class TestRootRangeClientDeleteStreamRpc extends RootRangeClientImplTestB
     protected void verifyRpcFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<Boolean> deleteFuture = rootRangeClient.deleteStream(colName, streamName);
         try {
-            deleteFuture.get();
+            awaitRpc("deleteStream", deleteFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -128,7 +128,7 @@ public class TestRootRangeClientDeleteStreamRpc extends RootRangeClientImplTestB
                                         RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<Boolean> deleteFuture = rootRangeClient.deleteStream(colName, streamName);
         try {
-            deleteFuture.get();
+            awaitRpc("deleteStream", deleteFuture);
             fail("Should fail on rpc operation");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());

@@ -28,7 +28,6 @@ import java.util.List;
 import org.apache.bookkeeper.clients.grpc.GrpcClientTestBase;
 import org.apache.bookkeeper.clients.impl.internal.api.LocationClient;
 import org.apache.bookkeeper.clients.impl.internal.api.MetaRangeClient;
-import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.common.util.Revisioned;
 import org.apache.bookkeeper.stream.proto.StreamConfiguration;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
@@ -71,10 +70,10 @@ public class TestStorageServerClientManagerImpl extends GrpcClientTestBase {
         assertTrue(props == metaRangeClient.getStreamProps());
 
         // the stream properties will be cached here
-        assertEquals(props, FutureUtils.result(serverManager.getStreamProperties(streamId)));
+        assertEquals(props, rpcResult("getStreamProperties", serverManager.getStreamProperties(streamId)));
 
         // the metadata range client is cached as well
-        assertEquals(metaRangeClient, FutureUtils.result(serverManager.openMetaRangeClient(streamId)));
+        assertEquals(metaRangeClient, rpcResult("openMetaRangeClient", serverManager.openMetaRangeClient(streamId)));
     }
 
     @Test
@@ -96,10 +95,10 @@ public class TestStorageServerClientManagerImpl extends GrpcClientTestBase {
         serviceRegistry.addService(rootRangeService.bindService());
 
         // the stream properties will be cached here
-        assertEquals(props, FutureUtils.result(serverManager.getStreamProperties(streamId)));
+        assertEquals(props, rpcResult("getStreamProperties", serverManager.getStreamProperties(streamId)));
 
         // the metadata range client is cached as well
-        MetaRangeClient client = FutureUtils.result(serverManager.openMetaRangeClient(streamId));
+        MetaRangeClient client = rpcResult("openMetaRangeClient", serverManager.openMetaRangeClient(streamId));
         assertEquals(props, client.getStreamProps());
     }
 
@@ -110,7 +109,8 @@ public class TestStorageServerClientManagerImpl extends GrpcClientTestBase {
         assertNotNull(lc);
         assertEquals(lc, serverManager.getLocationClient());
         List<OneStorageContainerEndpointResponse> responses =
-            FutureUtils.result(lc.locateStorageContainers(Lists.newArrayList(Revisioned.of(123L, 456L))));
+            rpcResult("getStorageContainerEndpoint",
+                lc.locateStorageContainers(Lists.newArrayList(Revisioned.of(123L, 456L))));
         assertEquals(1, responses.size());
         assertEquals(StatusCode.SUCCESS, responses.get(0).getStatusCode());
         assertEquals(ENDPOINT, responses.get(0).getEndpoint().getRwEndpoint());

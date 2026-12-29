@@ -40,7 +40,6 @@ import org.apache.bookkeeper.clients.exceptions.InternalServerException;
 import org.apache.bookkeeper.clients.grpc.GrpcClientTestBase;
 import org.apache.bookkeeper.clients.utils.ClientConstants;
 import org.apache.bookkeeper.clients.utils.RetryUtils;
-import org.apache.bookkeeper.common.concurrent.FutureUtils;
 import org.apache.bookkeeper.stream.proto.StreamProperties;
 import org.apache.bookkeeper.stream.proto.kv.rpc.TableServiceGrpc.TableServiceImplBase;
 import org.apache.bookkeeper.stream.proto.kv.rpc.TxnRequest;
@@ -114,7 +113,7 @@ public class PByteBufSimpleTableImplTest extends GrpcClientTestBase {
                 table.opFactory().newPut(key, value, table.opFactory().optionFactory().newPutOption().build())
             )
             .commit();
-        try (TxnResult<ByteBuf, ByteBuf> txnResult = FutureUtils.result(commitFuture)) {
+        try (TxnResult<ByteBuf, ByteBuf> txnResult = rpcResult("txn commit", commitFuture)) {
             assertTrue(txnResult.isSuccess());
         }
 
@@ -156,7 +155,7 @@ public class PByteBufSimpleTableImplTest extends GrpcClientTestBase {
             )
             .commit();
         try {
-            FutureUtils.result(commitFuture);
+            rpcResult("txn commit", commitFuture);
             fail("txn commit should fail when the server responds with an error code");
         } catch (InternalServerException e) {
             // expected

@@ -67,7 +67,7 @@ public class TestRootRangeClientDeleteNamespaceRpc extends RootRangeClientImplTe
 
     @Override
     protected void verifySuccess(RootRangeClient rootRangeClient) throws Exception {
-        rootRangeClient.deleteNamespace(colName).get();
+        awaitRpc("deleteNamespace", rootRangeClient.deleteNamespace(colName));
     }
 
     @Override
@@ -88,7 +88,7 @@ public class TestRootRangeClientDeleteNamespaceRpc extends RootRangeClientImplTe
     protected void verifyRequestFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<Boolean> deleteFuture = rootRangeClient.deleteNamespace(colName);
         try {
-            deleteFuture.get();
+            awaitRpc("deleteNamespace", deleteFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -111,7 +111,7 @@ public class TestRootRangeClientDeleteNamespaceRpc extends RootRangeClientImplTe
     protected void verifyRpcFailure(RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<Boolean> deleteFuture = rootRangeClient.deleteNamespace(colName);
         try {
-            deleteFuture.get();
+            awaitRpc("deleteNamespace", deleteFuture);
             fail("Should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
@@ -126,7 +126,7 @@ public class TestRootRangeClientDeleteNamespaceRpc extends RootRangeClientImplTe
                                         RootRangeClient rootRangeClient) throws Exception {
         CompletableFuture<Boolean> deleteFuture = rootRangeClient.deleteNamespace(colName);
         try {
-            deleteFuture.get();
+            awaitRpc("deleteNamespace", deleteFuture);
             fail("Should fail on rpc operation");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());

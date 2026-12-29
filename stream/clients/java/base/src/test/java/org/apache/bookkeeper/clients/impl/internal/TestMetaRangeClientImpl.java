@@ -146,7 +146,7 @@ public class TestMetaRangeClientImpl extends GrpcClientTestBase {
 
         HashStreamRanges expectedStream = createActiveRanges(getActiveRangesResponse);
         CompletableFuture<HashStreamRanges> getFuture = metaRangeClient.getActiveDataRanges();
-        assertEquals(expectedStream, getFuture.get());
+        assertEquals(expectedStream, awaitRpc("getActiveRanges", getFuture));
     }
 
     @Test
@@ -170,7 +170,7 @@ public class TestMetaRangeClientImpl extends GrpcClientTestBase {
 
         CompletableFuture<HashStreamRanges> getFuture = metaRangeClient.getActiveDataRanges();
         try {
-            getFuture.get();
+            awaitRpc("getActiveRanges", getFuture);
             fail("should fail on rpc failure");
         } catch (ExecutionException ee) {
             assertNotNull(ee.getCause());
