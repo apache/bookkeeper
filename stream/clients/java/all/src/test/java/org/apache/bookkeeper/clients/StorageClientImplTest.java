@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.netty.buffer.ByteBuf;
@@ -112,6 +113,7 @@ public class StorageClientImplTest extends GrpcClientTestBase {
         );
 
         assertSame(tableImpl, returnedTableImpl);
+        verify(tableImpl).initialize();
     }
 
     @SuppressWarnings("unchecked")
@@ -136,6 +138,7 @@ public class StorageClientImplTest extends GrpcClientTestBase {
             client.openPTable("table1")
         );
         assertSame(tableImpl1, returnedTableImpl1);
+        verify(tableImpl1).initialize();
 
         doReturn(tableImpl2).when(client).newPByteBufTableImpl(anyString(), any(StreamProperties.class));
 
@@ -143,6 +146,7 @@ public class StorageClientImplTest extends GrpcClientTestBase {
             client.openPTable("table2")
         );
         assertSame(tableImpl2, returnedTableImpl2);
+        verify(tableImpl2).initialize();
     }
 
     @SuppressWarnings("unchecked")
@@ -164,6 +168,7 @@ public class StorageClientImplTest extends GrpcClientTestBase {
         ByteBufTableImpl bytesTableImpl = (ByteBufTableImpl) returnedTableImpl;
 
         assertSame(tableImpl, bytesTableImpl.getUnderlying());
+        verify(tableImpl).initialize();
     }
 
     @SuppressWarnings("unchecked")
@@ -190,6 +195,7 @@ public class StorageClientImplTest extends GrpcClientTestBase {
         assertTrue(returnedTableImpl1 instanceof ByteBufTableImpl);
         ByteBufTableImpl bytesTableImpl1 = (ByteBufTableImpl) returnedTableImpl1;
         assertSame(tableImpl1, bytesTableImpl1.getUnderlying());
+        verify(tableImpl1).initialize();
 
         doReturn(tableImpl2).when(client).newPByteBufTableImpl(anyString(), any(StreamProperties.class));
 
@@ -199,6 +205,7 @@ public class StorageClientImplTest extends GrpcClientTestBase {
         assertTrue(returnedTableImpl2 instanceof ByteBufTableImpl);
         ByteBufTableImpl bytesTableImpl2 = (ByteBufTableImpl) returnedTableImpl2;
         assertSame(tableImpl2, bytesTableImpl2.getUnderlying());
+        verify(tableImpl2).initialize();
     }
 
     @SuppressWarnings("unchecked")
