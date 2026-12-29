@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -1291,11 +1292,8 @@ public class DefaultEntryLogTest {
          */
         entryLogger.checkpoint();
 
-        try {
-            entryLogger.extractEntryLogMetadataFromIndex(logIdOfLedger);
-        } catch (IOException ie) {
-            // expected because appendLedgersMap wouldn't have been called
-        }
+        // The ledgers map is only appended when the entry log is evicted.
+        assertThrows(IOException.class, () -> entryLogger.extractEntryLogMetadataFromIndex(logIdOfLedger));
 
         /*
          * create entrylogs for more ledgers, so that ledgerIdEntryLogMap would

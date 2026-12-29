@@ -18,6 +18,7 @@
 package org.apache.distributedlog.tools;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -125,11 +126,9 @@ public class TestDistributedLogTool extends TestDistributedLogBase {
     @Timeout(60)
     public void testToolCreateZkAclId() throws Exception {
         createStream(defaultUri, "0", "CreateAclStream", defaultPrivilegedZkAclId);
-        try {
-            DistributedLogManager dlm = DLMTestUtil.createNewDLM("0CreateAclStream", conf, defaultUri);
-            DLMTestUtil.generateCompletedLogSegments(dlm, conf, 3, 1000);
-            dlm.close();
-        } catch (ZKException ex) {
+        try (DistributedLogManager dlm = DLMTestUtil.createNewDLM("0CreateAclStream", conf, defaultUri)) {
+            ZKException ex = assertThrows(ZKException.class,
+                    () -> DLMTestUtil.generateCompletedLogSegments(dlm, conf, 3, 1000));
             assertEquals(KeeperException.Code.NOAUTH, ex.getKeeperExceptionCode());
         }
     }
