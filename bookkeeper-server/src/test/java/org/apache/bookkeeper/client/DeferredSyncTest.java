@@ -135,11 +135,9 @@ public class DeferredSyncTest extends MockBookKeeperTestCase {
             // write should succeed (we still have 2 bookies out of 3)
             result(wh.appendAsync(DATA.retainedDuplicate()));
 
-            // force cannot go, it must be acknowledged by all of the bookies in the ensamble
-            try {
-                result(wh.force());
-            } catch (BKException.BKBookieException failed) {
-            }
+            // Unlike an append, force requires an acknowledgement from every bookie in the ensemble.
+            assertThrows(BKException.BKBookieException.class, () -> result(wh.force()));
+
             // bookie comes up again, force must succeed
             startKilledBookie(bookieAddress);
             result(wh.force());
