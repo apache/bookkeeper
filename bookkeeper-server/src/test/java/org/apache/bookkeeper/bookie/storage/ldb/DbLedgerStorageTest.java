@@ -22,6 +22,7 @@ package org.apache.bookkeeper.bookie.storage.ldb;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -489,33 +490,15 @@ public class DbLedgerStorageTest {
         entry0.writeBytes("entry-0".getBytes());
 
         storage.addEntry(entry0);
-        storage.flush();
         storage.setLimboState(1);
+        // Persist the limbo flag with the pending entry before restarting.
+        storage.flush();
 
-        try {
-            storage.getEntry(1, 1);
-        } catch (NoEntryException nee) {
-            fail("Shouldn't have seen NoEntryException");
-        } catch (BookieException.DataUnknownException e) {
-            // expected
-        }
+        assertThrows(BookieException.DataUnknownException.class, () -> storage.getEntry(1, 2));
 
         storage.shutdown();
-        Bookie restartedBookie = new TestBookieImpl(conf);
-        DbLedgerStorage restartedStorage = (DbLedgerStorage) restartedBookie.getLedgerStorage();
-        try {
-            try {
-                restartedStorage.getEntry(1, 1);
-            } catch (NoEntryException nee) {
-                fail("Shouldn't have seen NoEntryException");
-            } catch (BookieException.DataUnknownException e) {
-                // expected
-            }
-        } finally {
-            restartedStorage.shutdown();
-        }
-
         storage = (DbLedgerStorage) new TestBookieImpl(conf).getLedgerStorage();
+        assertThrows(BookieException.DataUnknownException.class, () -> storage.getEntry(1, 2));
     }
 
     @Test
@@ -531,22 +514,10 @@ public class DbLedgerStorageTest {
         storage.flush();
         storage.setLimboState(1);
 
-        try {
-            storage.getEntry(1, 1);
-        } catch (NoEntryException nee) {
-            fail("Shouldn't have seen NoEntryException");
-        } catch (BookieException.DataUnknownException e) {
-            // expected
-        }
+        assertThrows(BookieException.DataUnknownException.class, () -> storage.getEntry(1, 2));
 
         storage.clearLimboState(1);
-        try {
-            storage.getEntry(1, 1);
-        } catch (NoEntryException nee) {
-            // expected
-        } catch (BookieException.DataUnknownException e) {
-            fail("Should have seen NoEntryException");
-        }
+        assertThrows(NoEntryException.class, () -> storage.getEntry(1, 2));
     }
 
     @Test
