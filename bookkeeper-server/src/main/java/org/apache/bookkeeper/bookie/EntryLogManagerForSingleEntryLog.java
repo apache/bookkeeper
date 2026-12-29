@@ -43,6 +43,14 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
 
     private volatile BufferedLogChannel activeLogChannel;
     private long logIdBeforeFlush = INVALID_LID;
+    // Guarded by this. A drained sorted memtable may still live in the active log after
+    // a failed rotation, or after a flush that did not require an immediate checkpoint.
+    private boolean activeLogNeedsCheckpoint;
+    private boolean checkpointRotationPending;
+    private long sortedWriteVersion;
+    // Guarded by flushLock. These channels are durable and must not be forced again
+    // if close released their buffers before reporting an error.
+    private final List<BufferedLogChannel> flushedLogChannelsPendingClose = new LinkedList<>();
     private final AtomicBoolean shouldCreateNewEntryLog = new AtomicBoolean(false);
     private final DefaultEntryLogger.RecentEntryLogsStatus recentlyCreatedEntryLogsStatus;
 
@@ -84,7 +92,12 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
 
     @Override
     public synchronized long addEntry(long ledger, ByteBuf entry, boolean rollLog) throws IOException {
-        return super.addEntry(ledger, entry, rollLog);
+        long location = super.addEntry(ledger, entry, rollLog);
+        if (!rollLog) {
+            activeLogNeedsCheckpoint = true;
+            sortedWriteVersion++;
+        }
+        return location;
     }
 
     @Override
@@ -102,7 +115,7 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
         boolean createNewLog = shouldCreateNewEntryLog.get();
         if (createNewLog || reachEntryLogLimit) {
             if (activeLogChannel != null) {
-                activeLogChannel.flushAndForceWriteIfRegularFlush(false);
+                flushAndForceWriteIfRegularFlush(activeLogChannel, false);
             }
             createNewLog(UNASSIGNED_LEDGERID,
                 ": createNewLog = " + createNewLog + ", reachEntryLogLimit = " + reachEntryLogLimit);
@@ -126,6 +139,9 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
         if (hasToRotateLogChannel != null) {
             rotatedLogChannels.add(hasToRotateLogChannel);
         }
+        // A checkpoint now finds all earlier sorted writes in the rotated queue.
+        activeLogNeedsCheckpoint = false;
+        checkpointRotationPending = false;
     }
 
     @Override
@@ -150,7 +166,9 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
 
     @Override
     public void checkpoint() throws IOException {
-        flushRotatedLogs();
+        synchronized (flushLock) {
+            flushRotatedLogs();
+        }
     }
 
     public long getCurrentLogId() {
@@ -164,18 +182,30 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
 
     @Override
     public void flushCurrentLogs() throws IOException {
-        BufferedLogChannel currentActiveLogChannel = activeLogChannel;
+        BufferedLogChannel currentActiveLogChannel;
+        long writeVersionBeforeFlush;
+        synchronized (this) {
+            currentActiveLogChannel = activeLogChannel;
+            writeVersionBeforeFlush = sortedWriteVersion;
+        }
         if (currentActiveLogChannel != null) {
             /**
              * flushCurrentLogs method is called during checkpoint, so
              * metadata of the file also should be force written.
              */
             flushLogChannel(currentActiveLogChannel, true);
+            synchronized (this) {
+                if (activeLogChannel == currentActiveLogChannel && sortedWriteVersion == writeVersionBeforeFlush) {
+                    activeLogNeedsCheckpoint = false;
+                    checkpointRotationPending = false;
+                }
+            }
         }
     }
 
     @Override
     void flushRotatedLogs() throws IOException {
+        closeFlushedLogChannels();
         List<BufferedLogChannel> channels = null;
         synchronized (this) {
             channels = rotatedLogChannels;
@@ -185,27 +215,35 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
             return;
         }
         Iterator<BufferedLogChannel> chIter = channels.iterator();
+        try {
+            while (chIter.hasNext()) {
+                BufferedLogChannel channel = chIter.next();
+                flushAndForceWrite(channel, true);
+                // Keep a successfully forced channel separate from channels which still
+                // need force, since close can fail after releasing the write buffer.
+                chIter.remove();
+                flushedLogChannelsPendingClose.add(channel);
+                closeFlushedLogChannels();
+            }
+        } catch (IOException ioe) {
+            // A close failure must also preserve every later, still unflushed channel.
+            synchronized (this) {
+                if (null == rotatedLogChannels) {
+                    rotatedLogChannels = channels;
+                } else {
+                    rotatedLogChannels.addAll(0, channels);
+                }
+            }
+            throw ioe;
+        }
+    }
+
+    private void closeFlushedLogChannels() throws IOException {
+        Iterator<BufferedLogChannel> chIter = flushedLogChannelsPendingClose.iterator();
         while (chIter.hasNext()) {
             BufferedLogChannel channel = chIter.next();
-            try {
-                channel.flushAndForceWrite(true);
-            } catch (IOException ioe) {
-                // rescue from flush exception, add unflushed channels back
-                synchronized (this) {
-                    if (null == rotatedLogChannels) {
-                        rotatedLogChannels = channels;
-                    } else {
-                        rotatedLogChannels.addAll(0, channels);
-                    }
-                }
-                throw ioe;
-            }
-            // remove the channel from the list after it is successfully flushed
-            chIter.remove();
-            // since this channel is only used for writing, after flushing the channel,
-            // we had to close the underlying file channel. Otherwise, we might end up
-            // leaking fds which cause the disk spaces could not be reclaimed.
             channel.close();
+            chIter.remove();
             recentlyCreatedEntryLogsStatus.flushRotatedEntryLog(channel.getLogId());
             log.info().attr("logId", channel.getLogId()).log("Synced entry logger to disk.");
         }
@@ -220,16 +258,32 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
 
     @Override
     public void forceClose() {
-        IOUtils.close(log, activeLogChannel);
+        synchronized (flushLock) {
+            IOUtils.close(log, activeLogChannel);
+            List<BufferedLogChannel> rotatedChannels;
+            synchronized (this) {
+                rotatedChannels = rotatedLogChannels;
+                rotatedLogChannels = new LinkedList<BufferedLogChannel>();
+            }
+            if (rotatedChannels != null) {
+                for (BufferedLogChannel channel : rotatedChannels) {
+                    IOUtils.close(log, channel);
+                }
+            }
+            for (BufferedLogChannel channel : flushedLogChannelsPendingClose) {
+                IOUtils.close(log, channel);
+            }
+            flushedLogChannelsPendingClose.clear();
+        }
     }
 
     @Override
-    public void prepareEntryMemTableFlush() {
+    public synchronized void prepareEntryMemTableFlush() {
         logIdBeforeFlush = getCurrentLogId();
     }
 
     @Override
-    public boolean commitEntryMemTableFlush() throws IOException {
+    public synchronized boolean commitEntryMemTableFlush() throws IOException {
         long logIdAfterFlush = getCurrentLogId();
         /*
          * in any case that an entry log reaches the limit, we roll the log
@@ -238,7 +292,9 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
          * performance consideration: since we don't wanna checkpoint a new
          * log file that ledger storage is writing to.
          */
-        if (reachEntryLogLimit(activeLogChannel, 0L) || logIdAfterFlush != logIdBeforeFlush) {
+        if (checkpointRotationPending || reachEntryLogLimit(activeLogChannel, 0L)
+                || logIdAfterFlush != logIdBeforeFlush) {
+            checkpointRotationPending = true;
             log.info("Rolling entry logger since it reached size limitation");
             createNewLog(UNASSIGNED_LEDGERID,
                 "due to reaching log limit after flushing memtable : logIdBeforeFlush = "
@@ -249,8 +305,12 @@ class EntryLogManagerForSingleEntryLog extends EntryLogManagerBase {
     }
 
     @Override
-    public void prepareSortedLedgerStorageCheckpoint(long numBytesFlushed) throws IOException{
+    public synchronized void prepareSortedLedgerStorageCheckpoint(long numBytesFlushed) throws IOException {
         if (numBytesFlushed > 0) {
+            activeLogNeedsCheckpoint = true;
+        }
+        if (activeLogNeedsCheckpoint || checkpointRotationPending) {
+            checkpointRotationPending = true;
             // if bytes are added between previous flush and this checkpoint,
             // it means bytes might live at current active entry log, we need
             // roll current entry log and then issue checkpoint to underlying

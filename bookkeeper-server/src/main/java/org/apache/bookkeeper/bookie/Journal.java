@@ -36,7 +36,9 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -464,6 +466,8 @@ public class Journal implements CheckpointSource {
      */
     private class ForceWriteThread extends BookieCriticalThread {
         volatile boolean running = true;
+        private volatile boolean stopInterruptRequested;
+        private BufferedChannel channelClosedByStop;
         // This holds the queue entries that should be notified after a
         // successful force write
         Consumer<Void> threadToNotifyOnEx;
@@ -528,12 +532,21 @@ public class Journal implements CheckpointSource {
                                     BookieRequestHandler::flushPendingResponse);
                     writeHandlers.clear();
                 } catch (IOException ioe) {
-                    log.error().exception(ioe).log("I/O exception in ForceWrite thread");
+                    if (stopInterruptRequested && ioe instanceof ClosedByInterruptException) {
+                        log.info("ForceWrite I/O interrupted during shutdown");
+                    } else {
+                        failed = true;
+                        log.error().exception(ioe).log("I/O exception in ForceWrite thread");
+                    }
                     running = false;
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     log.info("ForceWrite thread interrupted");
                     running = false;
+                } catch (RuntimeException | Error e) {
+                    failed = true;
+                    threadToNotifyOnEx.accept(null);
+                    throw e;
                 }
             }
             // Regardless of what caused us to exit, we should notify the
@@ -550,6 +563,9 @@ public class Journal implements CheckpointSource {
                         TimeUnit.NANOSECONDS);
                 lastLogMark.setCurLogMark(lastRequest.logId, lastRequest.lastFlushedPosition);
             } catch (IOException ioe) {
+                if (stopInterruptRequested && ioe instanceof ClosedByInterruptException) {
+                    channelClosedByStop = lastRequest.logFile.bc;
+                }
                 journalStats.getJournalSyncStats()
                         .registerFailedEvent(MathUtils.elapsedNanos(fsyncStartTime), TimeUnit.NANOSECONDS);
                 throw ioe;
@@ -559,6 +575,7 @@ public class Journal implements CheckpointSource {
         // shutdown sync thread
         void shutdown() throws InterruptedException {
             running = false;
+            stopInterruptRequested = true;
             this.interrupt();
             this.join();
         }
@@ -644,6 +661,13 @@ public class Journal implements CheckpointSource {
     BatchedBlockingQueue<ForceWriteRequest> forceWriteRequests;
 
     volatile boolean running = true;
+    private boolean shutdownComplete;
+    private volatile boolean shutdownRequested;
+    private volatile boolean failed;
+    private volatile WriterChannelClose writerChannelClose;
+
+    private record WriterChannelClose(BufferedChannel channel, IOException failure) { }
+
     private final LedgerDirsManager ledgerDirsManager;
     private final ByteBufAllocator allocator;
 
@@ -1013,6 +1037,7 @@ public class Journal implements CheckpointSource {
         Stopwatch journalCreationWatcher = Stopwatch.createUnstarted();
         Stopwatch journalFlushWatcher = Stopwatch.createUnstarted();
         long batchSize = 0;
+        boolean completedNormally = false;
         try {
             List<Long> journalIds = listJournalIds(journalDirectory, null);
             // Should not use MathUtils.now(), which use System.nanoTime() and
@@ -1232,12 +1257,13 @@ public class Journal implements CheckpointSource {
                     lenBuff.clear();
                     lenBuff.writeInt(entrySize);
 
-                    // preAlloc based on size
-                    logFile.preAllocIfNeeded(4 + entrySize);
-
-                    bc.write(lenBuff, qe.entry);
-                    memoryLimitController.releaseMemory(qe.entry.readableBytes());
-                    ReferenceCountUtil.release(qe.entry);
+                    try {
+                        logFile.preAllocIfNeeded(4 + entrySize);
+                        bc.write(lenBuff, qe.entry);
+                    } finally {
+                        memoryLimitController.releaseMemory(entrySize);
+                        ReferenceCountUtil.release(qe.entry);
+                    }
                 }
 
                 toFlush.add(qe);
@@ -1250,20 +1276,48 @@ public class Journal implements CheckpointSource {
                     qe = null;
                 }
             }
+            completedNormally = true;
         } catch (IOException ioe) {
-            log.error().exception(ioe).log("I/O exception in Journal thread!");
+            if (isShutdownInterruption(ioe)) {
+                completedNormally = true;
+                log.info("Journal I/O interrupted during shutdown");
+            } else if (forceWriteThread.stopInterruptRequested && bc != null && bc.observedWriteChannelClose(ioe)) {
+                // A flush or preallocation can observe the channel closing before force reports its interruption.
+                // Shutdown checks the source of the close once both workers have finished.
+                writerChannelClose = new WriterChannelClose(bc, ioe);
+                completedNormally = true;
+            } else {
+                log.error().exception(ioe).log("I/O exception in Journal thread!");
+            }
         } catch (InterruptedException ie) {
+            completedNormally = true;
             Thread.currentThread().interrupt();
             log.info("Journal exits when shutting down");
         } finally {
+            if (!completedNormally) {
+                failed = true;
+            }
             // There could be packets queued for forceWrite on this logFile
             // That is fine as this exception is going to anyway take down
             // the bookie. If we execute this as a part of graceful shutdown,
             // close will flush the file system cache making any previous
             // cached writes durable so this is fine as well.
-            IOUtils.close(log, bc);
-            if (journalAliveListener != null) {
-                journalAliveListener.onJournalExit();
+            boolean bufferClosed = false;
+            try {
+                if (bc != null) {
+                    bc.close();
+                }
+                bufferClosed = true;
+            } catch (Exception e) {
+                failed = true;
+                log.error().exception(e).log("Error closing journal buffer");
+            } finally {
+                if (!bufferClosed) {
+                    failed = true;
+                }
+                if (journalAliveListener != null) {
+                    journalAliveListener.onJournalExit();
+                }
             }
         }
         log.info("Journal exited loop!");
@@ -1273,28 +1327,91 @@ public class Journal implements CheckpointSource {
         return (FileChannel fc, int capacity) -> new BufferedChannel(allocator, fc, capacity);
     }
 
+    boolean hasUnexpectedExit() {
+        return failed || !shutdownRequested;
+    }
+
+    private boolean isShutdownInterruption(IOException exception) {
+        // NIO reports our stop interrupt as an IOException when it lands during
+        // a channel operation. Other I/O failures still make the exit unexpected.
+        if (!shutdownRequested) {
+            return false;
+        }
+        if (exception instanceof BufferedChannel.WriteFailure) {
+            // The writer shares the channel with the force worker. It may observe the
+            // worker's recorded cancellation before it receives its own stop interrupt.
+            BufferedChannel.WriteFailure failure = (BufferedChannel.WriteFailure) exception;
+            return failure.getCause() instanceof ClosedByInterruptException
+                    && failure.sourceThread() == forceWriteThread && forceWriteThread.stopInterruptRequested;
+        }
+        return exception instanceof ClosedByInterruptException;
+    }
+
     /**
      * Shuts down the journal.
      */
     public synchronized void shutdown() {
+        if (shutdownComplete) {
+            return;
+        }
+        shutdownRequested = true;
+        boolean interrupted = Thread.interrupted();
+        RuntimeException closeFailure = null;
         try {
-            if (!running) {
-                return;
-            }
             log.info("Shutting down Journal");
             if (fileChannelProvider != null) {
-                fileChannelProvider.close();
+                try {
+                    fileChannelProvider.close();
+                } catch (IOException e) {
+                    failed = true;
+                    // A provider failure must not skip stopping the journal's workers.
+                    closeFailure = new UncheckedIOException("Error closing journal file channel provider", e);
+                    log.warn().exception(e).log("Error closing journal file channel provider");
+                } catch (RuntimeException e) {
+                    failed = true;
+                    closeFailure = e;
+                    log.warn().exception(e).log("Error closing journal file channel provider");
+                }
             }
 
-            forceWriteThread.shutdown();
+            while (true) {
+                try {
+                    forceWriteThread.shutdown();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
 
             running = false;
             this.interruptThread();
-            this.joinThread();
+            while (true) {
+                try {
+                    this.joinThread();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+            WriterChannelClose writerClose = writerChannelClose;
+            if (writerClose != null && writerClose.channel() != forceWriteThread.channelClosedByStop) {
+                failed = true;
+                if (closeFailure == null) {
+                    closeFailure = new UncheckedIOException("Journal channel closed during shutdown",
+                            writerClose.failure());
+                } else {
+                    closeFailure.addSuppressed(writerClose.failure());
+                }
+            }
+            shutdownComplete = true;
             log.info("Finished Shutting down Journal thread");
-        } catch (IOException | InterruptedException ie) {
-            Thread.currentThread().interrupt();
-            log.warn().exception(ie).log("Interrupted during shutting down journal");
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        if (closeFailure != null) {
+            throw closeFailure;
         }
     }
 

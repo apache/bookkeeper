@@ -118,6 +118,8 @@ public class GarbageCollectorThread implements Runnable {
     final AtomicBoolean majorCompacting = new AtomicBoolean(false);
 
     volatile boolean running = true;
+    private boolean compactionStopped;
+    private boolean shutdownComplete;
 
     // Boolean to trigger a forced GC.
     final AtomicBoolean forceGarbageCollection = new AtomicBoolean(false);
@@ -462,6 +464,9 @@ public class GarbageCollectorThread implements Runnable {
             // gc inactive/deleted ledgers
             // this is used in extractMetaFromEntryLogs to calculate the usage of entry log
             doGcLedgers();
+            if (!running || Thread.currentThread().isInterrupted()) {
+                return;
+            }
 
             long extractMetaStart = MathUtils.nowInNano();
             try {
@@ -799,7 +804,7 @@ public class GarbageCollectorThread implements Runnable {
      */
     @SuppressFBWarnings("SWL_SLEEP_WITH_LOCK_HELD")
     public synchronized void shutdown() throws InterruptedException {
-        if (!this.running) {
+        if (shutdownComplete) {
             return;
         }
         this.running = false;
@@ -807,18 +812,25 @@ public class GarbageCollectorThread implements Runnable {
 
         throttler.cancelledAcquire();
         compactor.throttler.cancelledAcquire();
-        while (!compacting.compareAndSet(false, true)) {
-            // Wait till the thread stops compacting
-            Thread.sleep(100);
+        if (!compactionStopped) {
+            while (!compacting.compareAndSet(false, true)) {
+                // A retry after interruption must still wait for the active compaction.
+                Thread.sleep(100);
+            }
+            compactionStopped = true;
         }
 
         // Interrupt GC executor thread
         gcExecutor.shutdownNow();
+        while (!gcExecutor.awaitTermination(3, TimeUnit.SECONDS)) {
+            log.info("Waiting for garbage collector executor to terminate");
+        }
         try {
             entryLogMetaMap.close();
         } catch (Exception e) {
             log.warn().exception(e).log("Failed to close entryLog metadata-map");
         }
+        shutdownComplete = true;
     }
 
     /**

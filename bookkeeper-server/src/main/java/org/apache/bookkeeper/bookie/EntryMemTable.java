@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Consumer;
 import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.Bookie.NoLedgerException;
 import org.apache.bookkeeper.bookie.CheckpointSource.Checkpoint;
@@ -104,6 +105,9 @@ public class EntryMemTable implements AutoCloseable{
 
     // flag indicating the status of the previous flush call
     private final AtomicBoolean previousFlushSucceeded;
+
+    // Terminal failures must remain visible even if a later flush succeeds.
+    private volatile EntryLogWriteException fatalEntryLogWriteFailure;
 
     private EntrySkipList newSkipList() {
         return new EntrySkipList(checkpointSource.newCheckpoint());
@@ -205,6 +209,9 @@ public class EntryMemTable implements AutoCloseable{
             previousFlushSucceeded.set(true);
             return flushSize;
         } catch (IOException ioe) {
+            if (ioe instanceof EntryLogWriteException) {
+                recordFatalEntryLogWriteFailure((EntryLogWriteException) ioe);
+            }
             previousFlushSucceeded.set(false);
             throw ioe;
         }
@@ -225,9 +232,52 @@ public class EntryMemTable implements AutoCloseable{
             previousFlushSucceeded.set(true);
             return size;
         } catch (IOException ioe) {
+            if (ioe instanceof EntryLogWriteException) {
+                recordFatalEntryLogWriteFailure((EntryLogWriteException) ioe);
+            }
             previousFlushSucceeded.set(false);
             throw ioe;
         }
+    }
+
+    void recordFatalEntryLogWriteFailure(EntryLogWriteException failure) {
+        this.lock.writeLock().lock();
+        try {
+            if (fatalEntryLogWriteFailure == null) {
+                fatalEntryLogWriteFailure = failure;
+            }
+        } finally {
+            this.lock.writeLock().unlock();
+        }
+    }
+
+    void checkForFatalEntryLogWriteFailure() throws EntryLogWriteException {
+        EntryLogWriteException failure = fatalEntryLogWriteFailure;
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    boolean hasFatalEntryLogWriteFailure() {
+        return fatalEntryLogWriteFailure != null;
+    }
+
+    /**
+     * Visit retained entries after the flush workers have stopped and a fatal failure has closed admission.
+     */
+    void forEachPendingEntry(Consumer<EntryKeyValue> consumer) {
+        EntrySkipList pendingSnapshot;
+        EntrySkipList activeEntries;
+        lock.readLock().lock();
+        try {
+            // A writer that passed the first fatal check could still try to rotate the active map.
+            pendingSnapshot = snapshot;
+            activeEntries = kvmap;
+        } finally {
+            lock.readLock().unlock();
+        }
+        pendingSnapshot.values().forEach(consumer);
+        activeEntries.values().forEach(consumer);
     }
 
     /**
@@ -298,6 +348,7 @@ public class EntryMemTable implements AutoCloseable{
         long startTimeNanos = MathUtils.nowInNano();
         boolean success = false;
         try {
+            checkForFatalEntryLogWriteFailure();
             if (isSizeLimitReached() || (!previousFlushSucceeded.get())) {
                 Checkpoint cp = snapshot();
                 if ((null != cp) || (!previousFlushSucceeded.get())) {
@@ -306,23 +357,21 @@ public class EntryMemTable implements AutoCloseable{
             }
 
             final int len = entry.remaining();
-            if (!skipListSemaphore.tryAcquire(len)) {
-                memTableStats.getThrottlingCounter().inc();
-                final long throttlingStartTimeNanos = MathUtils.nowInNano();
-                skipListSemaphore.acquireUninterruptibly(len);
-                memTableStats.getThrottlingStats()
-                    .registerSuccessfulEvent(MathUtils.elapsedNanos(throttlingStartTimeNanos), TimeUnit.NANOSECONDS);
-            }
+            acquireEntryPermits(len);
 
+            boolean releasePermits = true;
             this.lock.readLock().lock();
             try {
+                // The write lock in recordFatalEntryLogWriteFailure orders a terminal failure against insertion.
+                checkForFatalEntryLogWriteFailure();
                 EntryKeyValue toAdd = cloneWithAllocator(ledgerId, entryId, entry);
                 size = internalAdd(toAdd);
-                if (size == 0) {
-                    skipListSemaphore.release(len);
-                }
+                releasePermits = size == 0;
             } finally {
                 this.lock.readLock().unlock();
+                if (releasePermits) {
+                    skipListSemaphore.release(len);
+                }
             }
             success = true;
             return size;
@@ -333,6 +382,36 @@ public class EntryMemTable implements AutoCloseable{
             } else {
                 memTableStats.getPutEntryStats()
                     .registerFailedEvent(MathUtils.elapsedNanos(startTimeNanos), TimeUnit.NANOSECONDS);
+            }
+        }
+    }
+
+    private void acquireEntryPermits(int len) throws EntryLogWriteException {
+        checkForFatalEntryLogWriteFailure();
+        if (skipListSemaphore.tryAcquire(len)) {
+            return;
+        }
+
+        memTableStats.getThrottlingCounter().inc();
+        final long throttlingStartTimeNanos = MathUtils.nowInNano();
+        boolean interrupted = false;
+        try {
+            while (true) {
+                checkForFatalEntryLogWriteFailure();
+                try {
+                    if (skipListSemaphore.tryAcquire(len, 100, TimeUnit.MILLISECONDS)) {
+                        break;
+                    }
+                } catch (InterruptedException e) {
+                    // Preserve acquireUninterruptibly's contract while still checking for terminal failures.
+                    interrupted = true;
+                }
+            }
+            memTableStats.getThrottlingStats()
+                .registerSuccessfulEvent(MathUtils.elapsedNanos(throttlingStartTimeNanos), TimeUnit.NANOSECONDS);
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
             }
         }
     }

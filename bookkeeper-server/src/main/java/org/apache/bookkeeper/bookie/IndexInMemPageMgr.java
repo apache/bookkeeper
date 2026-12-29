@@ -532,7 +532,7 @@ class IndexInMemPageMgr {
      * @param ledger Ledger Id
      * @throws IOException
      */
-    private void flushSpecificLedger(long ledger) throws IOException {
+    void flushSpecificLedger(long ledger) throws IOException {
         LinkedList<Long> firstEntryList = pageMapAndList.getFirstEntryListToBeFlushed(ledger);
 
         // flush ledger index file header if necessary

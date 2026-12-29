@@ -20,6 +20,7 @@ package org.apache.bookkeeper.server.service;
 
 import static org.apache.bookkeeper.proto.BookieServer.newBookieServer;
 
+import com.google.common.annotations.VisibleForTesting;
 import java.io.IOException;
 import java.lang.Thread.UncaughtExceptionHandler;
 import java.net.UnknownHostException;
@@ -27,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.Bookie;
+import org.apache.bookkeeper.bookie.ExitCode;
 import org.apache.bookkeeper.bookie.UncleanShutdownDetection;
 import org.apache.bookkeeper.common.allocator.ByteBufAllocatorWithOomHandler;
 import org.apache.bookkeeper.common.component.ComponentInfoPublisher;
@@ -47,6 +49,8 @@ public class BookieService extends ServerLifecycleComponent {
 
     private final BookieServer server;
     private final ByteBufAllocatorWithOomHandler allocator;
+    private volatile int startupExitCode = ExitCode.OK;
+    private volatile boolean startFailedInDoStart;
 
     public BookieService(BookieConfiguration conf,
                          Bookie bookie,
@@ -61,6 +65,50 @@ public class BookieService extends ServerLifecycleComponent {
                                        allocator,
                                        uncleanShutdownDetection);
         this.allocator = allocator;
+    }
+
+    @VisibleForTesting
+    BookieService(BookieConfiguration conf,
+                  BookieServer server,
+                  StatsLogger statsLogger,
+                  ByteBufAllocatorWithOomHandler allocator) {
+        super(NAME, conf, statsLogger);
+        this.server = server;
+        this.allocator = allocator;
+    }
+
+    @Override
+    public void start() {
+        try {
+            super.start();
+        } catch (RuntimeException e) {
+            throw new BookieStartException(ExitCode.SERVER_EXCEPTION, e);
+        }
+        if (startFailedInDoStart) {
+            // The base class already invoked the lifecycle exception handler, which starts the
+            // shutdown hook; keep the established contract. Record the code independently of
+            // isRunning() because the server may already report running when the failure occurs.
+            startupExitCode = resolveStartupExitCode();
+            return;
+        }
+        if (!server.isRunning()) {
+            // The server returned normally without running (e.g. a deferred startup shutdown).
+            // Throw synchronously so the component stack stops starting further components and
+            // Main returns this code. Do not start the lifecycle shutdown hook here: the JVM
+            // shutdown hook registered by ComponentStarter closes the stack when main() exits,
+            // and starting it early would make Runtime.exit race an already-started hook.
+            startupExitCode = resolveStartupExitCode();
+            throw new BookieStartException(startupExitCode);
+        }
+    }
+
+    private int resolveStartupExitCode() {
+        int exitCode = server.getExitCode();
+        return exitCode != ExitCode.OK ? exitCode : ExitCode.SERVER_EXCEPTION;
+    }
+
+    public int getStartupExitCode() {
+        return startupExitCode;
     }
 
     @Override
@@ -87,7 +135,11 @@ public class BookieService extends ServerLifecycleComponent {
         try {
             this.server.start();
         } catch (InterruptedException | IOException exc) {
+            startFailedInDoStart = true;
             throw new RuntimeException("Failed to start bookie server", exc);
+        } catch (RuntimeException | Error e) {
+            startFailedInDoStart = true;
+            throw e;
         }
     }
 
@@ -99,6 +151,28 @@ public class BookieService extends ServerLifecycleComponent {
     @Override
     protected void doClose() throws IOException {
         this.server.shutdown();
+    }
+
+    /**
+     * Signals that the underlying {@link BookieServer} did not reach a running state.
+     */
+    public static class BookieStartException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        private final int exitCode;
+
+        BookieStartException(int exitCode) {
+            this(exitCode, null);
+        }
+
+        BookieStartException(int exitCode, Throwable cause) {
+            super("Bookie server failed to start with exit code " + exitCode, cause);
+            this.exitCode = exitCode;
+        }
+
+        public int getExitCode() {
+            return exitCode;
+        }
     }
 
     @Override

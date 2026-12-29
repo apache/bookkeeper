@@ -27,6 +27,7 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.util.Arrays;
 import lombok.CustomLog;
@@ -289,7 +290,13 @@ class JournalChannel implements Closeable {
         if (bc.position() + size > nextPrealloc) {
             nextPrealloc += preAllocSize;
             zeros.clear();
-            fc.write(zeros, nextPrealloc - journalAlignSize);
+            try {
+                fc.write(zeros, nextPrealloc - journalAlignSize);
+            } catch (ClosedChannelException e) {
+                // Preallocation bypasses the buffer but writes to the same channel as forceWrite.
+                bc.recordWriteChannelClose(e);
+                throw e;
+            }
         }
     }
 

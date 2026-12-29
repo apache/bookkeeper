@@ -53,6 +53,7 @@ import org.apache.bookkeeper.bookie.GarbageCollectionStatus;
 import org.apache.bookkeeper.bookie.LastAddConfirmedUpdateNotification;
 import org.apache.bookkeeper.bookie.LedgerCache;
 import org.apache.bookkeeper.bookie.LedgerDirsManager;
+import org.apache.bookkeeper.bookie.LedgerDirsManager.LedgerDirsListener;
 import org.apache.bookkeeper.bookie.LedgerStorage;
 import org.apache.bookkeeper.bookie.StateManager;
 import org.apache.bookkeeper.bookie.storage.EntryLogger;
@@ -123,9 +124,12 @@ public class DbLedgerStorage implements LedgerStorage {
     private static final long STORAGE_FLAGS_KEY = 0L;
     private int numberOfDirs;
     private List<SingleDirectoryDbLedgerStorage> ledgerStorageList;
+    private final SingleDirectoryDbLedgerStorage.EntryLogWriteFailureState entryLogWriteFailure =
+            new SingleDirectoryDbLedgerStorage.EntryLogWriteFailureState();
 
     private ExecutorService entryLoggerWriteExecutor = null;
     private ExecutorService entryLoggerFlushExecutor = null;
+    private RuntimeException shutdownFailure;
 
     protected ByteBufAllocator allocator;
 
@@ -238,11 +242,13 @@ public class DbLedgerStorage implements LedgerStorage {
             } else {
                 entrylogger = new DefaultEntryLogger(conf, ldm, null, statsLogger, allocator);
             }
-            ledgerStorageList.add(newSingleDirectoryDbLedgerStorage(conf, ledgerManager, ldm,
+            SingleDirectoryDbLedgerStorage storage = newSingleDirectoryDbLedgerStorage(conf, ledgerManager, ldm,
                 idm, entrylogger,
                 statsLogger, perDirectoryWriteCacheSize,
                 perDirectoryReadCacheSize,
-                readAheadCacheBatchSize, readAheadCacheBatchBytesSize));
+                readAheadCacheBatchSize, readAheadCacheBatchBytesSize);
+            storage.setEntryLogWriteFailureState(entryLogWriteFailure);
+            ledgerStorageList.add(storage);
             ldm.getListeners().forEach(ledgerDirsManager::addLedgerDirsListener);
             if (!lDirs[0].getPath().equals(iDirs[0].getPath())) {
                 idm.getListeners().forEach(indexDirsManager::addLedgerDirsListener);
@@ -301,15 +307,31 @@ public class DbLedgerStorage implements LedgerStorage {
         ledgerStorageList.forEach(s -> s.setCheckpointer(checkpointer));
     }
 
+    public void setFatalErrorListener(LedgerDirsListener fatalErrorListener) {
+        if (fatalErrorListener != null) {
+            ledgerStorageList.forEach(s -> s.setFatalErrorListener(fatalErrorListener));
+        }
+    }
+
     @Override
     public void start() {
         ledgerStorageList.forEach(LedgerStorage::start);
     }
 
     @Override
-    public void shutdown() throws InterruptedException {
+    public synchronized void shutdown() throws InterruptedException {
         for (LedgerStorage ls : ledgerStorageList) {
-            ls.shutdown();
+            try {
+                ls.shutdown();
+            } catch (RuntimeException e) {
+                // Keep draining healthy directories even if a failed directory could not persist its data.
+                // Keep the failure across an interrupted attempt to close subsequent directories.
+                if (shutdownFailure == null) {
+                    shutdownFailure = e;
+                } else if (shutdownFailure != e) {
+                    shutdownFailure.addSuppressed(e);
+                }
+            }
         }
 
         if (entryLoggerWriteExecutor != null) {
@@ -317,6 +339,11 @@ public class DbLedgerStorage implements LedgerStorage {
         }
         if (entryLoggerFlushExecutor != null) {
             entryLoggerFlushExecutor.shutdown();
+        }
+        if (shutdownFailure != null) {
+            RuntimeException failure = shutdownFailure;
+            shutdownFailure = null;
+            throw failure;
         }
     }
 
@@ -352,6 +379,7 @@ public class DbLedgerStorage implements LedgerStorage {
 
     @Override
     public long addEntry(ByteBuf entry) throws IOException, BookieException {
+        entryLogWriteFailure.check();
         long ledgerId = entry.getLong(entry.readerIndex());
         return getLedgerStorage(ledgerId).addEntry(entry);
     }

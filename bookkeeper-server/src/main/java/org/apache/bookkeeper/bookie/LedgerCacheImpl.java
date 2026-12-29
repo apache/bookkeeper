@@ -117,6 +117,11 @@ public class LedgerCacheImpl implements LedgerCache {
     }
 
     @Override
+    public void flushLedger(long ledgerId) throws IOException {
+        indexPageManager.flushSpecificLedger(ledgerId);
+    }
+
+    @Override
     public long getLastEntry(long ledgerId) throws IOException {
         // Get the highest entry from the pages that are in memory
         long lastEntryInMem = indexPageManager.getLastEntryInMem(ledgerId);

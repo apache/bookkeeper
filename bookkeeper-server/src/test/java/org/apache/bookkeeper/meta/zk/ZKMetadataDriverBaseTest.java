@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 import lombok.Cleanup;
@@ -95,6 +97,20 @@ public class ZKMetadataDriverBaseTest extends ZKMetadataDriverTestBase {
         driver.close();
 
         verify(mockZkc, times(1)).close(5000);
+        assertNull(driver.zk);
+    }
+
+    @Test
+    public void testCloseAfterInterruptedInitialization() throws Exception {
+        setupZkClientBuilder();
+        String readonlyPath = "/path/to/ledgers/" + AVAILABLE_NODE + "/" + READONLY;
+        when(mockZkc.exists(readonlyPath, false)).thenThrow(new InterruptedException("interrupted metadata setup"));
+
+        assertThrows(InterruptedException.class,
+                () -> driver.initialize(conf, NullStatsLogger.INSTANCE, retryPolicy, Optional.empty()));
+        driver.close();
+
+        verify(mockZkc).close(5000);
         assertNull(driver.zk);
     }
 

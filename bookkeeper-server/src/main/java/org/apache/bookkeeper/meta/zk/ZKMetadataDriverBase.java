@@ -228,6 +228,7 @@ public class ZKMetadataDriverBase implements AutoCloseable {
                     }))
                     .statsLogger(statsLogger)
                     .build();
+                this.ownZKHandle = true;
 
                 if (null == zk.exists(bookieReadonlyRegistrationPath, false)) {
                     try {
@@ -250,7 +251,6 @@ public class ZKMetadataDriverBase implements AutoCloseable {
                 me.fillInStackTrace();
                 throw me;
             }
-            this.ownZKHandle = true;
         }
 
         disableHealthCheckPath = ledgersRootPath + "/" + DISABLE_HEALTH_CHECK;

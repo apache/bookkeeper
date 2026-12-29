@@ -48,7 +48,7 @@ public class EntryLocationIndex implements Closeable {
     private final KeyValueStorage locationsDb;
     private final ConcurrentLongHashSet deletedLedgers = ConcurrentLongHashSet.newBuilder().build();
     private final EntryLocationIndexStats stats;
-    private boolean isCompacting;
+    private volatile boolean isCompacting;
 
     public EntryLocationIndex(ServerConfiguration conf, KeyValueStorageFactory storageFactory, String basePath,
             StatsLogger stats) throws IOException {
@@ -213,6 +213,10 @@ public class EntryLocationIndex implements Closeable {
 
     public boolean isCompacting() {
         return isCompacting;
+    }
+
+    boolean hasPendingDeletions() {
+        return !deletedLedgers.isEmpty();
     }
 
     public void removeOffsetFromDeletedLedgers() throws IOException {

@@ -310,6 +310,10 @@ public class LedgerMetadataIndex implements Closeable {
         }
     }
 
+    boolean hasPendingDeletions() {
+        return !pendingDeletedLedgers.isEmpty();
+    }
+
     public void removeDeletedLedgers() throws IOException {
         if (pendingDeletedLedgers.isEmpty()) {
             return;

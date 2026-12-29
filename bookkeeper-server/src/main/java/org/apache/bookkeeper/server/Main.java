@@ -34,6 +34,7 @@ import org.apache.bookkeeper.common.component.LifecycleComponentStack;
 import org.apache.bookkeeper.conf.ServerConfiguration;
 import org.apache.bookkeeper.conf.UncheckedConfigurationException;
 import org.apache.bookkeeper.server.conf.BookieConfiguration;
+import org.apache.bookkeeper.server.service.BookieService;
 import org.apache.commons.cli.BasicParser;
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.HelpFormatter;
@@ -229,6 +230,14 @@ public class Main {
         // 2. start the server
         try {
             ComponentStarter.startComponent(server).get();
+            int bookieExitCode = getBookieStartupExitCode(server);
+            if (bookieExitCode != ExitCode.OK) {
+                return bookieExitCode;
+            }
+        } catch (BookieService.BookieStartException bse) {
+            log.error().exception(bse).log("Bookie server failed to start");
+            System.err.println(bse.getMessage());
+            return bse.getExitCode();
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
             // the server is interrupted
@@ -236,8 +245,25 @@ public class Main {
             System.err.println(ie.getMessage());
         } catch (ExecutionException ee) {
             log.error().exception(ee.getCause()).log("Error in bookie shutdown");
+            int bookieExitCode = getBookieStartupExitCode(server);
+            if (bookieExitCode != ExitCode.OK) {
+                return bookieExitCode;
+            }
             System.err.println(ee.getMessage());
             return ExitCode.SERVER_EXCEPTION;
+        }
+        return ExitCode.OK;
+    }
+
+    static int getBookieStartupExitCode(LifecycleComponent component) {
+        if (component instanceof LifecycleComponentStack) {
+            LifecycleComponentStack stack = (LifecycleComponentStack) component;
+            for (int i = 0; i < stack.getNumComponents(); i++) {
+                LifecycleComponent child = stack.getComponent(i);
+                if (child instanceof BookieService) {
+                    return ((BookieService) child).getStartupExitCode();
+                }
+            }
         }
         return ExitCode.OK;
     }
