@@ -20,6 +20,8 @@
 package org.apache.bookkeeper.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -223,12 +225,11 @@ public class TestLedgerFragmentReplication extends BookKeeperClusterTestCase {
         LOG.info("Killed Bookie =" + replicaToKill);
 
         Set<LedgerFragment> fragments = getFragmentsToReplicate(lh);
-        BookKeeperAdmin admin = new BookKeeperAdmin(baseClientConf);
-        for (LedgerFragment lf : fragments) {
-            try {
-                admin.replicateLedgerFragment(lh, lf, NOOP_BICONSUMER);
-            } catch (BKException.BKLedgerRecoveryException e) {
-                // expected
+        assertFalse(fragments.isEmpty(), "Expected at least one fragment to replicate");
+        try (BookKeeperAdmin admin = new BookKeeperAdmin(baseClientConf)) {
+            for (LedgerFragment lf : fragments) {
+                assertThrows(BKException.BKLedgerRecoveryException.class,
+                        () -> admin.replicateLedgerFragment(lh, lf, NOOP_BICONSUMER));
             }
         }
     }

@@ -24,7 +24,8 @@ import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetAct
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetNamespaceRequest;
 import static org.apache.bookkeeper.stream.protocol.util.ProtoUtils.createGetStreamRequest;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -285,16 +286,10 @@ public class TestStorageContainerStoreImpl {
         }
     }
 
-    private <T> void verifyNotFoundException(CompletableFuture<T> future,
-                                             Status status)
-        throws InterruptedException {
-        try {
-            future.get();
-        } catch (ExecutionException ee) {
-            assertTrue(ee.getCause() instanceof StatusRuntimeException);
-            StatusRuntimeException sre = (StatusRuntimeException) ee.getCause();
-            assertEquals(status, sre.getStatus());
-        }
+    private <T> void verifyNotFoundException(CompletableFuture<T> future, Status status) {
+        ExecutionException error = assertThrows(ExecutionException.class, future::get);
+        StatusRuntimeException cause = assertInstanceOf(StatusRuntimeException.class, error.getCause());
+        assertEquals(status, cause.getStatus());
     }
 
     //

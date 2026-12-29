@@ -133,12 +133,7 @@ public class TestBookieHealthCheck extends BookKeeperClusterTestCase {
         }
         BookieId bookie1 = lh.getLedgerMetadata().getEnsembleAt(0).get(0);
         BookieId bookie2 = lh.getLedgerMetadata().getEnsembleAt(0).get(1);
-        try {
-            // we read an entry that is not added
-            lh.readEntries(10, 10);
-        } catch (BKException e) {
-            // ok
-        }
+        Assertions.assertThrows(BKException.BKReadException.class, () -> lh.readEntries(numEntries, numEntries));
 
         // make sure the health check runs once
         Thread.sleep(baseClientConf.getBookieHealthCheckIntervalSeconds() * 2 * 1000);
