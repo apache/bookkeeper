@@ -48,7 +48,7 @@ public class DbLedgerStorageReadCacheTest {
     private static final Logger LOGGER = LoggerFactory.getLogger(DbLedgerStorageReadCacheTest.class);
 
     @Test
-    public void chargeReadAheadCacheRegressionTest() {
+    public void chargeReadAheadCacheRegressionTest() throws Exception {
         TestDB testDB = new TestDB();
         try {
             long readAheadCacheMaxSizeMb = 16L;
@@ -82,15 +82,13 @@ public class DbLedgerStorageReadCacheTest {
             currentReadAheadCount = 1;
             currentReadAheadBytes = readAheadCacheMaxSizeMb / 2 * 1024 * 1024 + 1;
             assertFalse(sdb.chargeReadAheadCache(currentReadAheadCount, currentReadAheadBytes));
-        } catch (Throwable e) {
-            LOGGER.error("readAheadCacheBatchSizeUnitTest run error", e);
         } finally {
             teardown(testDB.getStorage(), testDB.getTmpDir());
         }
     }
 
     @Test
-    public void chargeReadAheadCacheUnitTest() {
+    public void chargeReadAheadCacheUnitTest() throws Exception {
         TestDB testDB = new TestDB();
         try {
             long readAheadCacheMaxSizeMb = 16L;
@@ -127,8 +125,6 @@ public class DbLedgerStorageReadCacheTest {
             currentReadAheadCount = 1;
             currentReadAheadBytes = readAheadCacheBatchBytesSize + 1;
             assertFalse(sdb.chargeReadAheadCache(currentReadAheadCount, currentReadAheadBytes));
-        } catch (Throwable e) {
-            LOGGER.error("readAheadCacheBatchSizeUnitTest run error", e);
         } finally {
             teardown(testDB.getStorage(), testDB.getTmpDir());
         }
