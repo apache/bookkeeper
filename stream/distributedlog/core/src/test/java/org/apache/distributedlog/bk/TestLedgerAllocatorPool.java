@@ -221,7 +221,6 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
             fail("Failed to allocate " + (2 * numAllocators) + " ledgers after rescuing allocators; "
                     + "succeeded " + numSuccess + " times", lastException);
         }
-        assertEquals(2 * numAllocators, numSuccess);
         assertEquals(numAllocators, allocatedPathSet.size());
         Utils.close(pool);
     }
