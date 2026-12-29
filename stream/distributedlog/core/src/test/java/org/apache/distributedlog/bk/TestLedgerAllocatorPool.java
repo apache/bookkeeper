@@ -30,6 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.CustomLog;
 import org.apache.bookkeeper.client.LedgerHandle;
@@ -183,7 +184,12 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
         }
         int numSuccess = 0;
         Set<String> allocatedPathSet = new HashSet<String>();
-        while (numSuccess < 2 * numAllocators) {
+        IOException lastException = null;
+        // Bound retries below @Timeout(60) so unrescued allocators fail with the last IOException cause.
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (numSuccess < 2 * numAllocators
+                && System.nanoTime() - deadlineNanos < 0
+                && !Thread.currentThread().isInterrupted()) {
             try {
                 pool.allocate();
                 ZKTransaction txn = newTxn();
@@ -199,10 +205,22 @@ public class TestLedgerAllocatorPool extends TestDistributedLogBase {
                 Utils.ioResult(txn.execute());
                 ++numSuccess;
             } catch (IOException ioe) {
-                // continue
+                lastException = ioe;
+                if (System.nanoTime() - deadlineNanos >= 0) {
+                    break;
+                }
+                try {
+                    TimeUnit.MILLISECONDS.sleep(20);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
             }
         }
-        assertEquals(2 * numAllocators, numSuccess);
+        if (numSuccess < 2 * numAllocators) {
+            fail("Failed to allocate " + (2 * numAllocators) + " ledgers after rescuing allocators; "
+                    + "succeeded " + numSuccess + " times", lastException);
+        }
         assertEquals(numAllocators, allocatedPathSet.size());
         Utils.close(pool);
     }
