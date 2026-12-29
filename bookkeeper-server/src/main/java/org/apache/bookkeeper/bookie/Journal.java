@@ -176,12 +176,16 @@ public class Journal implements CheckpointSource {
             this.curMark = new LogMark(logId, logPosition);
         }
 
+        private LastLogMark(LogMark curMark) {
+            this.curMark = curMark;
+        }
+
         void setCurLogMark(long logId, long logPosition) {
             curMark.setLogMark(logId, logPosition);
         }
 
         LastLogMark markLog() {
-            return new LastLogMark(curMark.getLogFileId(), curMark.getLogFileOffset());
+            return new LastLogMark(curMark.snapshot());
         }
 
         public LogMark getCurMark() {
@@ -244,7 +248,7 @@ public class Journal implements CheckpointSource {
                     bb.clear();
                     mark.readLogMark(bb);
                     if (curMark.compare(mark) < 0) {
-                        curMark.setLogMark(mark.getLogFileId(), mark.getLogFileOffset());
+                        curMark.setLogMark(mark);
                     }
                 } catch (IOException e) {
                     log.error()
@@ -709,8 +713,7 @@ public class Journal implements CheckpointSource {
             lastMarkFileName = LAST_MARK_DEFAULT_NAME + "." + journalIndex;
         }
         lastLogMark.readLog();
-        lastPersistedMark.setLogMark(
-                lastLogMark.getCurMark().getLogFileId(), lastLogMark.getCurMark().getLogFileOffset());
+        lastPersistedMark.setLogMark(lastLogMark.getCurMark());
         log.debug().attr("lastMark", () -> lastLogMark.getCurMark()).log("Last Log Mark");
 
         try {
@@ -796,8 +799,7 @@ public class Journal implements CheckpointSource {
                 return;
             }
             persistLastLogMark(mark);
-            lastPersistedMark.setLogMark(
-                    mark.getCurMark().getLogFileId(), mark.getCurMark().getLogFileOffset());
+            lastPersistedMark.setLogMark(mark.getCurMark());
         }
 
         if (compact) {
