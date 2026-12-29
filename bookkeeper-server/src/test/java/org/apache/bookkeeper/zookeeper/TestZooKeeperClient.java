@@ -20,6 +20,10 @@
  */
 package org.apache.bookkeeper.zookeeper;
 
+import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -53,6 +57,7 @@ import org.apache.zookeeper.data.Stat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -159,6 +164,37 @@ public abstract class TestZooKeeperClient {
             super.process(event);
         }
 
+    }
+
+    @Test
+    public void testCloseTimedOutReconnectHandle() throws Exception {
+        startCluster(ZooKeeperUtil.class);
+        int timeout = 2000;
+        ZooKeeper timedOut = mock(ZooKeeper.class);
+        try (ZooKeeperClient client = new ZooKeeperClient(zkUtil.getZooKeeperConnectString(), timeout,
+                new ZooKeeperWatcherBase(timeout, false),
+                new BoundExponentialBackoffRetryPolicy(0, 0, Integer.MAX_VALUE), retryPolicy,
+                NullStatsLogger.INSTANCE, 1, 0, false) {
+            private boolean firstAttempt = true;
+
+            @Override
+            protected ZooKeeper createZooKeeper() throws IOException {
+                if (firstAttempt) {
+                    firstAttempt = false;
+                    // No SyncConnected event, so the first reconnect attempt times out.
+                    return timedOut;
+                }
+                return super.createZooKeeper();
+            }
+        }) {
+            client.waitForConnection();
+            long sessionId = client.getSessionId();
+            client.getTestable().injectSessionExpiration();
+
+            await().atMost(10, TimeUnit.SECONDS).until(
+                    () -> client.getSessionId() != sessionId && client.getState().isConnected());
+            verify(timedOut).close();
+        }
     }
 
     @ParameterizedTest
