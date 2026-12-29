@@ -137,24 +137,20 @@ public class TestHttpService extends BookKeeperClusterTestCase {
 
     @Test
     public void testConfigServiceGet() throws Exception {
-        try {
-            // test config service
-            String testProperty = "TEST_PROPERTY";
-            String testValue = "TEST_VALUE";
-            baseConf.setProperty(testProperty, testValue);
-            HttpEndpointService configService = bkHttpServiceProvider
-              .provideHttpEndpointService(HttpServer.ApiType.SERVER_CONFIG);
-            HttpServiceRequest getRequest = new HttpServiceRequest(null, HttpServer.Method.GET, null);
-            HttpServiceResponse response = configService.handle(getRequest);
-            Map configMap = JsonUtil.fromJson(
-              response.getBody(),
-              Map.class
-            );
-            assertEquals(HttpServer.StatusCode.OK.getValue(), response.getStatusCode());
-            assertEquals(testValue, configMap.get(testProperty));
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        // test config service
+        String testProperty = "TEST_PROPERTY";
+        String testValue = "TEST_VALUE";
+        baseConf.setProperty(testProperty, testValue);
+        HttpEndpointService configService = bkHttpServiceProvider
+          .provideHttpEndpointService(HttpServer.ApiType.SERVER_CONFIG);
+        HttpServiceRequest getRequest = new HttpServiceRequest(null, HttpServer.Method.GET, null);
+        HttpServiceResponse response = configService.handle(getRequest);
+        Map configMap = JsonUtil.fromJson(
+          response.getBody(),
+          Map.class
+        );
+        assertEquals(HttpServer.StatusCode.OK.getValue(), response.getStatusCode());
+        assertEquals(testValue, configMap.get(testProperty));
     }
 
     @Test
