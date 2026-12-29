@@ -38,6 +38,8 @@ public interface ForceableHandle {
 
     /**
      * Enforce durability to the entries written by this handle.
+     * After the first acknowledged write, this operation succeeds only if every
+     * bookie in the current ensemble acknowledges the force request.
      * <p>This API is useful with {@link WriteFlag#DEFERRED_SYNC}, because with
      * that flag writes are acknowledged by the bookie without waiting for a
      * durable write
