@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -34,6 +35,8 @@ public class SnapshotMap<K, V> {
     volatile NavigableMap<K, V> snapshot;
 
     final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
+    // Serialize snapshot() callers so updatesToMerge is not overwritten while a merge is in flight.
+    private final ReentrantLock snapshotLock = new ReentrantLock();
 
     public SnapshotMap() {
         updates = new ConcurrentHashMap<K, V>();
@@ -47,29 +50,36 @@ public class SnapshotMap<K, V> {
      * @return a snapshot of current map.
      */
     public NavigableMap<K, V> snapshot() {
-        this.lock.writeLock().lock();
+        this.snapshotLock.lock();
         try {
-            if (updates.isEmpty()) {
-                return snapshot;
+            Map<K, V> batch;
+            this.lock.writeLock().lock();
+            try {
+                if (updates.isEmpty()) {
+                    return snapshot;
+                }
+                // put updates for merge to snapshot
+                updatesToMerge = updates;
+                batch = updates;
+                updates = new ConcurrentHashMap<K, V>();
+            } finally {
+                this.lock.writeLock().unlock();
             }
-            // put updates for merge to snapshot
-            updatesToMerge = updates;
-            updates = new ConcurrentHashMap<K, V>();
+            // merging the updates to snapshot
+            for (Map.Entry<K, V> entry : batch.entrySet()) {
+                snapshot.put(entry.getKey(), entry.getValue());
+            }
+            // clear updatesToMerge
+            this.lock.writeLock().lock();
+            try {
+                updatesToMerge = new ConcurrentHashMap<K, V>();
+            } finally {
+                this.lock.writeLock().unlock();
+            }
+            return snapshot;
         } finally {
-            this.lock.writeLock().unlock();
+            this.snapshotLock.unlock();
         }
-        // merging the updates to snapshot
-        for (Map.Entry<K, V> entry : updatesToMerge.entrySet()) {
-            snapshot.put(entry.getKey(), entry.getValue());
-        }
-        // clear updatesToMerge
-        this.lock.writeLock().lock();
-        try {
-            updatesToMerge = new ConcurrentHashMap<K, V>();
-        } finally {
-            this.lock.writeLock().unlock();
-        }
-        return snapshot;
     }
 
     /**
