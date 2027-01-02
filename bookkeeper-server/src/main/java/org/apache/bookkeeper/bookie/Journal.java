@@ -377,7 +377,7 @@ public class Journal implements CheckpointSource {
         private long logId;
         private boolean flushed;
 
-        public int process(ObjectHashSet<BookieRequestHandler> writeHandlers) {
+        public int process(ObjectHashSet<BookieRequestHandler> writeHandlers) throws IOException {
             closeFileIfNecessary();
 
             // Notify the waiters that the force write succeeded
@@ -402,19 +402,14 @@ public class Journal implements CheckpointSource {
             }
         }
 
-        public void closeFileIfNecessary() {
-            // Close if shouldClose is set
+        public void closeFileIfNecessary() throws IOException {
+            // Close if shouldClose is set. A failed force must be propagated so that
+            // the ForceWriteThread cannot acknowledge entries from an unsynced journal.
             if (shouldClose) {
-                // We should guard against exceptions so its
-                // safe to call in catch blocks
-                try {
-                    flushFileToDisk();
-                    logFile.close();
-                    // Call close only once
-                    shouldClose = false;
-                } catch (IOException ioe) {
-                    log.error().exception(ioe).log("I/O exception while closing file");
-                }
+                flushFileToDisk();
+                logFile.close();
+                // Call close only once
+                shouldClose = false;
             }
         }
 
@@ -507,6 +502,13 @@ public class Journal implements CheckpointSource {
                     int requestsCount = forceWriteRequests.takeAll(localRequests);
 
                     journalStats.getForceWriteQueueSize().addCount(-requestsCount);
+
+                    // Close and sync every journal that is being rolled before advancing the
+                    // durable mark for the newest journal. A failure in any older journal must abort
+                    // the batch before any of its entries can be acknowledged.
+                    for (int i = 0; i < requestsCount - 1; i++) {
+                        localRequests[i].closeFileIfNecessary();
+                    }
 
                     // Sync and mark the journal up to the position of the last entry in the batch
                     ForceWriteRequest lastRequest = localRequests[requestsCount - 1];
