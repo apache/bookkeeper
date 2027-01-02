@@ -182,9 +182,11 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
         return retLac;
     }
 
-    public void setExplicitLac(ByteBuf lac) {
+    public void setExplicitLac(ByteBuf lac) throws IOException {
         long explicitLacValue;
         synchronized (this) {
+            // read the header first, otherwise opening the file later would replace the new value with the one on disk
+            checkOpen(false);
             if (explicitLac == null) {
                 explicitLac = ByteBuffer.allocate(lac.capacity());
             }

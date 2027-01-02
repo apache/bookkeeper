@@ -120,18 +120,32 @@ public class LedgerHeaderFlushTest {
         addEntry(LEDGER, 0);
         flush();
 
-        CompletableFuture<Integer> written = new CompletableFuture<>();
-        bookie.setExplicitLac(createExplicitLac(LEDGER, 0), complete(written), null, MASTER_KEY);
-        assertEquals(0, written.get(30, TimeUnit.SECONDS));
+        setExplicitLac(LEDGER, 0);
         bookie.shutdown();
 
         startBookie(storageClass, "bookie");
-        // the header is read on the first access that needs it, which getExplicitLac does not trigger
-        bookie.getLedgerStorage().readMasterKey(LEDGER);
-        ByteBuf explicitLac = bookie.getExplicitLac(LEDGER);
-        assertNotNull(explicitLac);
-        assertEquals(LEDGER, explicitLac.readLong());
-        assertEquals(0, explicitLac.readLong());
+        assertExplicitLac(LEDGER, 0);
+    }
+
+    /**
+     * After a restart, an explicit LAC can be the first access to the index file. The header that is read from the file
+     * must not replace it.
+     */
+    @ParameterizedTest
+    @ValueSource(classes = {SortedLedgerStorage.class, InterleavedLedgerStorage.class})
+    public void testExplicitLacRightAfterRestartSurvivesNextRestart(Class<? extends LedgerStorage> storageClass)
+            throws Exception {
+        startBookie(storageClass, "bookie");
+        addEntry(LEDGER, 0);
+        setExplicitLac(LEDGER, 0);
+        bookie.shutdown();
+
+        startBookie(storageClass, "bookie");
+        setExplicitLac(LEDGER, 1);
+        bookie.shutdown();
+
+        startBookie(storageClass, "bookie");
+        assertExplicitLac(LEDGER, 1);
     }
 
     private File dir(String name) {
@@ -161,6 +175,21 @@ public class LedgerHeaderFlushTest {
         CompletableFuture<Integer> written = new CompletableFuture<>();
         bookie.addEntry(createEntry(ledgerId, entryId), false, complete(written), null, MASTER_KEY);
         assertEquals(0, written.get(30, TimeUnit.SECONDS));
+    }
+
+    private void setExplicitLac(long ledgerId, long lac) throws Exception {
+        CompletableFuture<Integer> written = new CompletableFuture<>();
+        bookie.setExplicitLac(createExplicitLac(ledgerId, lac), complete(written), null, MASTER_KEY);
+        assertEquals(0, written.get(30, TimeUnit.SECONDS));
+    }
+
+    private void assertExplicitLac(long ledgerId, long lac) throws Exception {
+        // the header is read on the first access that needs it, which getExplicitLac does not trigger
+        bookie.getLedgerStorage().readMasterKey(ledgerId);
+        ByteBuf explicitLac = bookie.getExplicitLac(ledgerId);
+        assertNotNull(explicitLac);
+        assertEquals(ledgerId, explicitLac.readLong());
+        assertEquals(lac, explicitLac.readLong());
     }
 
     private void assertFenced(long ledgerId, long entryId) throws Exception {
