@@ -28,6 +28,7 @@ import static org.apache.bookkeeper.bookie.BookKeeperServerStats.NUM_INDEX_PAGES
 
 // CHECKSTYLE.OFF: IllegalImport
 import com.google.common.base.Stopwatch;
+import com.google.common.util.concurrent.Striped;
 import io.netty.util.internal.PlatformDependent;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Lock;
 import lombok.CustomLog;
 import org.apache.bookkeeper.bookie.stats.IndexInMemPageMgrStats;
 import org.apache.bookkeeper.conf.ServerConfiguration;
@@ -54,11 +56,10 @@ import org.apache.bookkeeper.stats.StatsLogger;
 
 @CustomLog
 class IndexInMemPageMgr {
-    private static final ConcurrentHashMap<Long, LedgerEntryPage> EMPTY_PAGE_MAP =
-            new ConcurrentHashMap<Long, LedgerEntryPage>();
-
     private static class InMemPageCollection implements LEPStateChangeCallback {
 
+        // Hold the lock on lruCleanPageMap to look up a page and mark it in use, to add a page and to remove one.
+        // That way a page can't be given to another ledger between the lookup and usePage().
         final ConcurrentMap<Long, ConcurrentMap<Long, LedgerEntryPage>> pages;
         final Map<EntryKey, LedgerEntryPage> lruCleanPageMap;
         final ConcurrentLinkedQueue<LedgerEntryPage> listOfFreePages;
@@ -75,44 +76,35 @@ class IndexInMemPageMgr {
         }
 
         /**
-         * Retrieve the LedgerEntryPage corresponding to the ledger and firstEntry.
+         * Retrieve the LedgerEntryPage corresponding to the ledger and firstEntry and mark it in use.
          *
          * @param ledgerId Ledger id
          * @param firstEntry Id of the first entry in the page
-         * @returns LedgerEntryPage if present
+         * @param onlyDirty Ignore the page if it is clean
+         * @returns LedgerEntryPage if present, to be released by the caller
          */
-        private LedgerEntryPage getPage(long ledgerId, long firstEntry) {
-            ConcurrentMap<Long, LedgerEntryPage> map = pages.get(ledgerId);
-            if (null != map) {
-                return map.get(firstEntry);
+        private LedgerEntryPage getAndUsePage(long ledgerId, long firstEntry, boolean onlyDirty) {
+            synchronized (lruCleanPageMap) {
+                ConcurrentMap<Long, LedgerEntryPage> map = pages.get(ledgerId);
+                LedgerEntryPage lep = null != map ? map.get(firstEntry) : null;
+                if (null == lep || (onlyDirty && lep.isClean())) {
+                    return null;
+                }
+                lep.usePage();
+                return lep;
             }
-            return null;
         }
 
         /**
          * Add a LedgerEntryPage to the page map.
          *
-         * @param lep Ledger Entry Page object
+         * @param lep Ledger Entry Page object, in use by the caller
          */
-        private LedgerEntryPage putPage(LedgerEntryPage lep) {
-            // Do a get here to avoid too many new ConcurrentHashMaps() as putIntoTable is called frequently.
-            ConcurrentMap<Long, LedgerEntryPage> map = pages.get(lep.getLedger());
-            if (null == map) {
-                ConcurrentMap<Long, LedgerEntryPage> mapToPut = new ConcurrentHashMap<Long, LedgerEntryPage>();
-                map = pages.putIfAbsent(lep.getLedger(), mapToPut);
-                if (null == map) {
-                    map = mapToPut;
-                }
+        private void putPage(LedgerEntryPage lep) {
+            synchronized (lruCleanPageMap) {
+                pages.computeIfAbsent(lep.getLedger(), ledgerId -> new ConcurrentHashMap<>())
+                        .put(lep.getFirstEntry(), lep);
             }
-            LedgerEntryPage oldPage = map.putIfAbsent(lep.getFirstEntry(), lep);
-            if (null == oldPage) {
-                oldPage = lep;
-                // Also include this in the clean page map if it qualifies.
-                // Note: This is done for symmetry and correctness, however it should never
-                // get exercised since we shouldn't attempt a put without the page being in use
-                addToCleanPagesList(lep);
-            }
-            return oldPage;
         }
 
         /**
@@ -126,11 +118,15 @@ class IndexInMemPageMgr {
             // Find the last entry in the cache
             ConcurrentMap<Long, LedgerEntryPage> map = pages.get(ledgerId);
             if (map != null) {
-                for (LedgerEntryPage lep: map.values()) {
-                    if (lep.getMaxPossibleEntry() < lastEntry) {
+                for (Map.Entry<Long, LedgerEntryPage> entry: map.entrySet()) {
+                    if (entry.getValue().getMaxPossibleEntry() < lastEntry) {
                         continue;
                     }
-                    lep.usePage();
+                    LedgerEntryPage lep = getAndUsePage(ledgerId, entry.getKey(), false);
+                    if (null == lep) {
+                        // reclaimed in the meantime, the index file has its entries
+                        continue;
+                    }
                     long highest = lep.getLastEntry();
                     if (highest > lastEntry) {
                         lastEntry = highest;
@@ -149,7 +145,10 @@ class IndexInMemPageMgr {
          */
         private void removeEntriesForALedger(long ledgerId) {
             // remove pages first to avoid page flushed when deleting file info
-            ConcurrentMap<Long, LedgerEntryPage> lPages = pages.remove(ledgerId);
+            ConcurrentMap<Long, LedgerEntryPage> lPages;
+            synchronized (lruCleanPageMap) {
+                lPages = pages.remove(ledgerId);
+            }
             if (null != lPages) {
                 for (Map.Entry<Long, LedgerEntryPage> pageEntry: lPages.entrySet()) {
                     LedgerEntryPage lep = pageEntry.getValue();
@@ -182,7 +181,7 @@ class IndexInMemPageMgr {
                     }
                         log.trace().attr("page", lep).log("Page is clean");
                 } else {
-                    firstEntryList.add(lep.getFirstEntry());
+                    firstEntryList.add(entry.getKey());
                 }
             }
             return firstEntryList;
@@ -237,53 +236,51 @@ class IndexInMemPageMgr {
                 lep.usePage();
                 return lep;
             }
-            while (lruCleanPageMap.size() > 0) {
-                lep = null;
-                synchronized (lruCleanPageMap) {
-                    Iterator<Map.Entry<EntryKey, LedgerEntryPage>> iterator = lruCleanPageMap.entrySet().iterator();
-
-                    Map.Entry<EntryKey, LedgerEntryPage> entry = null;
-                    while (iterator.hasNext()) {
-                        entry = iterator.next();
-                        iterator.remove();
-                        if (entry.getValue().isClean() && !entry.getValue().inUse()) {
-                            lep = entry.getValue();
-                            break;
-                        }
-                    }
-
-                    if (null == lep) {
-                        log.debug("Did not find eligible page in the first pass");
-                        return null;
+            synchronized (lruCleanPageMap) {
+                Iterator<LedgerEntryPage> iterator = lruCleanPageMap.values().iterator();
+                while (null == lep && iterator.hasNext()) {
+                    LedgerEntryPage candidate = iterator.next();
+                    iterator.remove();
+                    if (removeIdleCleanPage(candidate)) {
+                        lep = candidate;
                     }
                 }
-
-                // We found a candidate page, lets see if we can reclaim it before its re-used
-                ConcurrentMap<Long, LedgerEntryPage> pageMap = pages.get(lep.getLedger());
-                // Remove from map only if nothing has changed since we checked this lep.
-                // Its possible for the ledger to have been deleted or the page to have already
-                // been reclaimed. The page map is the definitive source of information, if anything
-                // has changed we should leave this page along and continue iterating to find
-                // another suitable page.
-                if ((null != pageMap) && (pageMap.remove(lep.getFirstEntry(), lep))) {
-                    if (!lep.isClean()) {
-                        // Someone wrote to this page while we were reclaiming it.
-                        pageMap.put(lep.getFirstEntry(), lep);
-                        lep = null;
-                    } else {
-                        // Do some bookkeeping on the page table
-                        pages.remove(lep.getLedger(), EMPTY_PAGE_MAP);
-                        // We can now safely reset this lep and return it.
-                        lep.usePage();
-                        lep.zeroPage();
-                        lep.setLedgerAndFirstEntry(ledgerId, firstEntry);
-                        return lep;
-                    }
-                } else {
-                    lep = null;
+                if (null == lep) {
+                    log.debug("Did not find eligible page in the first pass");
+                    return null;
                 }
+                lep.usePage();
             }
+            // We can now safely reset this lep and return it.
+            lep.zeroPage();
+            lep.setLedgerAndFirstEntry(ledgerId, firstEntry);
             return lep;
+        }
+
+        /**
+         * Take a page out of the page map, unless it is in use, dirty or not in the map (any more).
+         * Must be called with the lock on lruCleanPageMap.
+         *
+         * @param lep Ledger Entry Page object
+         * @returns true if the page was removed and can be given to another ledger
+         */
+        private boolean removeIdleCleanPage(LedgerEntryPage lep) {
+            // Check the use count first. It can't go up while we hold the lock, and a page only becomes dirty
+            // while it is in use.
+            if (lep.inUse() || !lep.isClean()) {
+                return false;
+            }
+            EntryKey key = lep.getEntryKey();
+            ConcurrentMap<Long, LedgerEntryPage> map = pages.get(key.getLedgerId());
+            // Compare the reference, LedgerEntryPage#equals is true for any page with the same key
+            if (null == map || map.get(key.getEntryId()) != lep) {
+                return false;
+            }
+            map.remove(key.getEntryId());
+            if (map.isEmpty()) {
+                pages.remove(key.getLedgerId());
+            }
+            return true;
         }
 
         public void addToListOfFreePages(LedgerEntryPage lep) {
@@ -304,8 +301,14 @@ class IndexInMemPageMgr {
         public void onResetInUse(LedgerEntryPage lep) {
             if (!lep.isDeleted()) {
                 addToCleanPagesList(lep);
-            } else {
-                addToListOfFreePages(lep);
+                return;
+            }
+            // If the last user releases the page just before the page is deleted, both threads can get here.
+            // The page must be added to the free list only once.
+            synchronized (lruCleanPageMap) {
+                if (!lep.inUse() && lep.clearDeleted()) {
+                    addToListOfFreePages(lep);
+                }
             }
         }
 
@@ -331,6 +334,9 @@ class IndexInMemPageMgr {
     // The persistence manager that this page manager uses to
     // flush and read pages
     private final IndexPersistenceMgr indexPersistenceManager;
+
+    // Serializes reading a page from the index file and adding it to the page map, per page
+    private final Striped<Lock> pageLoadLocks = Striped.lock(64);
 
     // Stats
     private final Counter ledgerCacheHitCounter;
@@ -419,14 +425,7 @@ class IndexInMemPageMgr {
     LedgerEntryPage getLedgerEntryPageFromCache(long ledger,
                                                        long firstEntry,
                                                        boolean onlyDirty) {
-        LedgerEntryPage lep = pageMapAndList.getPage(ledger, firstEntry);
-        if (onlyDirty && null != lep && lep.isClean()) {
-            return null;
-        }
-        if (null != lep) {
-            lep.usePage();
-        }
-        return lep;
+        return pageMapAndList.getAndUsePage(ledger, firstEntry, onlyDirty);
     }
 
     /**
@@ -439,7 +438,16 @@ class IndexInMemPageMgr {
      */
     private LedgerEntryPage grabLedgerEntryPage(long ledger, long pageEntry) throws IOException {
         LedgerEntryPage lep = grabCleanPage(ledger, pageEntry);
+        Lock loadLock = pageLoadLocks.get(new EntryKey(ledger, pageEntry));
+        loadLock.lock();
         try {
+            // Another thread may have loaded the page since our lookup. Nobody else can add it while we hold the
+            // lock, so what we read below is still up to date when we put it into the table.
+            LedgerEntryPage loaded = getLedgerEntryPageFromCache(ledger, pageEntry, false);
+            if (null != loaded) {
+                releaseToFreePages(lep);
+                return loaded;
+            }
             // should get the up to date page from the persistence manager
             // before we put it into table otherwise we would put
             // an empty page in it
@@ -450,26 +458,22 @@ class IndexInMemPageMgr {
                         readPageStopwatch.elapsed(TimeUnit.MICROSECONDS),
                         TimeUnit.MICROSECONDS);
             }
-        } catch (IOException ie) {
+            pageMapAndList.putPage(lep);
+            return lep;
+        } catch (IOException | RuntimeException e) {
             // if we grab a clean page, but failed to update the page
             // we should put this page in the free page list so that it
             // can be reassigned to the next grabPage request
-            lep.releasePageNoCallback();
-            pageMapAndList.addToListOfFreePages(lep);
-            throw ie;
+            releaseToFreePages(lep);
+            throw e;
+        } finally {
+            loadLock.unlock();
         }
-        LedgerEntryPage oldLep;
-        if (lep != (oldLep = pageMapAndList.putPage(lep))) {
-            // if we grab a clean page, but failed to put it in the cache
-            // we should put this page in the free page list so that it
-            // can be reassigned to the next grabPage request
-            lep.releasePageNoCallback();
-            pageMapAndList.addToListOfFreePages(lep);
-            // Increment the use count of the old lep because this is unexpected
-            oldLep.usePage();
-            lep = oldLep;
-        }
-        return lep;
+    }
+
+    private void releaseToFreePages(LedgerEntryPage lep) {
+        lep.releasePageNoCallback();
+        pageMapAndList.addToListOfFreePages(lep);
     }
 
     void removePagesForLedger(long ledgerId) {
