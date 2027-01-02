@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -37,10 +38,13 @@ import static org.mockito.Mockito.when;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.bookkeeper.bookie.Journal.ForceWriteRequest;
 import org.apache.bookkeeper.bookie.Journal.LastLogMark;
@@ -130,6 +134,69 @@ public class BookieJournalForceTest {
         // verify that log marker advanced
         LastLogMark lastLogMarkAfterForceWrite = journal.getLastLogMark();
         assertTrue(lastLogMarkAfterForceWrite.getCurMark().compare(lastLogMarkBeforeWrite) > 0);
+
+        journal.shutdown();
+    }
+
+    @Test
+    public void testRolloverForceWriteFailureDoesNotAcknowledgeBatch() throws Exception {
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
+            .setJournalDirName(journalDir.getPath())
+            .setMetadataServiceUri(null)
+            .setJournalAdaptiveGroupWrites(false)
+            .setMaxJournalSizeMB(1);
+
+        LedgerDirsManager ledgerDirsManager = mock(LedgerDirsManager.class);
+        Journal journal = spy(new Journal(0, journalDir, conf, ledgerDirsManager));
+        CountDownLatch forceWriteThreadSuspendedLatch = new CountDownLatch(1);
+        BatchedArrayBlockingQueue<ForceWriteRequest> supportQueue =
+                enableForceWriteThreadSuspension(forceWriteThreadSuspendedLatch, journal);
+        CopyOnWriteArrayList<JournalChannel> journalChannels = new CopyOnWriteArrayList<>();
+        doAnswer(invocation -> {
+            long logId = invocation.getArgument(0);
+            JournalChannel channel = spy(new JournalChannel(journalDir, logId));
+            journalChannels.add(channel);
+            return channel;
+        }).when(journal).newLogFile(anyLong(), nullable(Long.class));
+
+        AtomicInteger successfulCallbacks = new AtomicInteger();
+        CountDownLatch callbacks = new CountDownLatch(10);
+        journal.start();
+
+        LogMark markBeforeWrites = journal.getLastLogMark().markLog().getCurMark();
+        for (int i = 0; i < 10; i++) {
+            ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
+            journal.logAddEntry(1, i, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
+                if (rc == 0) {
+                    successfulCallbacks.incrementAndGet();
+                }
+                callbacks.countDown();
+            }, null);
+        }
+
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while ((supportQueue.size() < 2 || journalChannels.size() < 2)
+                && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertTrue(supportQueue.size() >= 2, "Expected force-write requests for both journal files");
+        assertTrue(journalChannels.size() >= 2, "Expected journal rollover");
+
+        doThrow(new IOException("injected journal rollover force failure"))
+                .when(journalChannels.get(0)).forceWrite(false);
+
+        forceWriteThreadSuspendedLatch.countDown();
+        journal.joinThread();
+
+        assertEquals(0, successfulCallbacks.get(),
+                "No entries in the failed force-write batch may be acknowledged");
+        assertEquals(10, callbacks.getCount(),
+                "Callbacks must not report success after the failed journal force");
+        assertEquals(0, journal.getLastLogMark().getCurMark().compare(markBeforeWrites),
+                "The durable journal mark must not advance after a rollover force failure");
 
         journal.shutdown();
     }
