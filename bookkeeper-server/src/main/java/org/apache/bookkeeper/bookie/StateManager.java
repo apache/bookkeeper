@@ -69,7 +69,10 @@ public interface StateManager extends AutoCloseable {
     boolean isShuttingDown();
 
     /**
-     * Close the manager, release its resources.
+     * Close the manager and release its resources.
+     *
+     * <p>Implementations must clear the running state so that {@link #isRunning()} returns {@code false}
+     * before this method returns or throws. This method must be idempotent so repeated calls are safe.
      */
     @Override
     void close();
