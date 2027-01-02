@@ -167,7 +167,7 @@ public class BookieJournalForceTest {
         journal.start();
 
         LogMark markBeforeWrites = journal.getLastLogMark().markLog().getCurMark();
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 9; i++) {
             ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
             journal.logAddEntry(1, i, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
                 if (rc == 0) {
@@ -178,12 +178,26 @@ public class BookieJournalForceTest {
         }
 
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        while ((supportQueue.size() < 2 || journalChannels.size() < 2)
+        while ((supportQueue.isEmpty() || journalChannels.size() < 2)
                 && System.nanoTime() < deadline) {
             Thread.sleep(10);
         }
-        assertTrue(supportQueue.size() >= 2, "Expected force-write requests for both journal files");
-        assertTrue(journalChannels.size() >= 2, "Expected journal rollover");
+        assertTrue(supportQueue.size() >= 1, "Expected the first journal force-write request");
+        assertTrue(journalChannels.size() >= 2, "Expected the first journal to roll over");
+
+        ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
+        journal.logAddEntry(1, 9, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
+            if (rc == 0) {
+                successfulCallbacks.incrementAndGet();
+            }
+            callbacks.countDown();
+        }, null);
+
+        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (supportQueue.size() < 2 && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        assertTrue(supportQueue.size() >= 2, "Expected a force-write request from the new journal");
 
         doThrow(new IOException("injected journal rollover force failure"))
                 .when(journalChannels.get(0)).forceWrite(false);
