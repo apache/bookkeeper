@@ -374,11 +374,18 @@ class FileInfo extends Watchable<LastAddConfirmedUpdateNotification> {
         return returnVal;
     }
 
+    synchronized boolean needFlushHeader() {
+        return needFlushHeader && !deleted;
+    }
+
     // flush the header when header is changed
     public synchronized void flushHeader() throws IOException {
         if (needFlushHeader) {
             checkOpen(true);
             writeHeader();
+            // Once a checkpoint completes, the journal records of the changes in the header are not replayed any more,
+            // and a ledger that is not written to does not get an index page write which would sync the file.
+            fc.force(true);
             needFlushHeader = false;
         }
     }
