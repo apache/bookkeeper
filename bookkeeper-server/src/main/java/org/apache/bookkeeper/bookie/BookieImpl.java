@@ -936,10 +936,13 @@ public class BookieImpl implements Bookie {
             log.error().exception(e).log("Got Exception while trying to shutdown Bookie");
             throw e;
         } finally {
-            lock.unlock();
-            // setting running to false here, so watch thread
-            // in bookie server know it only after bookie shut down
-            stateManager.close();
+            try {
+                // setting running to false here, so watch thread
+                // in bookie server know it only after bookie shut down
+                stateManager.close();
+            } finally {
+                lock.unlock();
+            }
         }
         return this.exitCode;
     }
