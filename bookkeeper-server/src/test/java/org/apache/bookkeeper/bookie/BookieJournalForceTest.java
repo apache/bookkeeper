@@ -167,48 +167,48 @@ public class BookieJournalForceTest {
         journal.start();
         try {
             LogMark markBeforeWrites = journal.getLastLogMark().markLog().getCurMark();
-        for (int i = 0; i < 9; i++) {
+            for (int i = 0; i < 9; i++) {
+                ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
+                journal.logAddEntry(1, i, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
+                    if (rc == 0) {
+                        successfulCallbacks.incrementAndGet();
+                    }
+                    callbacks.countDown();
+                }, null);
+            }
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while ((supportQueue.isEmpty() || journalChannels.size() < 2)
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertTrue(supportQueue.size() >= 1, "Expected the first journal force-write request");
+            assertTrue(journalChannels.size() >= 2, "Expected the first journal to roll over");
+
             ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
-            journal.logAddEntry(1, i, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
+            journal.logAddEntry(1, 9, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
                 if (rc == 0) {
                     successfulCallbacks.incrementAndGet();
                 }
                 callbacks.countDown();
             }, null);
-        }
 
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        while ((supportQueue.isEmpty() || journalChannels.size() < 2)
-                && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
-        assertTrue(supportQueue.size() >= 1, "Expected the first journal force-write request");
-        assertTrue(journalChannels.size() >= 2, "Expected the first journal to roll over");
-
-        ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
-        journal.logAddEntry(1, 9, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
-            if (rc == 0) {
-                successfulCallbacks.incrementAndGet();
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (supportQueue.size() < 2 && System.nanoTime() < deadline) {
+                Thread.sleep(10);
             }
-            callbacks.countDown();
-        }, null);
+            assertTrue(supportQueue.size() >= 2, "Expected a force-write request from the new journal");
 
-        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-        while (supportQueue.size() < 2 && System.nanoTime() < deadline) {
-            Thread.sleep(10);
-        }
-        assertTrue(supportQueue.size() >= 2, "Expected a force-write request from the new journal");
+            doThrow(new IOException("injected journal rollover force failure"))
+                    .when(journalChannels.get(0)).forceWrite(false);
 
-        doThrow(new IOException("injected journal rollover force failure"))
-                .when(journalChannels.get(0)).forceWrite(false);
+            forceWriteThreadSuspendedLatch.countDown();
+            journal.joinThread();
 
-        forceWriteThreadSuspendedLatch.countDown();
-        journal.joinThread();
-
-        assertEquals(0, successfulCallbacks.get(),
-                "No entries in the failed force-write batch may be acknowledged");
-        assertEquals(10, callbacks.getCount(),
-                "Callbacks must not report success after the failed journal force");
+            assertEquals(0, successfulCallbacks.get(),
+                    "No entries in the failed force-write batch may be acknowledged");
+            assertEquals(10, callbacks.getCount(),
+                    "Callbacks must not report success after the failed journal force");
             assertEquals(0, journal.getLastLogMark().getCurMark().compare(markBeforeWrites),
                     "The durable journal mark must not advance after a rollover force failure");
         } finally {
