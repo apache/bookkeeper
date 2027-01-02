@@ -506,7 +506,7 @@ public class Journal implements CheckpointSource {
                     // Close and sync every journal that is being rolled before advancing the
                     // durable mark for the newest journal. A failure in any older journal must abort
                     // the batch before any of its entries can be acknowledged.
-                    for (int i = 0; i < requestsCount; i++) {
+                    for (int i = 0; i < requestsCount - 1; i++) {
                         localRequests[i].closeFileIfNecessary();
                     }
 
