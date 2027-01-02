@@ -20,18 +20,25 @@
  */
 package org.apache.bookkeeper.bookie;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
+import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.WritableByteChannel;
+import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.InOrder;
 
 /**
  * Tests for {@link FileInfo}.
@@ -83,5 +90,30 @@ public class FileInfoTest {
         FileInfo.transferFully(src, dst, 0, new File("new.idx.rloc"));
 
         assertTrue(true);
+    }
+
+    /**
+     * The fence bit must not be left in the page cache when the header is flushed. The index pages of a fenced ledger
+     * usually don't change any more, so no later page write would sync the file.
+     */
+    @Test
+    public void testFlushHeaderSyncsFile(@TempDir Path dir) throws Exception {
+        FileInfo fileInfo = new FileInfo(dir.resolve("1.idx").toFile(), "key".getBytes(UTF_8), FileInfo.V1);
+        fileInfo.checkOpen(true);
+        Field channelField = FileInfo.class.getDeclaredField("fc");
+        channelField.setAccessible(true);
+        ((FileChannel) channelField.get(fileInfo)).close();
+        FileChannel fc = mock(FileChannel.class);
+        channelField.set(fileInfo, fc);
+
+        assertTrue(fileInfo.setFenced());
+        fileInfo.flushHeader();
+        InOrder inOrder = inOrder(fc);
+        inOrder.verify(fc).write(any(ByteBuffer.class));
+        inOrder.verify(fc).force(true);
+
+        // nothing to sync when the header has not changed
+        fileInfo.flushHeader();
+        inOrder.verifyNoMoreInteractions();
     }
 }

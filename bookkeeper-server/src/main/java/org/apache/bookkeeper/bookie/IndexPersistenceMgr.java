@@ -525,7 +525,7 @@ public class IndexPersistenceMgr {
         try {
             fi = getFileInfo(ledger, null);
             relocateIndexFileAndFlushHeader(ledger, fi);
-        } catch (Bookie.NoLedgerException nle) {
+        } catch (Bookie.NoLedgerException | FileInfo.FileInfoDeletedException e) {
             // ledger has been deleted
             log.info().attr("ledgerId", ledger).log("No ledger found when flushing header.");
             return;
@@ -533,6 +533,15 @@ public class IndexPersistenceMgr {
             if (null != fi) {
                 fi.release();
             }
+        }
+    }
+
+    /**
+     * Flush the headers that have changed, including those of ledgers that don't have any index page in memory.
+     */
+    void flushLedgerHeaders() throws IOException {
+        for (long ledger : fileInfoBackingCache.getLedgersToFlushHeader()) {
+            flushLedgerHeader(ledger);
         }
     }
 

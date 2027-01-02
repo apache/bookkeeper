@@ -316,7 +316,11 @@ public class InterleavedLedgerStorage implements CompactableLedgerStorage, Entry
 
     @Override
     public boolean setFenced(long ledgerId) throws IOException {
-        return ledgerCache.setFenced(ledgerId);
+        boolean fenced = ledgerCache.setFenced(ledgerId);
+        // The header has to be flushed before the last log mark moves past the journal record of this change. Set the
+        // flag after the change, otherwise a concurrent flush could clear it without flushing the header.
+        somethingWritten.set(true);
+        return fenced;
     }
 
     @Override
@@ -327,6 +331,7 @@ public class InterleavedLedgerStorage implements CompactableLedgerStorage, Entry
     @Override
     public void setExplicitLac(long ledgerId, ByteBuf lac) throws IOException {
         ledgerCache.setExplicitLac(ledgerId, lac);
+        somethingWritten.set(true);
     }
 
     @Override

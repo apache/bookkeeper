@@ -23,6 +23,8 @@ package org.apache.bookkeeper.bookie;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import lombok.CustomLog;
@@ -112,6 +114,20 @@ class FileInfoBackingCache {
         } finally {
             lock.writeLock().unlock();
         }
+    }
+
+    /**
+     * List the ledgers whose header has changed since it was last flushed. The header of a file info that is no longer
+     * cached was flushed when the file info was closed.
+     */
+    List<Long> getLedgersToFlushHeader() {
+        List<Long> ledgers = new ArrayList<>();
+        fileInfos.forEach((ledgerId, fileInfo) -> {
+            if (fileInfo.needFlushHeader()) {
+                ledgers.add(ledgerId);
+            }
+        });
+        return ledgers;
     }
 
     void closeAllWithoutFlushing() throws IOException {

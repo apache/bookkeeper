@@ -114,6 +114,9 @@ public class LedgerCacheImpl implements LedgerCache {
     @Override
     public void flushLedger(boolean doAll) throws IOException {
         indexPageManager.flushOneOrMoreLedgers(doAll);
+        if (doAll) {
+            indexPersistenceManager.flushLedgerHeaders();
+        }
     }
 
     @Override
