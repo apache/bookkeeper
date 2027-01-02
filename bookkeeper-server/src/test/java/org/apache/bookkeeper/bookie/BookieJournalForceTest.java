@@ -224,7 +224,7 @@ public class BookieJournalForceTest {
 
             forceWriteThreadSuspendedLatch.countDown();
             assertTrue(forceFailureAttempted.await(20, TimeUnit.SECONDS),
-                    "ForceWriteThread did not attempt to force the old journal");
+                    "ForceWriteThread did not attempt to force the final journal");
             // The force thread interrupts the journal thread after catching the IOException.
             assertTrue(journalInterrupted.await(20, TimeUnit.SECONDS),
                     "Journal thread was not interrupted after the force-write failure");
