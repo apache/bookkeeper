@@ -165,8 +165,8 @@ public class BookieJournalForceTest {
         AtomicInteger successfulCallbacks = new AtomicInteger();
         CountDownLatch callbacks = new CountDownLatch(10);
         journal.start();
-
-        LogMark markBeforeWrites = journal.getLastLogMark().markLog().getCurMark();
+        try {
+            LogMark markBeforeWrites = journal.getLastLogMark().markLog().getCurMark();
         for (int i = 0; i < 9; i++) {
             ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
             journal.logAddEntry(1, i, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
@@ -209,10 +209,12 @@ public class BookieJournalForceTest {
                 "No entries in the failed force-write batch may be acknowledged");
         assertEquals(10, callbacks.getCount(),
                 "Callbacks must not report success after the failed journal force");
-        assertEquals(0, journal.getLastLogMark().getCurMark().compare(markBeforeWrites),
-                "The durable journal mark must not advance after a rollover force failure");
-
-        journal.shutdown();
+            assertEquals(0, journal.getLastLogMark().getCurMark().compare(markBeforeWrites),
+                    "The durable journal mark must not advance after a rollover force failure");
+        } finally {
+            forceWriteThreadSuspendedLatch.countDown();
+            journal.shutdown();
+        }
     }
 
     @Test
