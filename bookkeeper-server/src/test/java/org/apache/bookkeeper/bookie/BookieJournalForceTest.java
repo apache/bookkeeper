@@ -203,7 +203,9 @@ public class BookieJournalForceTest {
                     .when(journalChannels.get(0)).forceWrite(false);
 
             forceWriteThreadSuspendedLatch.countDown();
-            journal.joinThread();
+            // shutdown joins the force-write thread, so the failure path has completed
+            // before checking that no callbacks were acknowledged.
+            journal.shutdown();
 
             assertEquals(0, successfulCallbacks.get(),
                     "No entries in the failed force-write batch may be acknowledged");
