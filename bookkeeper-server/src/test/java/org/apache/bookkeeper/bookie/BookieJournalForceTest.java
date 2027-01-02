@@ -28,7 +28,6 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -199,12 +198,19 @@ public class BookieJournalForceTest {
             }
             assertTrue(supportQueue.size() >= 2, "Expected a force-write request from the new journal");
 
-            doThrow(new IOException("injected journal rollover force failure"))
-                    .when(journalChannels.get(0)).forceWrite(false);
+            CountDownLatch forceFailureAttempted = new CountDownLatch(1);
+            doAnswer(invocation -> {
+                forceFailureAttempted.countDown();
+                throw new IOException("injected journal rollover force failure");
+            }).when(journalChannels.get(0)).forceWrite(false);
 
             forceWriteThreadSuspendedLatch.countDown();
-            // shutdown joins the force-write thread, so the failure path has completed
-            // before checking that no callbacks were acknowledged.
+            assertTrue(forceFailureAttempted.await(20, TimeUnit.SECONDS),
+                    "ForceWriteThread did not attempt to force the old journal");
+            // The force thread interrupts the journal thread only after catching the IOException.
+            // Joining the journal thread therefore proves the injected failure path was reached.
+            journal.joinThread();
+            verify(journalChannels.get(0), times(1)).forceWrite(false);
             journal.shutdown();
 
             assertEquals(0, successfulCallbacks.get(),
