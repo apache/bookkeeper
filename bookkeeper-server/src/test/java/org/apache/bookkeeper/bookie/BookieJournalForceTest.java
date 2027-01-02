@@ -40,8 +40,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
@@ -149,17 +149,35 @@ public class BookieJournalForceTest {
             .setMaxJournalSizeMB(1);
 
         LedgerDirsManager ledgerDirsManager = mock(LedgerDirsManager.class);
-        Journal journal = spy(new Journal(0, journalDir, conf, ledgerDirsManager));
+        CountDownLatch journalInterrupted = new CountDownLatch(1);
+        CountDownLatch journalExited = new CountDownLatch(1);
+        CopyOnWriteArrayList<JournalChannel> journalChannels = new CopyOnWriteArrayList<>();
+        Journal journal = new Journal(0, journalDir, conf, ledgerDirsManager) {
+            @Override
+            JournalChannel newLogFile(long logId, Long replaceLogId) throws IOException {
+                JournalChannel channel = spy(new JournalChannel(journalDir, logId));
+                journalChannels.add(channel);
+                return channel;
+            }
+
+            @Override
+            public void interruptThread() {
+                journalInterrupted.countDown();
+                super.interruptThread();
+            }
+
+            @Override
+            public void run() {
+                try {
+                    super.run();
+                } finally {
+                    journalExited.countDown();
+                }
+            }
+        };
         CountDownLatch forceWriteThreadSuspendedLatch = new CountDownLatch(1);
         BatchedArrayBlockingQueue<ForceWriteRequest> supportQueue =
                 enableForceWriteThreadSuspension(forceWriteThreadSuspendedLatch, journal);
-        CopyOnWriteArrayList<JournalChannel> journalChannels = new CopyOnWriteArrayList<>();
-        doAnswer(invocation -> {
-            long logId = invocation.getArgument(0);
-            JournalChannel channel = spy(new JournalChannel(journalDir, logId));
-            journalChannels.add(channel);
-            return channel;
-        }).when(journal).newLogFile(anyLong(), nullable(Long.class));
 
         AtomicInteger successfulCallbacks = new AtomicInteger();
         CountDownLatch callbacks = new CountDownLatch(10);
@@ -207,9 +225,11 @@ public class BookieJournalForceTest {
             forceWriteThreadSuspendedLatch.countDown();
             assertTrue(forceFailureAttempted.await(20, TimeUnit.SECONDS),
                     "ForceWriteThread did not attempt to force the old journal");
-            // The force thread interrupts the journal thread only after catching the IOException.
-            // Joining the journal thread therefore proves the injected failure path was reached.
-            journal.joinThread();
+            // The force thread interrupts the journal thread after catching the IOException.
+            assertTrue(journalInterrupted.await(20, TimeUnit.SECONDS),
+                    "Journal thread was not interrupted after the force-write failure");
+            assertTrue(journalExited.await(20, TimeUnit.SECONDS),
+                    "Journal thread did not exit after the force-write failure");
             verify(journalChannels.get(0), times(1)).forceWrite(false);
             journal.shutdown();
 
