@@ -42,9 +42,10 @@ public class LedgerEntryPage implements AutoCloseable {
     private final int entriesPerPage;
     private volatile EntryKey entryKey = new EntryKey(-1, BookieProtocol.INVALID_ENTRY_ID);
     private final ByteBuffer page;
-    private volatile boolean clean = true;
     private final AtomicInteger useCount = new AtomicInteger(0);
     private final AtomicInteger version = new AtomicInteger(0);
+    // The version that is known to be in the index file. The page is clean if this is the current version.
+    private volatile int cleanVersion = 0;
     private volatile int last = -1; // Last update position
     private final LEPStateChangeCallback callback;
     private boolean deleted;
@@ -74,7 +75,7 @@ public class LedgerEntryPage implements AutoCloseable {
         ZeroBuffer.put(page);
         last = -1;
         entryKey = new EntryKey(-1, BookieProtocol.INVALID_ENTRY_ID);
-        clean = true;
+        cleanVersion = version.get();
         useCount.set(0);
         deleted = false;
         if (null != this.callback) {
@@ -91,13 +92,24 @@ public class LedgerEntryPage implements AutoCloseable {
         return deleted;
     }
 
+    /**
+     * Clear the deleted mark. Must not be called concurrently.
+     *
+     * @return true if the page was marked deleted
+     */
+    boolean clearDeleted() {
+        boolean wasDeleted = deleted;
+        deleted = false;
+        return wasDeleted;
+    }
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder();
         sb.append(getLedger());
         sb.append('@');
         sb.append(getFirstEntry());
-        sb.append(clean ? " clean " : " dirty ");
+        sb.append(isClean() ? " clean " : " dirty ");
         sb.append(useCount.get());
         return sb.toString();
     }
@@ -149,25 +161,26 @@ public class LedgerEntryPage implements AutoCloseable {
     }
 
     void setClean(int versionOfCleaning) {
-        this.clean = (versionOfCleaning == version.get());
+        // No check needed: if a concurrent setOffset() changed the version, the page just stays dirty.
+        this.cleanVersion = versionOfCleaning;
 
-        if ((null != callback) && clean) {
+        if ((null != callback) && isClean()) {
             callback.onSetClean(this);
         }
     }
 
     boolean isClean() {
-        return clean;
+        return cleanVersion == version.get();
     }
 
     public void setOffset(long offset, int position) {
         checkPage();
         page.putLong(position, offset);
+        // this also marks the page dirty
         version.incrementAndGet();
         if (last < position / getIndexEntrySize()) {
             last = position / getIndexEntrySize();
         }
-        this.clean = false;
 
         if (null != callback) {
             callback.onSetDirty(this);
@@ -184,7 +197,7 @@ public class LedgerEntryPage implements AutoCloseable {
         page.clear();
         ZeroBuffer.put(page);
         last = -1;
-        clean = true;
+        cleanVersion = version.get();
     }
 
     public void readPage(FileInfo fi) throws IOException {
@@ -217,7 +230,7 @@ public class LedgerEntryPage implements AutoCloseable {
             }
         }
         last = getLastEntryIndex();
-        clean = true;
+        cleanVersion = version.get();
     }
 
     public ByteBuffer getPageToWrite() {
