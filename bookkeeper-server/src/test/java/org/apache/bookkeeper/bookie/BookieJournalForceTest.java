@@ -245,6 +245,122 @@ public class BookieJournalForceTest {
         }
     }
 
+
+    @Test
+    public void testFinalRolloverForceWriteFailureDoesNotAcknowledgeBatch() throws Exception {
+        File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
+        BookieImpl.checkDirectoryStructure(BookieImpl.getCurrentDirectory(journalDir));
+
+        ServerConfiguration conf = TestBKConfiguration.newServerConfiguration()
+            .setJournalDirName(journalDir.getPath())
+            .setMetadataServiceUri(null)
+            .setJournalAdaptiveGroupWrites(false)
+            .setMaxJournalSizeMB(1);
+
+        LedgerDirsManager ledgerDirsManager = mock(LedgerDirsManager.class);
+        CountDownLatch journalInterrupted = new CountDownLatch(1);
+        CountDownLatch journalExited = new CountDownLatch(1);
+        CopyOnWriteArrayList<JournalChannel> journalChannels = new CopyOnWriteArrayList<>();
+        CountDownLatch forceFailureAttempted = new CountDownLatch(1);
+        Journal journal = new Journal(0, journalDir, conf, ledgerDirsManager) {
+            @Override
+            JournalChannel newLogFile(long logId, Long replaceLogId) throws IOException {
+                boolean failForceWrite = !journalChannels.isEmpty();
+                JournalChannel channel = new JournalChannel(journalDir, logId) {
+                    @Override
+                    public void forceWrite(boolean forceMetadata) throws IOException {
+                        if (!forceMetadata && failForceWrite) {
+                            forceFailureAttempted.countDown();
+                            throw new IOException("injected final journal force failure");
+                        }
+                        super.forceWrite(forceMetadata);
+                    }
+                };
+                journalChannels.add(channel);
+                return channel;
+            }
+
+            @Override
+            public void interruptThread() {
+                journalInterrupted.countDown();
+                super.interruptThread();
+            }
+
+            @Override
+            public void run() {
+                try {
+                    super.run();
+                } finally {
+                    journalExited.countDown();
+                }
+            }
+        };
+        CountDownLatch forceWriteThreadSuspendedLatch = new CountDownLatch(1);
+        BatchedArrayBlockingQueue<ForceWriteRequest> supportQueue =
+                enableForceWriteThreadSuspension(forceWriteThreadSuspendedLatch, journal);
+
+        AtomicInteger successfulCallbacks = new AtomicInteger();
+        CountDownLatch callbacks = new CountDownLatch(10);
+        journal.start();
+        try {
+            LogMark markBeforeWrites = journal.getLastLogMark().markLog().getCurMark();
+            for (int i = 0; i < 9; i++) {
+                ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
+                journal.logAddEntry(1, i, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
+                    if (rc == 0) {
+                        successfulCallbacks.incrementAndGet();
+                    }
+                    callbacks.countDown();
+                }, null);
+            }
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while ((supportQueue.isEmpty() || journalChannels.size() < 2)
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertTrue(supportQueue.size() >= 1, "Expected the first journal force-write request");
+            assertTrue(journalChannels.size() >= 2, "Expected the first journal to roll over");
+
+            ByteBuf data = Unpooled.buffer(128 * 1024).writeZero(128 * 1024);
+            journal.logAddEntry(1, 9, data, false, (rc, ledgerId, entryId, addr, ctx) -> {
+                if (rc == 0) {
+                    successfulCallbacks.incrementAndGet();
+                }
+                callbacks.countDown();
+            }, null);
+
+            deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+            while (supportQueue.size() < 2 && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            assertTrue(supportQueue.size() >= 2, "Expected a force-write request from the new journal");
+
+            forceWriteThreadSuspendedLatch.countDown();
+            assertTrue(forceFailureAttempted.await(20, TimeUnit.SECONDS),
+                    "ForceWriteThread did not attempt to force the old journal");
+            // The force thread interrupts the journal thread after catching the IOException.
+            assertTrue(journalInterrupted.await(20, TimeUnit.SECONDS),
+                    "Journal thread was not interrupted after the force-write failure");
+            assertTrue(journalExited.await(20, TimeUnit.SECONDS),
+                    "Journal thread did not exit after the force-write failure");
+            assertTrue(journalChannels.size() >= 2, "Expected the final journal channel");
+            assertEquals(0, journal.getLastLogMark().getCurMark().compare(markBeforeWrites),
+                    "The durable journal mark must not advance after the final journal force failure");
+            journal.shutdown();
+
+            assertEquals(0, successfulCallbacks.get(),
+                    "No entries in the failed force-write batch may be acknowledged");
+            assertEquals(10, callbacks.getCount(),
+                    "Callbacks must not report success after the failed journal force");
+            assertEquals(0, journal.getLastLogMark().getCurMark().compare(markBeforeWrites),
+                    "The durable journal mark must not advance after a rollover force failure");
+        } finally {
+            forceWriteThreadSuspendedLatch.countDown();
+            journal.shutdown();
+        }
+    }
+
     @Test
     public void testAckBeforeSync() throws Exception {
         File journalDir = Files.createTempDirectory(tempDir, "tmp").toFile();
